@@ -3,8 +3,8 @@
 export const BF_KEY = "BLACK_FRIDAY_2026";
 export const BF_PROMO_ID = "black-friday-2026";
 export const BF_STARTS_AT = new Date("2026-11-27T00:00:00-03:00");
-/** Fim: segunda 30/11 às 23:59 BRT (= 01/12 00:00). */
-export const BF_ENDS_AT = new Date("2026-12-01T00:00:00-03:00");
+/** Fim: domingo 29/11 à meia-noite (= 30/11 00:00 BRT). */
+export const BF_ENDS_AT = new Date("2026-11-30T00:00:00-03:00");
 export const BF_PACKAGE_DISCOUNT_PCT = 15;
 export const BF_PACKAGE_BONUS_PCT = 10;
 export const BF_MIAUVADAO_EXTRA_PCT = 5;

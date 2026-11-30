@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getSessionUser, isAdmin } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/prisma";
-import { BF_ENDS_AT, BF_INVITE_IMAGE, BF_PRIZE_LC, bfActive, bfDrawIfDue, bfSummary } from "@/lib/black-friday";
+import { BF_INVITE_IMAGE, BF_PRIZE_LC, bfActive, bfDrawIfDue, bfSummary } from "@/lib/black-friday";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +27,7 @@ export default async function BlackFridayPage() {
       <img src={BF_INVITE_IMAGE} alt="Black Friday do Miauvadão" className="w-full rounded-2xl border-2 border-amber-300/60" />
       <section className="rounded-2xl border border-amber-300/30 bg-black/50 p-5 text-sm leading-6 text-slate-200">
         <h1 className="font-pixel text-lg text-amber-300">Black Friday do Miauvadão</h1>
-        <p className="mt-1 text-slate-400">{on ? <>Vai até <b className="text-amber-200">{dt(BF_ENDS_AT)}</b> (segunda, 30/11, às 23:59).</> : "O evento terminou."}</p>
+        <p className="mt-1 text-slate-400">{on ? <>Vai até <b className="text-amber-200">domingo, 29/11, à meia-noite</b>.</> : "O evento terminou."}</p>
         <ul className="mt-3 list-disc space-y-1 pl-5">
           <li><b className="text-amber-200">20% de desconto</b> em toda a <Link href="/shop" className="text-cyan-300 underline">ZikaShop</Link> (ZC e LC).</li>
           <li><b className="text-amber-200">15% de desconto</b> nos pacotes de <Link href="/mercado/ligacoins" className="text-cyan-300 underline">LC</Link> (Pix) + <b className="text-amber-200">10% a mais de LC</b> de bônus.</li>
