@@ -2,6 +2,7 @@ import Link from "next/link";
 import { GlobalResetPanel } from "./_components/global-reset-panel";
 import { BirthdayRouletteDebug } from "./_components/birthday-roulette-debug";
 import { WelcomeScreenPreview } from "./_components/welcome-screen-preview";
+import { RetrospectivaAdmin } from "./_components/retrospectiva-admin";
 import { DeckReminderPanel } from "./_components/deck-reminder-panel";
 import { BulkSendPanel } from "./_components/bulk-send-panel";
 import { MascotSocialPanel } from "./_components/mascot-social-panel";
@@ -451,6 +452,11 @@ export default async function AdminPage() {
           <p className="mb-3 text-xs text-slate-500">Visualize a tela de boas-vindas que aparece no primeiro login do jogador.</p>
           <WelcomeScreenPreview />
         </div>
+        {isAdmin(currentUser.role) && <div className="border-t border-border/60 pt-3">
+          <h2 className="mb-2 text-sm font-semibold text-slate-200">🎞️ Retrospectiva</h2>
+          <p className="mb-3 text-xs text-slate-500">Veja a retrospectiva do ano com os dados reais de qualquer jogador (só leitura, com música). Ainda não é exibida aos jogadores.</p>
+          <RetrospectivaAdmin />
+        </div>}
       </div>
       </>
     ) },
