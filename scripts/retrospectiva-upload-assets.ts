@@ -8,7 +8,7 @@ import { join } from "node:path";
 config({ path: ".env.local" });
 const DIR = process.argv[2];
 if (!DIR) { console.error("Informe a pasta das imagens."); process.exit(1); }
-const TEMPLATES = [1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]; // 6 = setas, 9 = chave (não usado)
+const TEMPLATES = [1, 2, 3, 4, 5, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 27, 28, 29, 30, 31]; // 6 = setas; 11–18 sem as setas desenhadas na arte (apagadas antes do envio)
 
 (async () => {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
