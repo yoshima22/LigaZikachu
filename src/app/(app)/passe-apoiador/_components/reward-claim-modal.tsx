@@ -53,6 +53,12 @@ export function RewardClaimModal({ result, onClose }: Props) {
           <h2 className="text-base font-bold text-white">{r.label}</h2>
         </div>
 
+        {result.randomStone && <div className="rounded-xl border border-violet-400/50 bg-violet-950/50 p-5 text-center motion-safe:animate-bounce">
+          <p className="text-xs uppercase tracking-widest text-violet-200">Sua mega-pedra sorteada</p>
+          {result.randomStone.imageUrl && <img src={result.randomStone.imageUrl} alt="" className="mx-auto mt-2 h-16 w-16 object-contain" />}
+          <p className="mt-2 font-bold text-white">{result.randomStone.name}</p>
+        </div>}
+
         {/* Sticker pack results */}
         {stickers && stickers.cards.length > 0 && (
           <div className="space-y-2">

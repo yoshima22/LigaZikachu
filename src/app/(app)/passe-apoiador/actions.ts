@@ -12,6 +12,7 @@ import { deactivateExpiredSupporterPasses } from "@/lib/supporter-pass";
 import { expandDayReward, type DayReward } from "./schedule";
 import { findActiveMegaStone, listActiveMegaStones } from "@/lib/redeem-codes";
 import { PASS_SCHEDULE, PASS_SCHEDULE_DEFAULTS } from "./schedule";
+import { selectRandomStone } from "@/lib/pass-random-stone";
 
 const DEFAULT_PASS_DISPLAY = {
   title: "Pilar da Comunidade",
@@ -372,6 +373,7 @@ export type ClaimResult = {
   /** O dia tem "pedra à escolha": o cliente deve reenviar o resgate com stoneItemId. */
   needsStoneChoice?: boolean;
   stoneOptions?: { id: string; name: string; imageUrl: string | null }[];
+  randomStone?: { id: string; name: string; imageUrl: string | null };
 };
 
 export async function claimPassDay(passId: string, dayNumber: number, stoneItemId?: string): Promise<ClaimResult> {
@@ -394,7 +396,7 @@ export async function claimPassDay(passId: string, dayNumber: number, stoneItemI
     const activeSchedule = await getActiveSchedule(pass.passLabel ?? undefined);
     const passTotalDays = activeSchedule.length;
     const currentDay = Math.min(passTotalDays, calendarDaysBRT(pass.startsAt, new Date()) + 1);
-    if (!pass.allowRetroactiveClaims && dayNumber > currentDay) return { ok: false, error: "Esse dia ainda não chegou." };
+    if (dayNumber > currentDay) return { ok: false, error: "Esse dia ainda não chegou." };
     if (dayNumber < 1 || dayNumber > passTotalDays) return { ok: false, error: "Dia inválido para este passe." };
 
     const reward = activeSchedule.find(r => r.day === dayNumber);
@@ -422,12 +424,23 @@ export async function claimPassDay(passId: string, dayNumber: number, stoneItemI
     }
 
     let stickerResult: ClaimResult["stickerResult"] | undefined;
+    let randomStone: ClaimResult["randomStone"];
 
     await prisma.$transaction(async (tx) => {
       // 1. Registrar claim
       await tx.supporterPassClaim.create({
         data: { passId, playerId: player.id, dayNumber, rewardType: reward.type, rewardPayload: reward as object },
       });
+
+      if (rewardItems.some(item => item.type === "STONE_RANDOM")) {
+        const stones = await listActiveMegaStones(tx);
+        randomStone = selectRandomStone(stones);
+        await tx.playerInventory.upsert({
+          where: { playerId_itemId: { playerId: player.id, itemId: randomStone.id } },
+          update: { quantity: { increment: 1 } },
+          create: { playerId: player.id, itemId: randomStone.id, quantity: 1, source: "VIP_PASS" },
+        });
+      }
 
       // 2. ZikaCoins (soma entradas repetidas)
       const coins = rewardItems
@@ -511,7 +524,8 @@ export async function claimPassDay(passId: string, dayNumber: number, stoneItemI
 
       // 6. Itens da ZikaShop — permite repetir inclusive o mesmo item.
       for (const itemReward of rewardItems.filter((item) => item.type === "SHOP_ITEM" && item.shopItemName)) {
-        const shopItem = await tx.shopItem.findFirst({
+        const exactShopItem = await tx.shopItem.findFirst({ where: { name: { equals: itemReward.shopItemName!, mode: "insensitive" }, inventoryEnabled: true }, orderBy: [{ active: "desc" }, { updatedAt: "desc" }] });
+        const shopItem = exactShopItem ?? await tx.shopItem.findFirst({
           where: {
             name: { contains: itemReward.shopItemName!, mode: "insensitive" },
             inventoryEnabled: true,
@@ -579,7 +593,7 @@ export async function claimPassDay(passId: string, dayNumber: number, stoneItemI
     }
 
     revalidatePath("/passe-apoiador");
-    return { ok: true, reward, stickerResult };
+    return { ok: true, reward, stickerResult, randomStone };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Erro ao resgatar." };
   }

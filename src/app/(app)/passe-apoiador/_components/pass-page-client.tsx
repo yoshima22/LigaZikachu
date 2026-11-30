@@ -74,7 +74,7 @@ export function PassPageClient({ status, schedule }: Props) {
       let ok = 0;
       for (const day of claimableDays) {
         const result = await claimPassDay(status.pass!.id, day);
-        if (result.ok) { ok++; continue; }
+        if (result.ok) { ok++; if (result.randomStone) { setClaimResult(result); break; } continue; }
         if (result.needsStoneChoice && result.stoneOptions) {
           setStoneSearch("");
           setStonePick({ day, options: result.stoneOptions });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { performAction, type ActionStore } from './actions';
 
 function fixture() {
-  let calls = 0; const results = new Map<string, string>();
+  let calls = 0; const results = new Map<string, 'PENDING' | 'SUCCESS' | 'STALE' | 'FAILED'>();
   const store: ActionStore = {
     event: async (device, id) => device === 'device' && id === '1' ? { type: 'EXPEDITION_COMPLETED', dedupeKey: 'expedition-ready:exp1', actions: ['COLLECT_EXPEDITION'] } : null,
     reserve: async (device, event, action) => { const key = `${device}:${event}:${action}`; if (results.has(key)) return results.get(key)!; results.set(key, 'PENDING'); return null; },

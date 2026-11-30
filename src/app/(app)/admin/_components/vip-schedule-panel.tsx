@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { PlayerSearchInput } from "@/components/player-search-input";
+import { RewardClaimModal } from "@/app/(app)/passe-apoiador/_components/reward-claim-modal";
 import { expandDayReward, type DayReward, type DayRewardItem } from "@/app/(app)/passe-apoiador/schedule";
 import {
   adminSaveSchedule, adminResetSchedule, adminGetSchedule,
@@ -20,7 +21,7 @@ import {
 
 // ── Tipos de slot ─────────────────────────────────────────────────────────────
 
-type SlotKind = "COINS" | "LIGA_CASH" | "EGG" | "FOOD" | "SWEET" | "RARE_SWEET" | "STICKER_PACK" | "SHOP_ITEM" | "ZIKALOOT" | "STONE_CHOICE";
+type SlotKind = "COINS" | "LIGA_CASH" | "EGG" | "FOOD" | "SWEET" | "RARE_SWEET" | "STICKER_PACK" | "SHOP_ITEM" | "ZIKALOOT" | "STONE_CHOICE" | "STONE_RANDOM";
 
 type Slot =
   | { id: string; kind: "COINS"; amount: number }
@@ -32,7 +33,7 @@ type Slot =
   | { id: string; kind: "STICKER_PACK"; packName: string }
   | { id: string; kind: "SHOP_ITEM"; itemName: string }
   | { id: string; kind: "ZIKALOOT"; special: boolean }
-  | { id: string; kind: "STONE_CHOICE"; qty: number };
+  | { id: string; kind: "STONE_CHOICE" | "STONE_RANDOM"; qty: number };
 
 const SLOT_META: Record<SlotKind, { label: string; emoji: string; color: string }> = {
   COINS:       { label: "ZikaCoins",        emoji: "🪙", color: "border-yellow-500/30 bg-yellow-950/10" },
@@ -45,6 +46,7 @@ const SLOT_META: Record<SlotKind, { label: string; emoji: string; color: string 
   SHOP_ITEM:   { label: "Item do Shop",     emoji: "📦", color: "border-purple-500/30 bg-purple-950/10" },
   ZIKALOOT:    { label: "Ticket ZikaLoot",  emoji: "🎟️", color: "border-green-500/30 bg-green-950/10" },
   STONE_CHOICE:{ label: "Pedra de Evolução (à escolha)", emoji: "💎", color: "border-indigo-500/30 bg-indigo-950/10" },
+  STONE_RANDOM:{ label: "Mega-pedra aleatória", emoji: "💎", color: "border-violet-500/30 bg-violet-950/10" },
 };
 
 let _slotCounter = 0;
@@ -66,6 +68,7 @@ function rewardToSlots(reward: DayReward): Slot[] {
         case "SHOP_ITEM": return { id: uid(), kind: "SHOP_ITEM", itemName: item.shopItemName ?? "" };
         case "ZIKALOOT": return { id: uid(), kind: "ZIKALOOT", special: item.zikalootSpecial ?? false };
         case "STONE_CHOICE": return { id: uid(), kind: "STONE_CHOICE", qty: item.quantity ?? 1 };
+        case "STONE_RANDOM": return { id: uid(), kind: "STONE_RANDOM", qty: 1 };
       }
     });
   }
@@ -136,6 +139,7 @@ function slotsToReward(day: number, emoji: string, label: string, isMilestone: b
       case "SHOP_ITEM": return { type: "SHOP_ITEM", shopItemName: slot.itemName };
       case "ZIKALOOT": return { type: "ZIKALOOT", zikalootSpecial: slot.special };
       case "STONE_CHOICE": return { type: "STONE_CHOICE", quantity: slot.qty };
+      case "STONE_RANDOM": return { type: "STONE_RANDOM" };
     }
   });
 
@@ -198,6 +202,7 @@ interface Props {
 }
 
 export function VipSchedulePanel({ allSchedules, activeVips }: Props) {
+  const [previewStone, setPreviewStone] = useState(false);
   const [open, setOpen] = useState(false);
   const [activeLabel, setActiveLabel] = useState(allSchedules[0]?.label ?? "Passe Apoiador");
   const [scheduleMap, setScheduleMap] = useState<Record<string, DayReward[]>>(
@@ -587,6 +592,8 @@ export function VipSchedulePanel({ allSchedules, activeVips }: Props) {
 
   return (
     <Card className="relative z-10">
+      {previewStone && <RewardClaimModal result={{ ok: true, reward: { day: 29, label: "Prévia da mega-pedra", type: "COINS", emoji: "💎" }, randomStone: { id: "preview", name: "Mega-pedra de exemplo", imageUrl: null } }} onClose={() => setPreviewStone(false)} />}
+      <button type="button" onClick={() => setPreviewStone(true)} className="mb-3 rounded-lg border border-violet-400/30 px-3 py-2 text-xs text-violet-200">Prévia da animação da mega-pedra</button>
       <button className="flex w-full items-center justify-between text-left" onClick={() => setOpen(v => !v)}>
         <div className="flex items-center gap-3">
           <Calendar size={18} className="text-purple-400" />
@@ -1015,6 +1022,7 @@ function DayEditor({ reward, onChange, onClose }: {
       SHOP_ITEM:    { id: uid(), kind: "SHOP_ITEM", itemName: "" },
       ZIKALOOT:     { id: uid(), kind: "ZIKALOOT", special: false },
       STONE_CHOICE: { id: uid(), kind: "STONE_CHOICE", qty: 1 },
+      STONE_RANDOM: { id: uid(), kind: "STONE_RANDOM", qty: 1 },
     };
     const next = { ...state, slots: [...state.slots, defaults[kind]] };
     setState(next);

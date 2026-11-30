@@ -1,7 +1,7 @@
 // Calendário de recompensas do Passe Apoiador (sem "use server" — apenas dados)
 
 export type DayRewardItem = {
-  type: "COINS" | "LIGA_CASH" | "EGG" | "FOOD" | "SWEET" | "RARE_SWEET" | "STICKER_PACK" | "SHOP_ITEM" | "ZIKALOOT" | "STONE_CHOICE";
+  type: "COINS" | "LIGA_CASH" | "EGG" | "FOOD" | "SWEET" | "RARE_SWEET" | "STICKER_PACK" | "SHOP_ITEM" | "ZIKALOOT" | "STONE_CHOICE" | "STONE_RANDOM";
   coins?: number;
   ligaCash?: number;
   eggType?: string;
