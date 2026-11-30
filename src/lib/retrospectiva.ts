@@ -1,11 +1,13 @@
 import { prisma } from "@/lib/prisma";
 import { recapYear } from "@/lib/player-recap";
 import { getPokemonName } from "@/lib/mascot-data";
-import { computeTournamentRanking } from "@/lib/ranking";
+import { computeGlobalRanking, computeSeasonRanking, computeTournamentRanking } from "@/lib/ranking";
+import type { PlayerRankingEntry } from "@/lib/ranking";
 
 /** Mascote resumido para os slides (sprite sai de pokemonId no cliente). */
 export type RetroMascot = { pokemonId: number; name: string; level: number; wins: number; losses: number } | null;
 export type RetroRival = { name: string; count: number } | null;
+export type RetroMRank = { rank: number; name: string; pokemonId: number; label: string } | null;
 export type RetroRank = { name: string; position: number; total: number; points: number; finished: boolean };
 
 export type Retrospectiva = {
@@ -19,10 +21,11 @@ export type Retrospectiva = {
   };
   bazaar: { purchases: number; spent: number; sales: number; earned: number; biggest: number; topCategory: string | null; partner: RetroRival };
   money: { zcEarned: number; zcSpent: number; zcBalance: number; lcSpent: number };
-  fun: { gachaPulls: number; bets: number; betsWon: number; betProfit: number; shellGames: number; shellWins: number; giftsReceived: number; giftsSent: number; codes: number; tcgCodes: number };
-  arena: { pve: number; pveWins: number; pveLosses: number; pvpAttacks: number; pvpDefenses: number; pvpWins: number; pvpLosses: number; damageDealt: number; damageTaken: number };
+  fun: { gachaPulls: number; bets: number; betsWon: number; betProfit: number; shopPurchases: number; giftsReceived: number; giftsSent: number; codes: number; tcgCodes: number };
+  arena: { since: string | null; pve: number; pveWins: number; pveLosses: number; pvpAttacks: number; pvpDefenses: number; pvpWins: number; pvpLosses: number; pvpDraws: number };
   leagues: { titles: number; podiums: number; bestRank: number | null; leagues: number; wins: number; losses: number; draws: number; damageDealt: number; damageTaken: number };
-  tournament: { played: number; wins: number; losses: number; draws: number; byes: number; ranks: RetroRank[]; best: RetroRank | null; titles: number; podiums: number };
+  tournament: { played: number; wins: number; losses: number; draws: number; byes: number; ranks: RetroRank[]; best: RetroRank | null; titles: number; podiums: number; seasons: RetroRank[]; global: RetroRank | null };
+  mascotRanks: { total: number; level: RetroMRank; wins: RetroMRank; stat: RetroMRank };
   achievements: { unlocked: number; points: number; badges: number; highlight: string | null };
   rivals: { victim: RetroRival; nemesis: RetroRival; totalWins: number; totalLosses: number };
   adventures: { raidAttempts: number; raidDamage: number };
@@ -32,6 +35,15 @@ function top(map: Map<string, number>) {
   let best: [string, number] | null = null;
   for (const e of map) if (!best || e[1] > best[1]) best = e;
   return best;
+}
+// Rankings custam segundos para calcular e são iguais para todos os jogadores: guarda 10 min em memória.
+const rankMemo = new Map<string, { at: number; v: Promise<PlayerRankingEntry[]> }>();
+function cachedRanking(key: string, fn: () => Promise<PlayerRankingEntry[]>) {
+  const hit = rankMemo.get(key);
+  if (hit && Date.now() - hit.at < 600_000) return hit.v;
+  const v = fn().catch(() => [] as PlayerRankingEntry[]);
+  rankMemo.set(key, { at: Date.now(), v });
+  return v;
 }
 const bump = (m: Map<string, number>, k: string | null | undefined) => { if (k) m.set(k, (m.get(k) ?? 0) + 1); };
 
@@ -43,8 +55,8 @@ export async function getRetrospectiva(playerId: string, year = recapYear()): Pr
   const inYear = { gte: from, lt: to };
   const pid = playerId;
 
-  const [counter, wallet, mascots, dexYear, dexTotal, dexLast, bazaar, lcSpent, pulls, bets, shell, gifts, giftsSent, tcgCodes, codes, expeditions,
-    raid, achievements, badges, registrations, tMatches, weekly, rush, arena, weeklyRanks, rushRanks] = await Promise.all([
+  const [counter, wallet, mascots, dexYear, dexTotal, dexLast, bazaar, lcSpent, pulls, bets, gifts, shopPurchases, giftsSent, tcgCodes, codes, expeditions,
+    raid, achievements, badges, registrations, tMatches, weekly, rush, arena, weeklyRanks, rushRanks, arenaOldest] = await Promise.all([
     prisma.playerRecapCounter.findUnique({ where: { playerId_year: { playerId: pid, year } } }),
     prisma.zikaCoinWallet.findUnique({ where: { playerId: pid }, select: { balance: true, totalEarned: true, totalSpent: true } }),
     prisma.mascot.findMany({ where: { playerId: pid }, select: { pokemonId: true, nickname: true, level: true, exp: true, battleWins: true, battleLosses: true, hatchedAt: true } }),
@@ -55,8 +67,9 @@ export async function getRetrospectiva(playerId: string, year = recapYear()): Pr
     prisma.ligaCashLedger.aggregate({ where: { playerId: pid, amount: { lt: 0 }, createdAt: inYear }, _sum: { amount: true } }),
     prisma.gachaPull.aggregate({ where: { playerId: pid, createdAt: inYear }, _sum: { count: true } }),
     prisma.zikaBet.findMany({ where: { playerId: pid, placedAt: inYear, status: { in: ["WON", "LOST"] } }, select: { status: true, amount: true, potentialReturn: true } }),
-    prisma.shellGameSession.findMany({ where: { playerId: pid, createdAt: inYear, resolved: true }, select: { won: true } }),
-    prisma.playerGift.count({ where: { playerId: pid, createdAt: inYear } }),
+    // Presentes coletados: o log de atividade guarda cada coleta (PlayerGift apaga os já coletados após 60 dias).
+    prisma.playerActivityLog.count({ where: { playerId: pid, category: "GIFT", action: "GIFT_CLAIMED", createdAt: inYear } }),
+    prisma.zikaCoinTransaction.count({ where: { wallet: { playerId: pid }, type: "SHOP_PURCHASE", createdAt: inYear } }),
     prisma.achievementEvent.aggregate({ where: { playerId: pid, eventType: "GIFT_SENT", createdAt: inYear }, _sum: { value: true } }),
     prisma.codeDistribution.count({ where: { playerId: pid, assignedAt: inYear, status: { not: "REVOKED" } } }),
     prisma.redeemCodeRedemption.count({ where: { playerId: pid, redeemedAt: inYear } }),
@@ -69,10 +82,12 @@ export async function getRetrospectiva(playerId: string, year = recapYear()): Pr
     prisma.match.findMany({ where: { OR: [{ playerAId: pid }, { playerBId: pid }], status: "CONFIRMED", tournamentWeekId: { not: null }, AND: [{ OR: [{ playedAt: inYear }, { playedAt: null, tournamentWeek: { startDate: inYear } }] }] }, select: { winnerPlayerId: true, loserPlayerId: true, isBye: true } }),
     prisma.weeklyMascotLeagueMatch.findMany({ where: { OR: [{ playerAId: pid }, { playerBId: pid }], status: "RESOLVED", resolvedAt: inYear }, select: { winnerId: true, loserId: true } }),
     prisma.rushLeagueMatch.findMany({ where: { OR: [{ playerAId: pid }, { playerBId: pid }], status: "RESOLVED", resolvedAt: inYear }, select: { winnerId: true, loserId: true } }),
-    prisma.arenaBattle.findMany({ where: { OR: [{ attackerPlayerId: pid }, { defenderPlayerId: pid }], status: "RESOLVED", createdAt: inYear }, select: { type: true, attackerPlayerId: true, winnerPlayerId: true, loserPlayerId: true } }),
+    prisma.arenaBattle.findMany({ where: { OR: [{ attackerPlayerId: pid }, { defenderPlayerId: pid }], status: "RESOLVED", createdAt: inYear }, select: { type: true, result: true, attackerPlayerId: true, winnerPlayerId: true, loserPlayerId: true } }),
     // Colocação final nas ligas encerradas no ano (finalRank só é preenchido quando a liga fecha).
     prisma.weeklyMascotLeagueParticipant.findMany({ where: { playerId: pid, finalRank: { not: null }, updatedAt: inYear }, select: { finalRank: true } }),
     prisma.rushLeagueParticipant.findMany({ where: { playerId: pid, finalRank: { not: null }, updatedAt: inYear }, select: { finalRank: true } }),
+    // O cron de retenção apaga batalhas da arena com mais de 90 dias: resultados só existem a partir daqui.
+    prisma.arenaBattle.findFirst({ orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
   ]);
   const leagueRanks = [...weeklyRanks, ...rushRanks].map((r) => r.finalRank as number);
 
@@ -102,11 +117,18 @@ export async function getRetrospectiva(playerId: string, year = recapYear()): Pr
   for (const m of tReal) tally(m.winnerPlayerId, m.loserPlayerId);
   for (const m of weekly) tally(m.winnerId, m.loserId);
   for (const m of rush) tally(m.winnerId, m.loserId);
-  let pvpWins = 0, pvpLosses = 0, pveWins = 0, pveLosses = 0;
+  const ar = { pve: 0, pveWins: 0, pveLosses: 0, pvpAttacks: 0, pvpDefenses: 0, pvpWins: 0, pvpLosses: 0, pvpDraws: 0 };
   for (const b of arena) {
-    if (b.type === "BOT") { if (b.winnerPlayerId === pid) pveWins++; else if (b.loserPlayerId === pid) pveLosses++; continue; }
+    const attacker = b.attackerPlayerId === pid;
+    const outcome = b.result === "DRAW" ? "draw" : (b.result === "ATTACKER_WIN") === attacker ? "win" : "loss";
+    if (b.type === "BOT") {
+      ar.pve++;
+      if (outcome === "win") ar.pveWins++; else if (outcome === "loss") ar.pveLosses++;
+      continue;
+    }
     tally(b.winnerPlayerId, b.loserPlayerId);
-    if (b.winnerPlayerId === pid) pvpWins++; else if (b.loserPlayerId === pid) pvpLosses++;
+    if (attacker) ar.pvpAttacks++; else ar.pvpDefenses++;
+    if (outcome === "win") ar.pvpWins++; else if (outcome === "loss") ar.pvpLosses++; else ar.pvpDraws++;
   }
   const victim = top(beat), nemesis = top(lostTo);
   const rivalIds = [victim?.[0], nemesis?.[0]].filter((x): x is string => !!x);
@@ -123,11 +145,47 @@ export async function getRetrospectiva(playerId: string, year = recapYear()): Pr
   // Ranking do torneio de cartas: posição final (ou atual) em cada torneio do ano em que o jogador esteve inscrito.
   const ranks: RetroRank[] = [];
   await Promise.all(registrations.map(async ({ tournament: t }) => {
-    const table = await computeTournamentRanking(t.id).catch(() => []);
+    const table = await cachedRanking(`t:${t.id}`, () => computeTournamentRanking(t.id));
     const e = table.find((x) => x.playerId === pid);
     if (e) ranks.push({ name: t.name, position: e.position, total: table.length, points: e.points, finished: t.status === "FINISHED" });
   }));
   ranks.sort((a, b) => a.position - b.position);
+  // Ranking de temporada (e o geral): mesma conta da página /ranking.
+  const asRank = (name: string, table: PlayerRankingEntry[], finished: boolean): RetroRank | null => {
+    const e = table.find((x) => x.playerId === pid);
+    return e ? { name, position: e.position, total: table.length, points: e.points, finished } : null;
+  };
+  const seasonsInYear = await prisma.season.findMany({ where: { startDate: { lt: to }, OR: [{ endDate: null }, { endDate: { gte: from } }] }, select: { id: true, name: true, status: true } });
+  const [seasonTables, globalTable] = await Promise.all([
+    Promise.all(seasonsInYear.map((se) => cachedRanking(`s:${se.id}`, () => computeSeasonRanking(se.id)))),
+    cachedRanking("global", () => computeGlobalRanking()),
+  ]);
+  const seasons = seasonsInYear.map((se, i) => asRank(se.name, seasonTables[i], se.status !== "ACTIVE")).filter((r): r is RetroRank => !!r).sort((a, b) => a.position - b.position);
+  const global = asRank("Ranking geral", globalTable, false);
+
+  // Ranking de mascotes (/mascotes/ranking): posição do melhor mascote do jogador, sem contas admin.
+  const others = { player: { user: { role: { notIn: ["ADMIN", "SUPER_ADMIN"] as ("ADMIN" | "SUPER_ADMIN")[] } } } };
+  const full = await prisma.mascot.findMany({ where: { playerId: pid }, select: { pokemonId: true, nickname: true, level: true, exp: true, battleWins: true, battleLosses: true, statForce: true, statAgility: true, statCharisma: true, statInstinct: true, statVitality: true } });
+  const mname = (m: { pokemonId: number; nickname: string | null }) => m.nickname || getPokemonName(m.pokemonId);
+  const byLevel = [...full].sort((a, b) => b.level - a.level || b.exp - a.exp)[0];
+  const byWins = [...full].sort((a, b) => b.battleWins - a.battleWins || a.battleLosses - b.battleLosses)[0];
+  const STATS = [["statForce", "FORÇA"], ["statAgility", "AGILIDADE"], ["statCharisma", "CARISMA"], ["statInstinct", "INSTINTO"], ["statVitality", "VITALIDADE"]] as const;
+  const [totalMascots, levelRank, winsRank, statRanks] = await Promise.all([
+    prisma.mascot.count({ where: others }),
+    byLevel ? prisma.mascot.count({ where: { ...others, OR: [{ level: { gt: byLevel.level } }, { level: byLevel.level, exp: { gt: byLevel.exp } }] } }) : Promise.resolve(0),
+    byWins ? prisma.mascot.count({ where: { ...others, OR: [{ battleWins: { gt: byWins.battleWins } }, { battleWins: byWins.battleWins, battleLosses: { lt: byWins.battleLosses } }] } }) : Promise.resolve(0),
+    Promise.all(STATS.map(async ([key, label]) => {
+      const m = [...full].sort((a, b) => b[key] - a[key])[0];
+      return m ? { m, label, rank: (await prisma.mascot.count({ where: { ...others, [key]: { gt: m[key] } } })) + 1 } : null;
+    })),
+  ]);
+  const bestStat = statRanks.filter((x): x is NonNullable<typeof x> => !!x).sort((a, b) => a.rank - b.rank)[0];
+  const mascotRanks = {
+    total: totalMascots,
+    level: byLevel ? { rank: levelRank + 1, name: mname(byLevel), pokemonId: byLevel.pokemonId, label: "NÍVEL" } : null,
+    wins: byWins ? { rank: winsRank + 1, name: mname(byWins), pokemonId: byWins.pokemonId, label: "VITÓRIAS" } : null,
+    stat: bestStat ? { rank: bestStat.rank, name: mname(bestStat.m), pokemonId: bestStat.m.pokemonId, label: bestStat.label } : null,
+  };
   const highlight = achievements.find((a) => a.isHighlighted) ?? [...achievements].sort((a, b) => (b.pointsAwarded ?? 0) - (a.pointsAwarded ?? 0))[0];
 
   return {
@@ -141,8 +199,8 @@ export async function getRetrospectiva(playerId: string, year = recapYear()): Pr
     },
     bazaar: { purchases, spent, sales, earned, biggest, topCategory: topCat?.[0] ?? null, partner: partner ? { name: partner[0], count: partner[1] } : null },
     money: { zcEarned, zcSpent, zcBalance: wallet?.balance ?? 0, lcSpent: Math.abs(lcSpent._sum.amount ?? 0) },
-    fun: { gachaPulls: pulls._sum.count ?? 0, bets: bets.length, betsWon: won.length, betProfit, shellGames: shell.length, shellWins: shell.filter((s) => s.won).length, giftsReceived: gifts, giftsSent: giftsSent._sum.value ?? 0, codes, tcgCodes },
-    arena: { pve: c?.arenaPveBattles ?? 0, pveWins, pveLosses, pvpAttacks: c?.arenaPvpAttacks ?? 0, pvpDefenses: c?.arenaPvpDefenses ?? 0, pvpWins, pvpLosses, damageDealt: c?.arenaDamageDealt ?? 0, damageTaken: c?.arenaDamageTaken ?? 0 },
+    fun: { gachaPulls: pulls._sum.count ?? 0, bets: bets.length, betsWon: won.length, betProfit, shopPurchases, giftsReceived: gifts, giftsSent: giftsSent._sum.value ?? 0, codes, tcgCodes },
+    arena: { ...ar, since: arenaOldest && arenaOldest.createdAt > from ? arenaOldest.createdAt.toISOString() : null },
     leagues: {
       titles: leagueRanks.filter((r) => r === 1).length, podiums: leagueRanks.filter((r) => r <= 3).length, bestRank: leagueRanks.length ? Math.min(...leagueRanks) : null,
       leagues: (c?.weeklyLeagues ?? 0) + (c?.rushLeagues ?? 0), wins: (c?.weeklyWins ?? 0) + (c?.rushWins ?? 0),
@@ -153,7 +211,9 @@ export async function getRetrospectiva(playerId: string, year = recapYear()): Pr
       played: tReal.length, wins: tw, losses: tl, draws: tReal.length - tw - tl, byes: tMatches.length - tReal.length,
       ranks, best: ranks[0] ?? null,
       titles: ranks.filter((r) => r.finished && r.position === 1).length, podiums: ranks.filter((r) => r.finished && r.position <= 3).length,
+      seasons, global,
     },
+    mascotRanks,
     achievements: { unlocked: achievements.length, points: achievements.reduce((s, a) => s + (a.pointsAwarded ?? 0), 0), badges, highlight: highlight?.achievement.name ?? null },
     rivals: { victim: rival(victim), nemesis: rival(nemesis), totalWins: [...beat.values()].reduce((a, b) => a + b, 0), totalLosses: [...lostTo.values()].reduce((a, b) => a + b, 0) },
     adventures: { raidAttempts: raid._count, raidDamage: raid._sum.damage ?? 0 },

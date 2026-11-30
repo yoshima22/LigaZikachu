@@ -1,22 +1,62 @@
 "use client";
 
 import { createPortal } from "react-dom";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { getSpriteUrl } from "@/lib/mascot-data";
 import { getMascotImageRendering } from "@/lib/sprite-preferences";
-import type { RetroMascot, RetroRank, RetroRival, Retrospectiva } from "@/lib/retrospectiva";
+import type { RetroMascot, RetroMRank, RetroRank, RetroRival, Retrospectiva } from "@/lib/retrospectiva";
 
 const BASE = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/assets/retrospectiva`;
-const asset = (name: string) => `${BASE}/${name}.webp?v=2`; // v=2: templates 11–18 reenviados sem as setas
+const asset = (name: string) => `${BASE}/${name}.webp?v=3`; // v=3: templates reenviados em alta qualidade
 const MUSIC = "/audio/retrospectiva.mp3";
 const n = (x: number) => x.toLocaleString("pt-BR");
 const plural = (x: number, one: string, many: string) => `${n(x)} ${x === 1 ? one : many}`;
 
 type Rect = [number, number, number, number]; // x, y, largura, altura em pixels do template
 
-/** Texto que encolhe sozinho para caber na área do template (a fonte é larga). */
+/** Ordem de aparição dos textos de um slide (cada Slot pega o próximo número). */
+const SlideCtx = createContext({ n: 0 });
+const NUM = /#?\d{1,3}(?:\.\d{3})+|#?\d+/g;
+
+/** Conta os números do texto de 0 até o valor final (ignora "#3" e anos). Devolve a função que encerra/pinta o valor final. */
+function countUp(root: HTMLElement, delay: number, ms: number) {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return () => {};
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const items: { node: Text; text: string; parts: { start: number; end: number; value: number }[] }[] = [];
+  for (let nd = walker.nextNode(); nd; nd = walker.nextNode()) {
+    const text = nd.nodeValue ?? "";
+    const parts = [...text.matchAll(NUM)]
+      .filter((m) => !m[0].startsWith("#"))
+      .map((m) => ({ start: m.index ?? 0, end: (m.index ?? 0) + m[0].length, value: Number(m[0].replace(/\./g, "")), dotted: m[0].includes(".") }))
+      .filter((q) => q.value >= 10 && !(q.value >= 1990 && q.value <= 2100 && !q.dotted));
+    if (parts.length) items.push({ node: nd as Text, text, parts });
+  }
+  if (!items.length) return () => {};
+  const paint = (k: number) => {
+    for (const it of items) {
+      let out = "", last = 0;
+      for (const q of it.parts) { out += it.text.slice(last, q.start) + Math.round(q.value * k).toLocaleString("pt-BR"); last = q.end; }
+      it.node.nodeValue = out + it.text.slice(last);
+    }
+  };
+  paint(0);
+  const t0 = performance.now() + delay;
+  let raf = 0;
+  const tick = (now: number) => {
+    const k = Math.min(1, Math.max(0, (now - t0) / ms));
+    paint(1 - Math.pow(1 - k, 3));
+    if (k < 1) raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+  return () => { cancelAnimationFrame(raf); paint(1); };
+}
+
+/** Texto que encolhe sozinho para caber na área do template (a fonte é larga), entra com um "pop" e conta os números. */
 function Slot({ r, W, H, fs, tone = "dark", align = "center", children }: { r: Rect; W: number; H: number; fs: number; tone?: "dark" | "light"; align?: "center" | "left"; children: ReactNode }) {
   const outer = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null);
+  const ctx = useContext(SlideCtx);
+  const [idx] = useState(() => ctx.n++);
+  const delay = 280 + idx * 110;
   const fit = useCallback(() => {
     const o = outer.current, i = inner.current;
     if (!o || !i) return;
@@ -31,15 +71,40 @@ function Slot({ r, W, H, fs, tone = "dark", align = "center", children }: { r: R
     if (outer.current) ro.observe(outer.current);
     return () => ro.disconnect();
   }, [fit, children]);
+  useEffect(() => {
+    const el = inner.current;
+    if (!el) return;
+    // Trava a largura do texto final: contando de 0 o texto fica mais estreito e a escala calculada deixaria de servir.
+    el.style.minWidth = `${el.offsetWidth}px`;
+    const stop = countUp(el, delay + 150, 1100);
+    const t = setTimeout(() => { el.style.minWidth = ""; fit(); }, delay + 150 + 1200);
+    return () => { clearTimeout(t); stop(); el.style.minWidth = ""; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const style: CSSProperties = {
     left: `${(r[0] / W) * 100}%`, top: `${(r[1] / H) * 100}%`, width: `${(r[2] / W) * 100}%`, height: `${(r[3] / H) * 100}%`,
     fontSize: `${(fs / W) * 100}cqw`, justifyContent: align === "center" ? "center" : "flex-start",
-    color: tone === "dark" ? "#1b2750" : "#fff",
+    color: tone === "dark" ? "#1b2750" : "#fff", animationDelay: `${delay}ms`,
     textShadow: tone === "light" ? "0 .08em 0 rgba(10,20,60,.75), 0 0 .2em rgba(10,20,60,.6)" : "none",
   };
   return (
-    <div ref={outer} className="absolute flex items-center font-pixel leading-tight" style={style}>
+    <div ref={outer} className="rt-pop absolute flex items-center font-pixel leading-tight" style={style}>
       <div ref={inner} className="inline-block whitespace-nowrap" style={{ textAlign: align, transformOrigin: align === "center" ? "center" : "left center" }}>{children}</div>
+    </div>
+  );
+}
+
+/** Brilhos que piscam (todos os slides) e, nos slides de comemoração, confete caindo. */
+const CONFETTI = ["#FFCB05", "#ef4444", "#3b82f6", "#ffffff", "#22c55e"];
+function Fx({ confetti }: { confetti?: boolean }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+      {Array.from({ length: 14 }, (_, k) => (
+        <span key={k} className="rt-spark" style={{ left: `${(k * 37 + 11) % 97}%`, top: `${(k * 53 + 7) % 88}%`, animationDelay: `${(k % 7) * 0.45}s`, fontSize: `${1.4 + (k % 3) * 0.7}cqw` }}>✦</span>
+      ))}
+      {confetti && Array.from({ length: 46 }, (_, k) => (
+        <i key={k} className="rt-conf" style={{ left: `${(k * 23 + 5) % 100}%`, background: CONFETTI[k % 5], animationDelay: `${(k % 12) * 0.2}s`, animationDuration: `${2.8 + (k % 5) * 0.5}s` }} />
+      ))}
     </div>
   );
 }
@@ -54,23 +119,15 @@ function SpriteBox({ r, W, H, m }: { r: Rect; W: number; H: number; m: RetroMasc
   const art = m.pokemonId <= 1025 && !fallback;
   const src = art ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${m.pokemonId}.png` : getSpriteUrl(m.pokemonId, true);
   return (
-    <div className="absolute flex items-center justify-center p-[3%]" style={{ left: `${(r[0] / W) * 100}%`, top: `${(r[1] / H) * 100}%`, width: `${(r[2] / W) * 100}%`, height: `${(r[3] / H) * 100}%` }}>
+    <div className="rt-sprite absolute flex items-center justify-center p-[3%]" style={{ left: `${(r[0] / W) * 100}%`, top: `${(r[1] / H) * 100}%`, width: `${(r[2] / W) * 100}%`, height: `${(r[3] / H) * 100}%` }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt={m.name} onError={() => setFallback(true)} className="h-full w-full object-contain" style={{ imageRendering: art ? "auto" : getMascotImageRendering(m.pokemonId) }} />
-    </div>
-  );
-}
-
-function AvatarBox({ r, W, H, url }: { r: Rect; W: number; H: number; url: string | null }) {
-  return (
-    <div className="absolute flex items-center justify-center overflow-hidden" style={{ left: `${(r[0] / W) * 100}%`, top: `${(r[1] / H) * 100}%`, width: `${(r[2] / W) * 100}%`, height: `${(r[3] / H) * 100}%` }}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      {url ? <img src={url} alt="" className="h-full w-full object-cover" /> : <span className="text-[6cqw]">🎒</span>}
+      <img src={src} alt={m.name} onError={() => setFallback(true)} className="rt-bob h-full w-full object-contain" style={{ imageRendering: art ? "auto" : getMascotImageRendering(m.pokemonId), filter: "drop-shadow(0 .6cqw .5cqw rgba(10,20,60,.35))" }} />
     </div>
   );
 }
 
 type Tpl = { tpl: string; W: number; H: number; render: (d: Retrospectiva, c: { W: number; H: number }) => ReactNode };
+const CELEBRATE = new Set(["tpl-28", "tpl-31", "tpl-03"]); // confete nos slides de comemoração
 const rivalText = (r: RetroRival, one: string, many: string) => (r ? plural(r.count, one, many) : "—");
 const mName = (m: RetroMascot) => m?.name ?? "—";
 const pos = (r: RetroRank | null) => (r ? `#${r.position}` : "—");
@@ -78,7 +135,7 @@ const pos = (r: RetroRank | null) => (r ? `#${r.position}` : "—");
 /** Foto redonda centrada em (cx, cy), com aro dourado, para caber nas telas dos templates. */
 function Circle({ cx, cy, d, W, H, url }: { cx: number; cy: number; d: number; W: number; H: number; url: string | null }) {
   return (
-    <div className="absolute flex items-center justify-center overflow-hidden rounded-full bg-white" style={{ left: `${((cx - d / 2) / W) * 100}%`, top: `${((cy - d / 2) / H) * 100}%`, width: `${(d / W) * 100}%`, height: `${(d / H) * 100}%`, border: `${(d / W) * 100 * 0.045}cqw solid #FFCB05`, boxSizing: "border-box" }}>
+    <div className="rt-avatar absolute flex items-center justify-center overflow-hidden rounded-full bg-white" style={{ left: `${((cx - d / 2) / W) * 100}%`, top: `${((cy - d / 2) / H) * 100}%`, width: `${(d / W) * 100}%`, height: `${(d / H) * 100}%`, border: `${(d / W) * 100 * 0.045}cqw solid #FFCB05`, boxSizing: "border-box" }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {url ? <img src={url} alt="" className="h-full w-full object-cover" /> : <span style={{ fontSize: `${(d / W) * 100 * 0.5}cqw` }}>🎒</span>}
     </div>
@@ -86,8 +143,8 @@ function Circle({ cx, cy, d, W, H, url }: { cx: number; cy: number; d: number; W
 }
 
 function totals(d: Retrospectiva) {
-  const wins = d.arena.pveWins + d.arena.pvpWins + d.leagues.wins + d.tournament.wins;
-  const losses = d.arena.pveLosses + d.arena.pvpLosses + d.leagues.losses + d.tournament.losses;
+  const wins = d.leagues.wins + d.tournament.wins;
+  const losses = d.leagues.losses + d.tournament.losses;
   return { wins, losses, battles: wins + losses + d.leagues.draws + d.tournament.draws };
 }
 
@@ -152,7 +209,7 @@ function buildSlides(): Tpl[] {
         <Rows W={W} H={H} vx={[506, 496, 493]} vy={[121, 195, 270]} vh={50} vw={[224, 224, 218]} lx={170} fs={14} rows={[
           ["PROTEÍNAS", n(d.mascots.proteins)], ["PENAS", n(d.mascots.feathers)], ["BUFFS", n(d.mascots.buffs)],
         ]} />
-        <Slot W={W} H={H} r={[330, 322, 330, 22]} fs={10}>SEU TREINO EM {d.year}</Slot>
+        <Slot W={W} H={H} r={[96, 332, 200, 34]} fs={11} tone="light">SEU TREINO EM {d.year}</Slot>
       </>
     ) },
     { tpl: "tpl-18", W: 836, H: 470, render: (d, { W, H }) => {
@@ -160,22 +217,42 @@ function buildSlides(): Tpl[] {
       return (
         <>
           <SpriteBox W={W} H={H} r={[183, 140, 200, 185]} m={m} />
-          <Slot W={W} H={H} r={[205, 72, 190, 32]} fs={11}><div style={{ fontSize: ".6em", marginBottom: ".3em" }}>MASCOTE MAIS VITORIOSO</div><div>{m ? m.name.toUpperCase() : ""}</div></Slot>
+          <Slot W={W} H={H} r={[222, 71, 126, 31]} fs={10}><div style={{ fontSize: ".6em", marginBottom: ".3em" }}>MASCOTE MAIS VITORIOSO</div><div>{m ? m.name.toUpperCase() : ""}</div></Slot>
           <Rows W={W} H={H} vx={[592, 592, 592]} vy={[156, 221, 286]} vh={45} vw={[183, 185, 183]} lx={140} fs={13} rows={[
             ["VITÓRIAS", m ? n(m.wins) : "—"], ["DERROTAS", m ? n(m.losses) : "—"], ["NÍVEL", m ? String(m.level) : "—"],
           ]} />
         </>
       );
     } },
+    { tpl: "tpl-07", W: 887, H: 443, render: (d, { W, H }) => {
+      const k = d.mascotRanks;
+      const rk = (m: RetroMRank) => (m ? `#${n(m.rank)}` : "—");
+      const cells: [string, string, Rect][] = [
+        ["NÍVEL", rk(k.level), [564, 265, 117, 62]], ["VITÓRIAS", rk(k.wins), [729, 265, 118, 62]],
+        [k.stat ? `ATRIBUTO: ${k.stat.label}` : "ATRIBUTO", rk(k.stat), [564, 349, 117, 66]], ["MASCOTES NO RANKING", n(k.total), [729, 349, 118, 66]],
+      ];
+      return (
+        <>
+          <Slot W={W} H={H} r={[130, 36, 500, 66]} fs={22}>
+            <Lbl>RANKING DE MASCOTES</Lbl>
+            <div style={{ fontSize: ".6em" }}>{[k.level, k.wins, k.stat].filter(Boolean).length ? [...new Set([k.level?.name, k.wins?.name, k.stat?.name].filter(Boolean))].join(" · ").toUpperCase() : "SEM MASCOTES NO RANKING"}</div>
+          </Slot>
+          {cells.map(([l, v, r]) => (
+            <Slot key={l} W={W} H={H} r={r} fs={15}><Lbl>{l}</Lbl><div style={{ fontSize: "1.3em" }}>{v}</div></Slot>
+          ))}
+        </>
+      );
+    } },
     { tpl: "tpl-02", W: 1672, H: 941, render: (d, { W, H }) => (
       <>
         <Slot W={W} H={H} r={[450, 118, 780, 120]} fs={46}>
-          <Lbl>NO BAZAR</Lbl>
-          <Big>{plural(d.bazaar.purchases + d.bazaar.sales, "negócio", "negócios")}</Big>
+          <Lbl>NO BAZAR VOCÊ FEZ</Lbl>
+          <Big>{plural(d.bazaar.purchases, "compra", "compras")}</Big>
+          <div style={{ fontSize: ".4em", marginTop: ".6em" }}>E {plural(d.bazaar.sales, "venda", "vendas")}</div>
         </Slot>
         {([
-          ["COMPRAS", `${n(d.bazaar.purchases)} · ${n(d.bazaar.spent)} ZC`],
-          ["VENDAS", `${n(d.bazaar.sales)} · ${n(d.bazaar.earned)} ZC`],
+          ["GASTOU", `${n(d.bazaar.spent)} ZC`],
+          ["ARRECADOU", `${n(d.bazaar.earned)} ZC`],
           ["PARCEIRO", d.bazaar.partner ? `${d.bazaar.partner.name} (${d.bazaar.partner.count}x)` : "—"],
         ] as const).map(([l, v], i) => (
           <div key={l}>
@@ -189,12 +266,12 @@ function buildSlides(): Tpl[] {
       <>
         <Slot W={W} H={H} r={[470, 142, 730, 76]} fs={36}><Lbl>PRESENTES E CÓDIGOS</Lbl><Big>{d.player.name.toUpperCase()}</Big></Slot>
         <Slot W={W} H={H} r={[170, 425, 560, 190]} fs={32}>
-          <Lbl>VOCÊ RECEBEU</Lbl>
+          <Lbl>VOCÊ COLETOU</Lbl>
           <Big>{plural(d.fun.giftsReceived, "presente", "presentes")}</Big>
           <div style={{ fontSize: ".5em", marginTop: ".8em" }}>E ENVIOU {n(d.fun.giftsSent)} A OUTROS JOGADORES</div>
         </Slot>
         {([
-          ["PRESENTES RECEBIDOS", n(d.fun.giftsReceived)], ["PRESENTES ENVIADOS", n(d.fun.giftsSent)],
+          ["PRESENTES COLETADOS", n(d.fun.giftsReceived)], ["PRESENTES ENVIADOS", n(d.fun.giftsSent)],
           ["CÓDIGOS TCG DO SITE", n(d.fun.tcgCodes)], ["CÓDIGOS RESGATADOS", n(d.fun.codes)],
         ] as const).map(([l, v], i) => (
           <div key={l}>
@@ -211,9 +288,9 @@ function buildSlides(): Tpl[] {
       ]} />
     ) },
     { tpl: "tpl-12", W: 836, H: 470, render: (d, { W, H }) => (
-      <Journal W={W} H={H} y={[180, 234, 289, 346]} h={38} title="SORTE E JOGOS" sub="Gacha, apostas e copos" rows={[
+      <Journal W={W} H={H} y={[180, 234, 289, 346]} h={38} title="SORTE E COMPRAS" sub="Gacha, apostas e loja" rows={[
         ["GACHA DA LOJA", plural(d.fun.gachaPulls, "giro", "giros")], ["ZIKABET", `${d.fun.betsWon}/${d.fun.bets} certas`],
-        ["JOGO DOS COPOS", `${d.fun.shellWins}/${d.fun.shellGames} certos`], ["LIGACASH GASTO", n(d.money.lcSpent)],
+        ["COMPRAS NA LOJA", n(d.fun.shopPurchases)], ["LIGACASH GASTO", n(d.money.lcSpent)],
       ]} />
     ) },
     { tpl: "tpl-13", W: 836, H: 470, render: (d, { W, H }) => (
@@ -230,15 +307,16 @@ function buildSlides(): Tpl[] {
     ) },
     { tpl: "tpl-04", W: 1672, H: 941, render: (d, { W, H }) => {
       const a = d.arena;
+      const since = a.since ? new Date(a.since).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" }) : null;
       const cells: [string, number, number, number][] = [
-        ["BATALHAS PVE", a.pve, 0, 0], ["BATALHAS PVP", a.pvpAttacks + a.pvpDefenses, 0, 1],
-        ["VITÓRIAS PVP", a.pvpWins, 1, 0], ["DERROTAS PVP", a.pvpLosses, 1, 1],
+        ["PVE: VITÓRIAS", a.pveWins, 0, 0], ["PVE: DERROTAS", a.pveLosses, 0, 1],
+        ["PVP: VITÓRIAS", a.pvpWins, 1, 0], ["PVP: DERROTAS", a.pvpLosses, 1, 1],
       ];
       return (
         <>
           <Slot W={W} H={H} r={[380, 98, 880, 115]} fs={44}>
-            <Lbl>ARENA</Lbl>
-            <div style={{ fontSize: ".5em" }}>PVE: {n(a.pveWins)}V {n(a.pveLosses)}D · CAUSOU {n(a.damageDealt)} · SOFREU {n(a.damageTaken)}</div>
+            <Lbl>ARENA{since ? ` · DESDE ${since}` : ""}</Lbl>
+            <div style={{ fontSize: ".45em" }}>{plural(a.pve, "BATALHA PVE", "BATALHAS PVE")} · {n(a.pvpAttacks)} ATAQUES E {n(a.pvpDefenses)} DEFESAS PVP</div>
           </Slot>
           {cells.map(([l, v, col, row]) => (
             <div key={l}>
@@ -272,6 +350,25 @@ function buildSlides(): Tpl[] {
         <>
           <Slot W={W} H={H} r={[390, 104, 900, 120]} fs={44}><Lbl>TORNEIO DE CARTAS</Lbl><div style={{ fontSize: ".5em" }}>{t.best ? t.best.name.toUpperCase() : "SEM RANKING NO ANO"}</div></Slot>
           {cells.map(([l, v, r]) => <Slot key={l} W={W} H={H} r={r} fs={30}><Lbl>{l}</Lbl><div style={{ fontSize: "1.3em" }}>{v}</div></Slot>)}
+        </>
+      );
+    } },
+    { tpl: "tpl-10", W: 887, H: 443, render: (d, { W, H }) => {
+      const t = d.tournament;
+      const se = t.seasons[0] ?? null;
+      const of = (r: RetroRank | null) => (r ? `#${n(r.position)} DE ${n(r.total)}` : "—");
+      const cells: [string, string, Rect][] = [
+        ["RANKING GERAL", of(t.global), [581, 124, 123, 64]], ["PONTOS GERAIS", t.global ? n(Math.round(t.global.points)) : "—", [738, 124, 123, 64]],
+        ["TEMPORADA", of(se), [581, 209, 123, 64]], ["PONTOS TEMPORADA", se ? n(Math.round(se.points)) : "—", [738, 209, 123, 64]],
+        ["TORNEIOS NO ANO", n(t.ranks.length), [581, 296, 123, 64]], ["MELHOR TORNEIO", of(t.best), [738, 296, 123, 64]],
+      ];
+      return (
+        <>
+          <Slot W={W} H={H} r={[110, 28, 610, 54]} fs={22}><Lbl>RANKING DE TEMPORADA</Lbl><div style={{ fontSize: ".6em" }}>{se ? se.name.toUpperCase() : "SEM RANKING NO ANO"}</div></Slot>
+          {cells.map(([l, v, r]) => (
+            <Slot key={l} W={W} H={H} r={r} fs={14}><Lbl>{l}</Lbl><div style={{ fontSize: "1.25em" }}>{v}</div></Slot>
+          ))}
+          <Slot W={W} H={H} r={[290, 382, 225, 34]} fs={10}>{t.best ? t.best.name.toUpperCase() : "TORNEIO DE CARTAS"}</Slot>
         </>
       );
     } },
@@ -311,7 +408,7 @@ function buildSlides(): Tpl[] {
           <Slot W={W} H={H} r={[290, 310, 1090, 210]} fs={52}>
             <Lbl>SEU ANO EM NÚMEROS</Lbl>
             <Big>{plural(t.wins, "VITÓRIA", "VITÓRIAS")}</Big>
-            <div style={{ fontSize: ".4em", marginTop: ".8em" }}>EM {n(t.battles)} BATALHAS NA ARENA, NAS LIGAS E NO TCG</div>
+            <div style={{ fontSize: ".4em", marginTop: ".8em" }}>EM {n(t.battles)} PARTIDAS NAS LIGAS E NO TORNEIO DE CARTAS</div>
           </Slot>
           <Slot W={W} H={H} r={[540, 594, 590, 70]} fs={26}>{plural(t.losses, "DERROTA", "DERROTAS")} · {n(d.mascots.acquired)} NOVOS</Slot>
         </>
@@ -367,11 +464,12 @@ export function RetrospectivaViewer({ data, onClose }: { data: Retrospectiva; on
   const [volume, setVolume] = useState(0.1);
   const audio = useRef<HTMLAudioElement>(null);
   const touchX = useRef<number | null>(null);
+  const dir = useRef(1);
   const s = slides[i];
 
-  const go = useCallback((d: number) => setI((v) => Math.min(slides.length - 1, Math.max(0, v + d))), [slides.length]);
+  const go = useCallback((d: number) => { dir.current = d; setI((v) => Math.min(slides.length - 1, Math.max(0, v + d))); }, [slides.length]);
 
-  useEffect(() => { slides.forEach((t) => { new Image().src = asset(t.tpl); }); }, [slides]); // pré-carrega para a troca de slide não piscar
+  useEffect(() => { [0, 1, 2].forEach((k) => { const t = slides[i + k]; if (t) new Image().src = asset(t.tpl); }); }, [slides, i]); // pré-carrega os próximos para a troca não piscar
   useEffect(() => { const a = audio.current; if (a) a.volume = volume; }, [volume]);
   useEffect(() => {
     const a = audio.current;
@@ -396,10 +494,11 @@ export function RetrospectivaViewer({ data, onClose }: { data: Retrospectiva; on
       <audio ref={audio} src={MUSIC} loop preload="auto" />
       <button type="button" onClick={onClose} className="absolute right-3 top-3 z-10 rounded-full border border-white/20 bg-black/50 px-3 py-1 text-sm text-white hover:bg-black/70">✕ Fechar</button>
 
-      <div key={i} className="rt-slide relative overflow-hidden rounded-xl shadow-2xl" style={{ aspectRatio: `${s.W} / ${s.H}`, width: `min(calc(100vw - 24px), calc((100dvh - 120px) * ${s.W / s.H}))`, containerType: "inline-size" }}>
+      <div key={i} className={`relative overflow-hidden rounded-xl shadow-2xl ${dir.current > 0 ? "rt-in-next" : "rt-in-prev"}`} style={{ aspectRatio: `${s.W} / ${s.H}`, width: `min(calc(100vw - 24px), calc((100dvh - 120px) * ${s.W / s.H}))`, containerType: "inline-size" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={asset(s.tpl)} alt="" className="absolute inset-0 h-full w-full select-none" draggable={false} />
-        {s.render(data, { W: s.W, H: s.H })}
+        <img src={asset(s.tpl)} alt="" className="rt-ken absolute inset-0 h-full w-full select-none" draggable={false} />
+        <Fx confetti={CELEBRATE.has(s.tpl)} />
+        <SlideCtx.Provider value={{ n: 0 }}>{s.render(data, { W: s.W, H: s.H })}</SlideCtx.Provider>
       </div>
 
       <div className="flex w-full max-w-3xl items-center justify-between gap-3 text-white">
@@ -407,6 +506,7 @@ export function RetrospectivaViewer({ data, onClose }: { data: Retrospectiva; on
         <button type="button" onClick={() => go(-1)} disabled={i === 0} aria-label="Anterior" className="h-11 shrink-0 disabled:opacity-30"><img src={asset("arrow-left")} alt="" className="h-full" /></button>
         <div className="flex flex-1 flex-col items-center gap-2">
           <div className="font-pixel text-[10px] text-slate-300">{i + 1} / {slides.length}</div>
+          <div className="h-1.5 w-40 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-[#FFCB05] transition-all duration-500" style={{ width: `${((i + 1) / slides.length) * 100}%` }} /></div>
           <label className="flex items-center gap-2 text-xs text-slate-300">
             <button type="button" onClick={() => setVolume((v) => (v > 0 ? 0 : 0.1))} aria-label="Silenciar">{volume === 0 ? "🔇" : volume < 0.5 ? "🔉" : "🔊"}</button>
             <input type="range" min={0} max={100} value={Math.round(volume * 100)} onChange={(e) => setVolume(Number(e.target.value) / 100)} className="w-40 accent-[#FFCB05]" aria-label="Volume da música" />
@@ -416,7 +516,27 @@ export function RetrospectivaViewer({ data, onClose }: { data: Retrospectiva; on
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <button type="button" onClick={() => go(1)} disabled={i === slides.length - 1} aria-label="Próximo" className="h-11 shrink-0 disabled:opacity-30"><img src={asset("arrow-right")} alt="" className="h-full" /></button>
       </div>
-      <style>{`.rt-slide{animation:rtIn .35s ease both}@keyframes rtIn{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}`}</style>
+      <style>{`
+.rt-in-next{animation:rtInN .55s cubic-bezier(.2,.8,.2,1) both}
+.rt-in-prev{animation:rtInP .55s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rtInN{from{opacity:0;transform:translateX(6%) scale(.96)}to{opacity:1;transform:none}}
+@keyframes rtInP{from{opacity:0;transform:translateX(-6%) scale(.96)}to{opacity:1;transform:none}}
+.rt-ken{animation:rtKen 18s ease-out both}
+@keyframes rtKen{from{transform:scale(1.08)}to{transform:scale(1)}}
+.rt-pop{animation:rtPop .6s cubic-bezier(.2,.9,.25,1.25) both}
+@keyframes rtPop{from{opacity:0;transform:translateY(.9em) scale(.88)}to{opacity:1;transform:none}}
+.rt-sprite{animation:rtSprite .85s cubic-bezier(.2,1.2,.3,1) .25s both}
+@keyframes rtSprite{from{opacity:0;transform:scale(.35) rotate(-10deg)}to{opacity:1;transform:none}}
+.rt-bob{animation:rtBob 3.2s ease-in-out 1.1s infinite alternate}
+@keyframes rtBob{from{transform:translateY(0)}to{transform:translateY(-4%)}}
+.rt-avatar{animation:rtSprite .85s cubic-bezier(.2,1.2,.3,1) .2s both,rtGlow 2.6s ease-in-out 1.1s infinite}
+@keyframes rtGlow{0%,100%{box-shadow:0 0 0 0 rgba(255,203,5,0)}50%{box-shadow:0 0 2.2cqw .5cqw rgba(255,203,5,.6)}}
+.rt-spark{position:absolute;color:#fff6b0;opacity:0;text-shadow:0 0 .8cqw #ffd84a;animation:rtTw 3.4s ease-in-out infinite}
+@keyframes rtTw{0%,100%{opacity:0;transform:scale(.3) rotate(0)}50%{opacity:.9;transform:scale(1) rotate(45deg)}}
+.rt-conf{position:absolute;top:-6%;width:1cqw;height:1.7cqw;opacity:0;border-radius:.2cqw;animation:rtFall linear infinite}
+@keyframes rtFall{0%{top:-6%;opacity:0;transform:rotate(0)}8%{opacity:1}100%{top:104%;opacity:1;transform:rotate(540deg) translateX(3cqw)}}
+@media (prefers-reduced-motion:reduce){.rt-in-next,.rt-in-prev,.rt-ken,.rt-pop,.rt-sprite,.rt-bob,.rt-avatar,.rt-spark,.rt-conf{animation:none!important}.rt-spark,.rt-conf{display:none}}
+`}</style>
     </div>,
     document.body,
   );

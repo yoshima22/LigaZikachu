@@ -1,5 +1,5 @@
 // Converte os templates da retrospectiva para WebP e envia para assets/retrospectiva/ (upsert).
-// Uso: npx tsx scripts/retrospectiva-upload-assets.ts <pasta com 1.webp … 19.webp>
+// Uso: npx tsx scripts/retrospectiva-upload-assets.ts <pasta com N.webp> [N,N,…]
 import "dotenv/config";
 import { config } from "dotenv";
 import { createClient } from "@supabase/supabase-js";
@@ -8,7 +8,8 @@ import { join } from "node:path";
 config({ path: ".env.local" });
 const DIR = process.argv[2];
 if (!DIR) { console.error("Informe a pasta das imagens."); process.exit(1); }
-const TEMPLATES = [1, 2, 3, 4, 5, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 27, 28, 29, 30, 31]; // 6 = setas; 11–18 sem as setas desenhadas na arte (apagadas antes do envio)
+const ONLY = process.argv[3]?.split(",").map(Number); // opcional: reenviar só alguns (ex.: 7,8,10)
+const TEMPLATES = ONLY ?? [1, 2, 3, 4, 5, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 27, 28, 29, 30, 31]; // 6 = setas; 11–18 sem as setas desenhadas na arte (apagadas antes do envio)
 
 (async () => {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -27,6 +28,7 @@ const TEMPLATES = [1, 2, 3, 4, 5, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 27, 28,
     const buf = await sharp(join(DIR, `${n}.webp`)).webp({ quality: 88 }).toBuffer();
     await put(`tpl-${String(n).padStart(2, "0")}`, buf);
   }
+  if (ONLY) return;
   // Setas: a imagem 6 traz as duas lado a lado; recorta cada uma.
   const arrows = join(DIR, "6.webp");
   const { width = 2000, height = 667 } = await sharp(arrows).metadata();
