@@ -10,7 +10,7 @@ import {
 } from "@/lib/papai-noel-prizes";
 import type { SantaSetting } from "@/lib/papai-noel";
 import { SANTA_RARITY, SantaFlyer, SantaReveal, type SantaRevealData } from "../../_components/papai-noel-visual";
-import { getSantaDebugAction, saveSantaSettingAction, type SantaDebugData } from "../santa-actions";
+import { getSantaDebugAction, addSantaSlotAction, saveSantaSettingAction, type SantaDebugData } from "../santa-actions";
 
 type Draft = Record<string, { amount: number; normal: number; late: number }>;
 const toDraft = (ov: SantaOverrides): Draft => Object.fromEntries(SANTA_PRIZES.map((p) => [p.id, { amount: ov[p.id]?.amount ?? p.amount, normal: ov[p.id]?.normal ?? p.chance.normal, late: ov[p.id]?.late ?? p.chance.late }]));
@@ -39,7 +39,15 @@ export function SantaPanel({ initial, windowLabel }: { initial: SantaSetting; wi
   const [loading, setLoading] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [slotInput, setSlotInput] = useState("");
-  const addSlot = (d: Date) => { save({ ...s, extraSlots: [...s.extraSlots, d.toISOString()] }); setTimeout(() => void refresh(), 1500); };
+  const addSlot = (d: Date) => start(async () => {
+    const r = await addSantaSlotAction(d.toISOString());
+    if (!r.ok) return void toast.error(r.error);
+    setS((x) => ({ ...x, extraSlots: r.extraSlots }));
+    toast.success("Passagem agendada (vale em até 30 s).");
+    setTimeout(() => void refresh(), 1500);
+    // o trenó do próprio admin também reconfere (o cache do servidor leva até 30 s)
+    for (const ms of [2000, 32000]) setTimeout(() => window.dispatchEvent(new Event("santa-recheck")), ms);
+  });
 
   const refresh = async () => {
     setLoading(true);

@@ -8,7 +8,7 @@ import { SantaFlyer, SantaReveal, SantaStaticButton, type SantaRevealData } from
 const KEY = "santa-next-at"; // cache local do "próximo presente": evita ir ao servidor a cada página
 const REPEAT_MS = 45_000; // entre passagens enquanto o presente não for pego
 const MAX_TIMER = 2_000_000_000;
-const RECHECK_MS = 20 * 60_000; // passagens extras do admin podem surgir a qualquer hora: reconfere no máximo a cada 20 min
+const RECHECK_MS = 3 * 60_000; // passagens extras do admin podem surgir a qualquer hora: reconfere no máximo a cada 3 min (e ao voltar à aba)
 
 function readNext(): number {
   try { return Number(localStorage.getItem(KEY)) || 0; } catch { return 0; }
@@ -64,7 +64,14 @@ export function PapaiNoelGate() {
     const next = readNext();
     if (next > Date.now()) schedule(check, Math.min(next - Date.now() + 1500, RECHECK_MS));
     else void check();
-    return () => { if (timer.current) clearTimeout(timer.current); if (expireTimer.current) clearTimeout(expireTimer.current); if (lateTimer.current) clearTimeout(lateTimer.current); };
+    // Voltar à aba (ou o admin criar uma passagem) reconfere na hora, sem esperar o timer.
+    let last = Date.now();
+    const recheck = () => { if (!available.current && Date.now() - last > 20_000) { last = Date.now(); void check(); } };
+    const onVis = () => { if (document.visibilityState === "visible") recheck(); };
+    const onForce = () => { last = Date.now(); void check(); };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("santa-recheck", onForce);
+    return () => { document.removeEventListener("visibilitychange", onVis); window.removeEventListener("santa-recheck", onForce); if (timer.current) clearTimeout(timer.current); if (expireTimer.current) clearTimeout(expireTimer.current); if (lateTimer.current) clearTimeout(lateTimer.current); };
   }, [check, schedule]);
 
   const afterPass = () => {

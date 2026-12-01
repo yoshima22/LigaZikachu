@@ -27,6 +27,23 @@ export async function saveSantaSettingAction(input: SantaSetting): Promise<{ ok:
   }
 }
 
+/** Soma uma passagem extra à lista que está no banco (não sobrescreve o que outra aba/script já agendou). */
+export async function addSantaSlotAction(iso: string): Promise<{ ok: true; extraSlots: string[] } | { ok: false; error: string }> {
+  try {
+    const admin = await requirePlatformAdmin();
+    const cur = await getSantaSettingFresh();
+    const extraSlots = sanitizeExtraSlots([...(cur.extraSlots ?? []), iso]);
+    if (!extraSlots.includes(new Date(iso).toISOString())) return { ok: false, error: "Horário inválido." };
+    const value = { ...cur, extraSlots };
+    await prisma.appSetting.upsert({ where: { key: SANTA_SETTING_KEY }, create: { key: SANTA_SETTING_KEY, value }, update: { value } });
+    await prisma.auditLog.create({ data: { actorUserId: admin.id, action: "SANTA_EVENT_SETTING", entityType: "AppSetting", entityId: SANTA_SETTING_KEY, metadata: value } });
+    revalidatePath("/admin");
+    return { ok: true, extraSlots };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Erro ao agendar." };
+  }
+}
+
 export type SantaDebugData = {
   active: boolean;
   me: { nextAvailableAt: string; lastClaimAt: string; lastPrize: string | null; totalClaims: number } | null;
