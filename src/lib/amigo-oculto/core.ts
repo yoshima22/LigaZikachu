@@ -7,6 +7,8 @@ export type SsConfig = {
   mimoMinPct: number; // % dos dias com check-in para ganhar o mimo de constância
   minParticipants: number;
   published?: boolean; // visível para os jogadores (padrão: só admin)
+  /** Bengalas extras da comunidade (Papai Noel): somam no total, sem passar por check-in. */
+  bonusCanes?: number;
   kits?: Record<string, PackageItem[]>; // itens/quantidades editados pelo admin (sobrepõem o catálogo padrão)
 };
 export const DEFAULT_SS_CONFIG: SsConfig = { levels: [1, 31, 151, 300], mimoMinPct: 0.7, minParticipants: 6 };

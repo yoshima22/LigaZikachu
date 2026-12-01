@@ -98,7 +98,7 @@ export function collective(e: { startsOn: string; deliverAt: Date; configJson: u
   const cfg = readConfig(e.configJson);
   const last = lastCheckinDay(e.deliverAt);
   const totalDays = daysBetween(e.startsOn, last);
-  const bonds = rows.reduce((s, r) => s + countCheckins(r.checkinsJson as string[], e.startsOn, last), 0);
+  const bonds = rows.reduce((s, r) => s + countCheckins(r.checkinsJson as string[], e.startsOn, last), 0) + Math.max(0, Math.floor(Number(cfg.bonusCanes) || 0));
   // `goal` = bengalas da última categoria (barra de progresso).
   return { cfg, totalDays, elapsedDays: Math.min(totalDays, daysBetween(e.startsOn, brtDay(now))), goal: cfg.levels[3], bonds, level: levelFor(bonds, cfg) };
 }
