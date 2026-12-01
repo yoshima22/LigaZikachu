@@ -2,7 +2,7 @@
 
 import { createPortal } from "react-dom";
 import { createContext, useCallback, useContext, useEffect, useMemo, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { getSpriteUrl } from "@/lib/mascot-data";
+import { getStaticSpriteUrl } from "@/lib/mascot-data";
 import { getMascotImageRendering } from "@/lib/sprite-preferences";
 import type { RetroMascot, RetroMRank, RetroRank, RetroRival, Retrospectiva } from "@/lib/retrospectiva";
 
@@ -13,6 +13,75 @@ const n = (x: number) => x.toLocaleString("pt-BR");
 const plural = (x: number, one: string, many: string) => `${n(x)} ${x === 1 ? one : many}`;
 
 type Rect = [number, number, number, number]; // x, y, largura, altura em pixels do template
+
+/** Explicação curta de cada estatística, mostrada ao passar o mouse (a chave é o rótulo exibido no slide). */
+const TIPS: Record<string, string> = {
+  "SEU ANO DE MASCOTES": "Mascotes que chegaram à sua conta no ano: chocados de ovos, ganhos ou comprados.",
+  "MAIS FORTE": "O mascote com maior nível (e mais experiência) da sua conta.",
+  "NÍVEL": "Nível atual do mascote.",
+  "VITÓRIAS": "Vitórias no período mostrado (BYE e W/O não contam como vitória).",
+  "DERROTAS": "Derrotas no período mostrado.",
+  "EMPATES": "Partidas que terminaram empatadas.",
+  "POKÉDEX": "Espécies que você registrou na Pokédex pela primeira vez neste ano.",
+  "NASCERAM": "Mascotes novos que você obteve no ano.",
+  "OVOS": "Ovos que você chocou no ano.",
+  "RECICLADOS": "Mascotes que você reciclou (transformou em recompensas) no ano.",
+  "EXPEDIÇÕES": "Expedições que você mandou seus mascotes fazerem no ano.",
+  "PROTEÍNAS": "Proteínas usadas para aumentar atributos dos seus mascotes.",
+  "PENAS": "Penas usadas para treinar atributos dos seus mascotes.",
+  "BUFFS": "Melhorias temporárias (buffs) aplicadas aos mascotes.",
+  "MASCOTE MAIS VITORIOSO": "O mascote com mais vitórias em batalhas no ano.",
+  "RANKING DE MASCOTES": "Sua posição no ranking geral de mascotes (entre todos os jogadores).",
+  "MASCOTES NO RANKING": "Total de mascotes que participam do ranking.",
+  "NO BAZAR VOCÊ FEZ": "Compras e vendas feitas no Bazar entre jogadores no ano.",
+  "GASTOU": "Quanto você gastou no período (compras, apostas, pacotes e afins).",
+  "ARRECADOU": "Quanto você recebeu vendendo no Bazar.",
+  "PARCEIRO": "O jogador com quem você mais negociou no Bazar.",
+  "GANHOU": "ZikaCoins recebidas no ano (partidas, recompensas, conquistas, vendas…).",
+  "SALDO": "ZikaCoins que você tem na carteira agora.",
+  "GACHA DA LOJA": "Giros que você deu no gacha da loja no ano.",
+  "ZIKABET ACERTOS": "Apostas do Zikabet que você acertou, em relação ao total de apostas já encerradas.",
+  "COMPRAS NA LOJA": "Itens que você comprou na loja com ZikaCoins no ano.",
+  "LIGACASH GASTO": "LigaCash que você gastou no ano.",
+  "VOCÊ COLETOU": "Presentes que você coletou na Caixa de Presentes no ano.",
+  "PRESENTES COLETADOS": "Presentes que você coletou na Caixa de Presentes no ano.",
+  "PRESENTES ENVIADOS": "Figurinhas repetidas e presentes de LigaCash que você enviou a outros jogadores (o envio de figurinhas existe desde junho).",
+  "CÓDIGOS TCG DO SITE": "Códigos de cartas do TCG que você recebeu pelo site desde o início da 3ª Edição.",
+  "CÓDIGOS RESGATADOS": "Códigos promocionais que você resgatou no ano.",
+  "RAID JOHTO": "Lutas que você fez na Raid dos Líderes de Johto.",
+  "DANO NA RAID": "Dano total que você causou na Raid dos Líderes de Johto.",
+  "CÓDIGOS TCG": "Códigos de cartas do TCG que você recebeu pelo site desde o início da 3ª Edição.",
+  "BATALHAS PVE": "Batalhas da Arena contra o computador no ano inteiro.",
+  "BATALHAS PVP": "Batalhas da Arena contra outros jogadores (ataques + defesas) no ano.",
+  "ATAQUES PVP": "Vezes em que você atacou outro jogador na Arena.",
+  "DEFESAS PVP": "Vezes em que outro jogador atacou você e seu time defendeu na Arena.",
+  "TÍTULOS": "Ligas em que você terminou em 1º lugar.",
+  "PÓDIOS (TOP 3)": "Ligas em que você terminou entre os 3 primeiros.",
+  "MELHOR COLOC.": "Sua melhor colocação final em uma liga encerrada no ano.",
+  "PARTIDAS": "Partidas disputadas (sem contar BYE).",
+  "POSIÇÃO": "Sua posição no ranking da Liga Zikachu — 3ª Edição.",
+  "PONTOS": "Pontos acumulados no ranking.",
+  "POSIÇÃO FINAL": "Sua posição no ranking da Liga Zikachu — 3ª Edição.",
+  "RANKING GERAL": "Sua posição no ranking geral (todas as temporadas) do torneio de cartas.",
+  "PONTOS GERAIS": "Pontos no ranking geral do torneio de cartas.",
+  "TEMPORADA": "Sua posição no ranking da temporada do torneio de cartas.",
+  "PONTOS TEMPORADA": "Pontos na temporada do torneio de cartas.",
+  "PARTIDAS TCG": "Partidas de cartas que você jogou na 3ª Edição.",
+  "3ª EDIÇÃO": "Sua posição na Liga Zikachu — 3ª Edição.",
+  "CONQUISTAS": "Conquistas que você desbloqueou no ano.",
+  "MEDALHAS": "Medalhas que você recebeu no ano.",
+  "POSIÇÃO NA 3ª EDIÇÃO": "Sua posição na Liga Zikachu — 3ª Edição.",
+  "PONTOS EM CONQUISTAS": "Pontos ganhos com conquistas no ano.",
+  "TÍTULOS DE LIGA": "Soma dos títulos (1º lugar) nas ligas Semanal e Rush.",
+  "VOCÊ VENCEU MAIS": "O jogador que você mais derrotou no ano (ligas e torneio).",
+  "PERDEU MAIS PARA": "O jogador que mais te derrotou no ano (ligas e torneio).",
+  "SEU ANO EM NÚMEROS": "Soma de todas as partidas das ligas Semanal e Rush e do torneio de cartas (3ª Edição). A Arena não entra.",
+  "PACOTES ABERTOS": "Pacotes de figurinhas que você abriu no ano.",
+  "ÁLBUM": "Figurinhas diferentes que você tem, do total do álbum.",
+  "REPETIDAS": "Figurinhas repetidas que foram convertidas automaticamente em ZikaCoins.",
+  "ENVIADAS": "Figurinhas repetidas que você enviou de presente a outros jogadores.",
+};
+const tipFor = (text: string) => TIPS[text.trim()] ?? TIPS[text.split(":")[0].trim()];
 
 /** Ordem de aparição dos textos de um slide (cada Slot pega o próximo número). */
 const SlideCtx = createContext({ n: 0 });
@@ -52,8 +121,9 @@ function countUp(root: HTMLElement, delay: number, ms: number) {
 }
 
 /** Texto que encolhe sozinho para caber na área do template (a fonte é larga), entra com um "pop" e conta os números. */
-function Slot({ r, W, H, fs, tone = "dark", align = "center", children }: { r: Rect; W: number; H: number; fs: number; tone?: "dark" | "light"; align?: "center" | "left"; children: ReactNode }) {
+function Slot({ r, W, H, fs, tone = "dark", align = "center", tip, children }: { r: Rect; W: number; H: number; fs: number; tone?: "dark" | "light"; align?: "center" | "left"; tip?: string; children: ReactNode }) {
   const outer = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null);
+  const [auto, setAuto] = useState<string>();
   const ctx = useContext(SlideCtx);
   const [idx] = useState(() => ctx.n++);
   const delay = 280 + idx * 110;
@@ -74,6 +144,7 @@ function Slot({ r, W, H, fs, tone = "dark", align = "center", children }: { r: R
   useEffect(() => {
     const el = inner.current;
     if (!el) return;
+    setAuto(tipFor((el.firstElementChild ?? el).textContent ?? ""));
     // Trava a largura do texto final: contando de 0 o texto fica mais estreito e a escala calculada deixaria de servir.
     el.style.minWidth = `${el.offsetWidth}px`;
     const stop = countUp(el, delay + 150, 1100);
@@ -88,7 +159,7 @@ function Slot({ r, W, H, fs, tone = "dark", align = "center", children }: { r: R
     textShadow: tone === "light" ? "0 .08em 0 rgba(10,20,60,.75), 0 0 .2em rgba(10,20,60,.6)" : "none",
   };
   return (
-    <div ref={outer} className="rt-pop absolute flex items-center font-pixel leading-tight" style={style}>
+    <div ref={outer} title={tip ?? auto} className="rt-pop absolute flex items-center font-pixel leading-tight" style={style}>
       <div ref={inner} className="inline-block whitespace-nowrap" style={{ textAlign: align, transformOrigin: align === "center" ? "center" : "left center" }}>{children}</div>
     </div>
   );
@@ -117,12 +188,28 @@ function SpriteBox({ r, W, H, m }: { r: Rect; W: number; H: number; m: RetroMasc
   const [fallback, setFallback] = useState(false);
   if (!m) return null;
   const art = m.pokemonId <= 1025 && !fallback;
-  const src = art ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${m.pokemonId}.png` : getSpriteUrl(m.pokemonId, true);
+  const src = art ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${m.pokemonId}.png` : getStaticSpriteUrl(m.pokemonId); // sprite estático (as megas animadas em 3D ficavam estranhas)
   return (
     <div className="rt-sprite absolute flex items-center justify-center p-[3%]" style={{ left: `${(r[0] / W) * 100}%`, top: `${(r[1] / H) * 100}%`, width: `${(r[2] / W) * 100}%`, height: `${(r[3] / H) * 100}%` }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt={m.name} onError={() => setFallback(true)} className="rt-bob h-full w-full object-contain" style={{ imageRendering: art ? "auto" : getMascotImageRendering(m.pokemonId), filter: "drop-shadow(0 .6cqw .5cqw rgba(10,20,60,.35))" }} />
     </div>
+  );
+}
+
+/** Placa de título (creme com borda dourada, como as dos outros slides) para textos que a arte não prevê. */
+function Plaque({ r, W, H, children }: { r: Rect; W: number; H: number; children: ReactNode }) {
+  const cut = "polygon(6% 0,94% 0,100% 28%,100% 72%,94% 100%,6% 100%,0 72%,0 28%)";
+  const box = (inset: string): CSSProperties => ({ position: "absolute", inset, clipPath: cut });
+  return (
+    <>
+      <div className="rt-pop absolute" style={{ left: `${(r[0] / W) * 100}%`, top: `${(r[1] / H) * 100}%`, width: `${(r[2] / W) * 100}%`, height: `${(r[3] / H) * 100}%`, filter: "drop-shadow(0 .4cqw .4cqw rgba(10,20,60,.35))" }} aria-hidden>
+        <div style={{ ...box("0"), background: "#1e3a8a" }} />
+        <div style={{ ...box("3%"), background: "#f2b705" }} />
+        <div style={{ ...box("9%"), background: "#fff4d6" }} />
+      </div>
+      <Slot W={W} H={H} r={[r[0] + r[2] * 0.1, r[1] + r[3] * 0.12, r[2] * 0.8, r[3] * 0.76]} fs={9.5}>{children}</Slot>
+    </>
   );
 }
 
@@ -199,7 +286,7 @@ function buildSlides(): Tpl[] {
           {([["MAIS FORTE", mName(m)], ["NÍVEL", m ? String(m.level) : "—"], ["VITÓRIAS", m ? n(m.wins) : "—"]] as const).map(([l, v], i) => (
             <div key={l}>
               <Slot W={W} H={H} r={[1050, 255 + i * 121, 185, 55]} fs={22}>{l}</Slot>
-              <Slot W={W} H={H} r={[1262, 255 + i * 121, 265, 55]} fs={28}>{v.toUpperCase()}</Slot>
+              <Slot W={W} H={H} r={[1262, 255 + i * 121, 265, 55]} fs={28} tip={tipFor(l)}>{v.toUpperCase()}</Slot>
             </div>
           ))}
         </>
@@ -223,10 +310,10 @@ function buildSlides(): Tpl[] {
     { tpl: "tpl-17", W: 836, H: 470, render: (d, { W, H }) => (
       <>
         <Circle W={W} H={H} cx={176} cy={203} d={150} url={d.player.avatarUrl} />
-        <Rows W={W} H={H} vx={[506, 496, 493]} vy={[121, 195, 270]} vh={50} vw={[224, 224, 218]} lx={170} fs={14} rows={[
+        <Rows W={W} H={H} vx={[506, 496, 493]} vy={[121, 195, 270]} vh={50} vw={[224, 224, 218]} lx={170} fs={12} rows={[
           ["PROTEÍNAS", n(d.mascots.proteins)], ["PENAS", n(d.mascots.feathers)], ["BUFFS", n(d.mascots.buffs)],
         ]} />
-        <Slot W={W} H={H} r={[96, 332, 200, 34]} fs={11} tone="light">SEU TREINO EM {d.year}</Slot>
+        <Plaque W={W} H={H} r={[298, 18, 222, 48]}>SEU TREINO EM {d.year}</Plaque>
       </>
     ) },
     { tpl: "tpl-18", W: 836, H: 470, render: (d, { W, H }) => {
@@ -274,7 +361,7 @@ function buildSlides(): Tpl[] {
         ] as const).map(([l, v], i) => (
           <div key={l}>
             <Slot W={W} H={H} r={[345, 397 + i * 162, 300, 70]} fs={30} tone="light">{l}</Slot>
-            <Slot W={W} H={H} r={[810, 397 + i * 162, 480, 70]} fs={32}>{v.toUpperCase()}</Slot>
+            <Slot W={W} H={H} r={[810, 397 + i * 162, 480, 70]} fs={32} tip={tipFor(l)}>{v.toUpperCase()}</Slot>
           </div>
         ))}
       </>
@@ -293,7 +380,7 @@ function buildSlides(): Tpl[] {
         ] as const).map(([l, v], i) => (
           <div key={l}>
             <Slot W={W} H={H} r={[868, 398 + i * 113, 305, 50]} fs={19}>{l}</Slot>
-            <Slot W={W} H={H} r={[1262, 398 + i * 113, 262, 50]} fs={26}>{v}</Slot>
+            <Slot W={W} H={H} r={[1262, 398 + i * 113, 262, 50]} fs={26} tip={tipFor(l)}>{v}</Slot>
           </div>
         ))}
       </>
@@ -306,7 +393,7 @@ function buildSlides(): Tpl[] {
     ) },
     { tpl: "tpl-12", W: 836, H: 470, render: (d, { W, H }) => (
       <Journal W={W} H={H} y={[180, 234, 289, 346]} h={38} title="SORTE E COMPRAS" sub="Gacha, apostas e loja" rows={[
-        ["GACHA DA LOJA", plural(d.fun.gachaPulls, "giro", "giros")], ["ZIKABET", `${d.fun.betsWon}/${d.fun.bets} certas`],
+        ["GACHA DA LOJA", plural(d.fun.gachaPulls, "giro", "giros")], ["ZIKABET ACERTOS", `${d.fun.betsWon}/${d.fun.bets}`],
         ["COMPRAS NA LOJA", n(d.fun.shopPurchases)], ["LIGACASH GASTO", n(d.money.lcSpent)],
       ]} />
     ) },
@@ -322,6 +409,17 @@ function buildSlides(): Tpl[] {
         ["DANO NA RAID", n(d.adventures.raidDamage)], ["CÓDIGOS TCG", `${n(d.fun.tcgCodes)} recebidos`],
       ]} />
     ) },
+    { tpl: "tpl-12", W: 836, H: 470, show: (d) => d.stickers.packs > 0 || d.stickers.unique > 0, render: (d, { W, H }) => {
+      const k = d.stickers;
+      return (
+        <Journal W={W} H={H} y={[180, 234, 289, 346]} h={38} title="FIGURINHAS" sub={`Álbum de ${d.year}`} rows={[
+          ["PACOTES ABERTOS", n(k.packs)],
+          ["ÁLBUM", `${n(k.unique)}/${n(k.total)}`, `Você tem ${n(k.unique)} figurinhas diferentes de ${n(k.total)} (${n(k.newInYear)} novas em ${d.year}) e ${n(k.copies)} cópias no total.`],
+          ["REPETIDAS", n(k.converted), `${n(k.converted)} repetidas foram convertidas em ZikaCoins (+${n(k.convertedZc)} ZC).`],
+          ["ENVIADAS", n(k.sent)],
+        ]} />
+      );
+    } },
     { tpl: "tpl-04", W: 1672, H: 941, render: (d, { W, H }) => {
       const a = d.arena, r = a.recent;
       const since = r.since ? new Date(r.since).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" }) : null;
@@ -338,7 +436,7 @@ function buildSlides(): Tpl[] {
           {cells.map(([l, v, col, row]) => (
             <div key={l}>
               <Slot W={W} H={H} r={[col ? 955 : 105, 632 + row * 164, 410, 60]} fs={26}>{l}</Slot>
-              <Slot W={W} H={H} r={[col ? 1412 : 566, 622 + row * 163, 195, 48]} fs={30}>{n(v)}</Slot>
+              <Slot W={W} H={H} r={[col ? 1412 : 566, 622 + row * 163, 195, 48]} fs={30} tip={tipFor(l)}>{n(v)}</Slot>
             </div>
           ))}
         </>
@@ -440,13 +538,13 @@ function buildSlides(): Tpl[] {
 }
 
 /** Linhas rótulo (azul, à esquerda) + valor (claro, à direita) das telas de Pokédex/rota. */
-function Rows({ W, H, vx, vy, vh, vw, lx, fs, rows }: { W: number; H: number; vx: number[]; vy: number[]; vh: number; vw: number[]; lx: number; fs: number; rows: [string, string][] }) {
+function Rows({ W, H, vx, vy, vh, vw, lx, fs, rows }: { W: number; H: number; vx: number[]; vy: number[]; vh: number; vw: number[]; lx: number; fs: number; rows: [string, string, string?][] }) {
   return (
     <>
-      {rows.map(([l, v], i) => (
+      {rows.map(([l, v, t], i) => (
         <div key={l}>
-          <Slot W={W} H={H} r={[vx[i] - lx + 22, vy[i] + 4, lx - 46, vh - 8]} fs={fs} tone="light">{l}</Slot>
-          <Slot W={W} H={H} r={[vx[i] + 12, vy[i] + 4, vw[i] - 24, vh - 8]} fs={fs + 2}>{v.toUpperCase()}</Slot>
+          <Slot W={W} H={H} r={[vx[i] - lx + 22, vy[i] + 4, lx - 46, vh - 8]} fs={fs} tone="light" tip={t ?? tipFor(l)}>{l}</Slot>
+          <Slot W={W} H={H} r={[vx[i] + 12, vy[i] + 4, vw[i] - 24, vh - 8]} fs={fs + 2} tip={t ?? tipFor(l)}>{v.toUpperCase()}</Slot>
         </div>
       ))}
     </>
@@ -454,14 +552,14 @@ function Rows({ W, H, vx, vy, vh, vw, lx, fs, rows }: { W: number; H: number; vx
 }
 
 /** Página do diário: título no cabeçalho + barras rótulo/valor. */
-function Journal({ W, H, y, h, title, sub, rows }: { W: number; H: number; y: number[]; h: number; title: string; sub: string; rows: [string, string][] }) {
+function Journal({ W, H, y, h, title, sub, rows }: { W: number; H: number; y: number[]; h: number; title: string; sub: string; rows: [string, string, string?][] }) {
   return (
     <>
       <Slot W={W} H={H} r={[498, 68, 270, 62]} fs={17}><div>{title}</div><div style={{ fontSize: ".5em", marginTop: ".6em", opacity: 0.8 }}>{sub.toUpperCase()}</div></Slot>
-      {rows.map(([l, v], i) => (
+      {rows.map(([l, v, t], i) => (
         <div key={l}>
-          <Slot W={W} H={H} r={[516, y[i] + 3, 124, h - 6]} fs={9} align="left">{l}</Slot>
-          <Slot W={W} H={H} r={[656, y[i] + 3, 104, h - 6]} fs={9}>{v.toUpperCase()}</Slot>
+          <Slot W={W} H={H} r={[516, y[i] + 3, 124, h - 6]} fs={9} align="left" tip={t ?? tipFor(l)}>{l}</Slot>
+          <Slot W={W} H={H} r={[656, y[i] + 3, 104, h - 6]} fs={9} tip={t ?? tipFor(l)}>{v.toUpperCase()}</Slot>
         </div>
       ))}
     </>

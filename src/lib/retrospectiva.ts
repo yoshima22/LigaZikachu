@@ -23,6 +23,7 @@ export type Retrospectiva = {
   bazaar: { purchases: number; spent: number; sales: number; earned: number; biggest: number; topCategory: string | null; partner: RetroRival };
   money: { zcEarned: number; zcSpent: number; zcBalance: number; lcSpent: number };
   fun: { gachaPulls: number; bets: number; betsWon: number; betProfit: number; shopPurchases: number; giftsReceived: number; giftsSent: number; codes: number; tcgCodes: number };
+  stickers: { packs: number; unique: number; copies: number; newInYear: number; total: number; converted: number; convertedZc: number; sent: number };
   arena: { pve: number; pvpAttacks: number; pvpDefenses: number; recent: { since: string | null; pveWins: number; pveLosses: number; pvpWins: number; pvpLosses: number; pvpDraws: number } };
   weekly: RetroLeague;
   rush: RetroLeague;
@@ -60,7 +61,8 @@ export async function getRetrospectiva(playerId: string, year = recapYear()): Pr
   // Tudo que é "TCG" na retrospectiva usa só a Liga Zikachu — 3ª Edição como parâmetro.
   const t3 = await prisma.tournament.findFirst({ where: { name: { contains: "3ª Edição", mode: "insensitive" } }, orderBy: { startDate: "desc" }, select: { id: true, name: true, status: true, startDate: true } });
   const [counter, wallet, mascots, dexYear, dexTotal, dexLast, bazaar, lcSpent, pulls, bets, gifts, shopPurchases, giftsSent, tcgCodes, codes, expeditions,
-    raid, achievements, badges, registration, tMatches, weekly, rush, arena, weeklyRanks, rushRanks, arenaOldest] = await Promise.all([
+    raid, achievements, badges, registration, tMatches, weekly, rush, arena, weeklyRanks, rushRanks, arenaOldest,
+    lcGifts, packTx, dupTx, album, albumNew, cardsTotal] = await Promise.all([
     prisma.playerRecapCounter.findUnique({ where: { playerId_year: { playerId: pid, year } } }),
     prisma.zikaCoinWallet.findUnique({ where: { playerId: pid }, select: { balance: true, totalEarned: true, totalSpent: true } }),
     prisma.mascot.findMany({ where: { playerId: pid }, select: { pokemonId: true, nickname: true, level: true, exp: true, battleWins: true, battleLosses: true, hatchedAt: true } }),
@@ -93,6 +95,13 @@ export async function getRetrospectiva(playerId: string, year = recapYear()): Pr
     prisma.rushLeagueParticipant.findMany({ where: { playerId: pid, finalRank: { not: null }, updatedAt: inYear }, select: { finalRank: true } }),
     // O cron de retenção apaga batalhas da arena com mais de 90 dias: resultados só existem a partir daqui.
     prisma.arenaBattle.findFirst({ orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
+    // Presentes pagos em LigaCash (Pix/cartão) para outros jogadores; figurinhas repetidas enviadas já entram em GIFT_SENT.
+    prisma.ligaCashOrder.count({ where: { playerId: pid, giftRecipientPlayerId: { not: null }, status: "PAID", createdAt: inYear } }),
+    prisma.zikaCoinTransaction.count({ where: { wallet: { playerId: pid }, type: "STICKER_PACK_PURCHASE", createdAt: inYear } }),
+    prisma.zikaCoinTransaction.aggregate({ where: { wallet: { playerId: pid }, type: "DUPLICATE_STICKER_CONVERSION", createdAt: inYear }, _count: true, _sum: { amount: true } }),
+    prisma.playerSticker.aggregate({ where: { playerId: pid }, _count: true, _sum: { quantity: true } }),
+    prisma.playerSticker.count({ where: { playerId: pid, firstObtained: inYear } }),
+    prisma.pokemonCard.count(),
   ]);
   const leagueOf = (rows: { finalRank: number | null }[], l: number, w: number, lo: number, d: number): RetroLeague => {
     const rk = rows.map((r) => r.finalRank as number);
@@ -205,7 +214,11 @@ export async function getRetrospectiva(playerId: string, year = recapYear()): Pr
     },
     bazaar: { purchases, spent, sales, earned, biggest, topCategory: topCat?.[0] ?? null, partner: partner ? { name: partner[0], count: partner[1], avatarUrl: null } : null },
     money: { zcEarned, zcSpent, zcBalance: wallet?.balance ?? 0, lcSpent: Math.abs(lcSpent._sum.amount ?? 0) },
-    fun: { gachaPulls: pulls._sum.count ?? 0, bets: bets.length, betsWon: won.length, betProfit, shopPurchases, giftsReceived: gifts, giftsSent: giftsSent._sum.value ?? 0, codes, tcgCodes },
+    fun: { gachaPulls: pulls._sum.count ?? 0, bets: bets.length, betsWon: won.length, betProfit, shopPurchases, giftsReceived: gifts, giftsSent: (giftsSent._sum.value ?? 0) + lcGifts, codes, tcgCodes },
+    stickers: {
+      packs: packTx, unique: album._count, copies: album._sum.quantity ?? 0, newInYear: albumNew, total: cardsTotal,
+      converted: dupTx._count, convertedZc: dupTx._sum.amount ?? 0, sent: giftsSent._sum.value ?? 0,
+    },
     arena: {
       pve: c?.arenaPveBattles ?? 0, pvpAttacks: c?.arenaPvpAttacks ?? 0, pvpDefenses: c?.arenaPvpDefenses ?? 0,
       recent: { ...ar, since: arenaOldest && arenaOldest.createdAt > from ? arenaOldest.createdAt.toISOString() : null },
