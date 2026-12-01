@@ -13,7 +13,7 @@ import { CaneProgress, HowItWorks, MyDays, panel } from "./info-panels";
 import { GuideModal } from "./guide-modal";
 import { Cane } from "./candy-cane";
 
-type Person = { id: string; name: string; avatarUrl: string | null; checkins: number };
+type Person = { id: string; name: string; avatarUrl: string | null; checkins: number; checkedToday: boolean };
 type View = {
   edition: { id: string; name: string; phase: string; startsOn: string; deliverAt: string; today: string; level: number; levels: number[]; mimoMinPct: number; goal: number; bonds: number; totalDays: number; elapsedDays: number; minParticipants: number };
   participants: Person[];
@@ -137,7 +137,7 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
             {e.phase !== "REGISTRATION" && !me && <p className="text-sm text-slate-300">As inscrições já foram encerradas. Você poderá ver os cartões da Liga depois da entrega.</p>}
             <div className="flex flex-wrap gap-2">
               {view.participants.length === 0 && <p className="text-sm text-slate-400">Ninguém se inscreveu ainda. Seja o primeiro!</p>}
-              {view.participants.map((p) => <span key={p.id} className="flex items-center gap-2 rounded-full bg-black/25 py-1 pl-1 pr-3 text-sm"><Avatar p={p} size={28} />{p.name}</span>)}
+              {view.participants.map((p) => <span key={p.id} className="flex items-center gap-2 rounded-full bg-black/25 py-1 pl-1 pr-3 text-sm"><Avatar p={p} size={28} />{p.name}{p.checkedToday && <span title="Check-in de hoje feito" className="text-emerald-400">✔</span>}</span>)}
             </div>
           </section>
 

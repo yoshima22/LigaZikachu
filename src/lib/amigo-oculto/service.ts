@@ -312,7 +312,7 @@ export async function playerView(editionId: string, playerId: string) {
   const myRecipient = me?.recipientId ? e.participants.find((p) => p.id === me.recipientId) : null;
   return {
     edition: { id: e.id, name: e.name, phase: e.phase, startsOn: e.startsOn, deliverAt: e.deliverAt.toISOString(), today, level: col.level, levels: col.cfg.levels, mimoMinPct: col.cfg.mimoMinPct, goal: col.goal, bonds: col.bonds, totalDays: col.totalDays, elapsedDays: col.elapsedDays, minParticipants: col.cfg.minParticipants },
-    participants: e.participants.map((p) => ({ id: p.id, name: p.displayName, avatarUrl: p.playerId ? avatar.get(p.playerId) ?? null : null, checkins: countCheckins(p.checkinsJson as string[], e.startsOn, lastCheckinDay(e.deliverAt)) })),
+    participants: e.participants.map((p) => ({ id: p.id, name: p.displayName, avatarUrl: p.playerId ? avatar.get(p.playerId) ?? null : null, checkins: countCheckins(p.checkinsJson as string[], e.startsOn, lastCheckinDay(e.deliverAt)), checkedToday: (p.checkinsJson as string[]).includes(today) })),
     packages,
     me: me && {
       id: me.id, checkins: countCheckins(checkinDays, e.startsOn, lastCheckinDay(e.deliverAt)), days: checkinDays, checkedToday: checkinDays.includes(today), built: Boolean(me.builtAt),
