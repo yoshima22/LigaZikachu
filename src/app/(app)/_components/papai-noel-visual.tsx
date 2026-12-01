@@ -167,16 +167,11 @@ export function SantaReveal({ data, onClose }: { data: SantaRevealData; onClose:
     const a = (i / 30) * Math.PI * 2 + Math.random() * 0.4, d = 110 + Math.random() * 150;
     return { dx: Math.cos(a) * d, dy: Math.sin(a) * d - 30, rot: Math.round(Math.random() * 540 - 270), ch: ["🎉", "✨", "⭐", "🎊", "❄", "🎁"][i % 6], size: 14 + Math.round(Math.random() * 12) };
   }), []);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape" || e.key === "Enter") onClose(); };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
   return (
-    <div role="dialog" aria-modal="true" aria-label="Presente do Papai Noel" onClick={onClose}
+    <div role="dialog" aria-modal="true" aria-label="Presente do Papai Noel"
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" style={{ animation: "santa-fade .25s ease-out" }}>
       <style>{SANTA_CSS}</style>
-      <div className="relative w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+      <div className="relative w-full max-w-sm">
         {/* caixa tremendo antes de abrir */}
         <div aria-hidden className="pointer-events-none absolute left-1/2 top-[110px] -translate-x-1/2 -translate-y-1/2 text-7xl" style={{ animation: "santa-shake .9s ease-in forwards" }}>🎁</div>
         {/* confete */}
@@ -187,6 +182,7 @@ export function SantaReveal({ data, onClose }: { data: SantaRevealData; onClose:
         </div>
         <div className="relative overflow-hidden rounded-3xl border-2 bg-gradient-to-b from-[#3b0d12] via-[#1f0a0e] to-[#0f0608] p-6 pt-8 text-center text-white" style={{ borderColor: r.color, boxShadow: `0 0 60px ${r.glow}, 0 20px 50px rgba(0,0,0,.6)`, opacity: 0, animation: "santa-card .6s cubic-bezier(.2,1.2,.4,1) .85s forwards" }}>
           <div aria-hidden className="pointer-events-none absolute left-1/2 top-[110px] h-72 w-72 -translate-x-1/2 -translate-y-1/2 opacity-40" style={{ background: `conic-gradient(from 0deg, transparent 0 20deg, ${r.glow} 30deg, transparent 40deg 80deg, ${r.glow} 90deg, transparent 100deg 140deg, ${r.glow} 150deg, transparent 160deg 200deg, ${r.glow} 210deg, transparent 220deg 260deg, ${r.glow} 270deg, transparent 280deg 320deg, ${r.glow} 330deg, transparent 340deg)`, animation: "santa-shine 12s linear infinite", maskImage: "radial-gradient(circle, #000 25%, transparent 70%)", WebkitMaskImage: "radial-gradient(circle, #000 25%, transparent 70%)" }} />
+          <button type="button" onClick={onClose} aria-label="Fechar" className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-lg font-bold text-white/80 hover:bg-black/60 hover:text-white">×</button>
           <p className="relative text-xs font-bold uppercase tracking-[0.25em] text-red-200">🎅 Ho ho ho!</p>
           <div className="relative mx-auto mt-3 flex h-24 w-24 items-center justify-center rounded-full text-6xl" style={{ background: `radial-gradient(circle, ${r.glow}, transparent 70%)`, animation: "santa-emoji 2s ease-in-out infinite" }}>{data.emoji}</div>
           <span className="relative mt-2 inline-block rounded-full px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-black" style={{ background: r.color }}>{r.name}</span>
@@ -196,7 +192,7 @@ export function SantaReveal({ data, onClose }: { data: SantaRevealData; onClose:
           ) : data.missed ? (
             <p className="relative mt-3 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm text-slate-200">Você chegou atrasado: quem pega depois do horário só leva presentes simples. Fique de olho no próximo!</p>
           ) : null}
-          <button type="button" onClick={onClose} autoFocus className="relative mt-4 w-full rounded-xl bg-gradient-to-b from-red-500 to-red-700 py-2.5 text-sm font-extrabold text-white shadow-lg ring-1 ring-red-300/50 hover:from-red-400">Guardar presente 🎁</button>
+          <button type="button" onClick={onClose} className="relative mt-4 w-full rounded-xl bg-gradient-to-b from-red-500 to-red-700 py-2.5 text-sm font-extrabold text-white shadow-lg ring-1 ring-red-300/50 hover:from-red-400">Guardar presente 🎁</button>
         </div>
       </div>
     </div>
