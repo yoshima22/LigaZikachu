@@ -14,6 +14,8 @@ import { EditProfileForm } from "./_components/edit-profile-form";
 import { SiteThemeSettings } from "@/components/site-theme-settings";
 import { InviteCodeCard } from "./_components/invite-code-card";
 import { BirthdayCard } from "./_components/birthday-card";
+import { RetrospectivaButton } from "./_components/retrospectiva-button";
+import { recapYear } from "@/lib/player-recap";
 import { NotificationSettingsCard } from "./_components/notification-settings-card";
 import { ReplayStyleCard } from "./_components/replay-style-card";
 import { ensurePlayerInviteCode } from "@/lib/invite-code";
@@ -493,6 +495,8 @@ export default async function PerfilPage() {
           </div>
         </Card>
       )}
+
+      <RetrospectivaButton year={recapYear()} />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
