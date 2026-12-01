@@ -159,7 +159,8 @@ function Slot({ r, W, H, fs, tone = "dark", align = "center", tip, label, wrap =
     const o = outer.current, i = inner.current;
     if (!o || !i) return;
     i.style.transform = "none";
-    const s = wrap ? Math.min(1, o.clientHeight / i.offsetHeight) : Math.min(1, o.clientWidth / i.offsetWidth, o.clientHeight / i.offsetHeight);
+    // wrap: quebra só entre palavras; palavra comprida demais encolhe (scrollWidth) em vez de partir no meio.
+    const s = wrap ? Math.min(1, o.clientHeight / i.offsetHeight, o.clientWidth / Math.max(i.scrollWidth, 1)) : Math.min(1, o.clientWidth / i.offsetWidth, o.clientHeight / i.offsetHeight);
     i.style.transform = `scale(${s})`;
   }, []);
   useLayoutEffect(() => {
@@ -189,7 +190,7 @@ function Slot({ r, W, H, fs, tone = "dark", align = "center", tip, label, wrap =
   };
   return (
     <div ref={outer} title={tip ?? auto?.tip} data-help={tip ?? auto?.tip} data-help-label={label ?? auto?.key} className="rt-pop absolute flex items-center font-pixel leading-tight" style={style}>
-      <div ref={inner} className={wrap ? "block w-full" : "inline-block whitespace-nowrap"} style={{ textAlign: align, transformOrigin: align === "center" ? "center" : "left center", ...(wrap ? { overflowWrap: "anywhere" as const } : {}) }}>{children}</div>
+      <div ref={inner} className={wrap ? "block w-full" : "inline-block whitespace-nowrap"} style={{ textAlign: align, transformOrigin: align === "center" ? "center" : "left center", ...(wrap ? { overflowWrap: "normal" as const, wordBreak: "normal" as const } : {}) }}>{children}</div>
     </div>
   );
 }
@@ -538,9 +539,9 @@ function buildSlides(): Tpl[] {
         <>
           <Slot W={W} H={H} r={[120, 18, 620, 54]} fs={24}><Lbl>RIVAIS DE {d.year}</Lbl><div style={{ fontSize: ".6em" }}>QUEM MARCOU SEU ANO</div></Slot>
           <Circle W={W} H={H} cx={283} cy={321} d={64} url={r.victim?.avatarUrl ?? null} />
-          <Slot W={W} H={H} r={[322, 284, 148, 72]} fs={14}><Lbl>VOCÊ VENCEU MAIS</Lbl><NameLines name={r.victim?.name ?? "—"} per={12} /><div style={{ fontSize: ".65em", marginTop: ".4em" }}>{rivalText(r.victim, "vez", "vezes")}</div></Slot>
+          <Slot W={W} H={H} r={[322, 284, 148, 72]} fs={14}><div style={{ fontSize: ".46em", opacity: 0.78, marginBottom: ".3em" }}>VOCÊ VENCEU MAIS</div><NameLines name={r.victim?.name ?? "—"} per={12} /><div style={{ fontSize: ".65em", marginTop: ".4em" }}>{rivalText(r.victim, "vez", "vezes")}</div></Slot>
           <Circle W={W} H={H} cx={640} cy={321} d={64} url={r.nemesis?.avatarUrl ?? null} />
-          <Slot W={W} H={H} r={[679, 284, 176, 72]} fs={14}><Lbl>PERDEU MAIS PARA</Lbl><NameLines name={r.nemesis?.name ?? "—"} per={14} /><div style={{ fontSize: ".65em", marginTop: ".4em" }}>{rivalText(r.nemesis, "vez", "vezes")}</div></Slot>
+          <Slot W={W} H={H} r={[679, 284, 176, 72]} fs={14}><div style={{ fontSize: ".46em", opacity: 0.78, marginBottom: ".3em" }}>PERDEU MAIS PARA</div><NameLines name={r.nemesis?.name ?? "—"} per={14} /><div style={{ fontSize: ".65em", marginTop: ".4em" }}>{rivalText(r.nemesis, "vez", "vezes")}</div></Slot>
           <Slot W={W} H={H} r={[505, 298, 71, 50]} fs={18}>VS</Slot>
           <Slot W={W} H={H} r={[266, 387, 153, 31]} fs={9}>{plural(r.totalWins, "VITÓRIA", "VITÓRIAS")}</Slot>
           <Slot W={W} H={H} r={[457, 387, 165, 31]} fs={9}>{plural(r.totalLosses, "DERROTA", "DERROTAS")}</Slot>
