@@ -21,6 +21,8 @@ export function PapaiNoelGate() {
   const [flying, setFlying] = useState(false);
   const [reduced, setReduced] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [late, setLate] = useState(false);
+  const lateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [reveal, setReveal] = useState<SantaRevealData | null>(null);
   const available = useRef(false);
   const expireTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -40,6 +42,10 @@ export function PapaiNoelGate() {
       writeNext(0);
       setFlying(true);
       // Passou da janela (15 min + 10 atrasado) ele vai embora: some e reconfere para pegar o próximo horário.
+      if (lateTimer.current) clearTimeout(lateTimer.current);
+      const toLate = st.lateAt ? new Date(st.lateAt).getTime() - Date.now() : 0;
+      setLate(toLate <= 0);
+      if (toLate > 0) lateTimer.current = setTimeout(() => setLate(true), Math.min(toLate, MAX_TIMER));
       const left = st.expiresAt ? new Date(st.expiresAt).getTime() - Date.now() : 0;
       expireTimer.current = setTimeout(() => { available.current = false; setFlying(false); void check(); }, Math.min(Math.max(left, 1000), MAX_TIMER));
     } else {
@@ -57,13 +63,14 @@ export function PapaiNoelGate() {
     const next = readNext();
     if (next > Date.now()) schedule(check, next - Date.now() + 1500);
     else void check();
-    return () => { if (timer.current) clearTimeout(timer.current); if (expireTimer.current) clearTimeout(expireTimer.current); };
+    return () => { if (timer.current) clearTimeout(timer.current); if (expireTimer.current) clearTimeout(expireTimer.current); if (lateTimer.current) clearTimeout(lateTimer.current); };
   }, [check, schedule]);
 
   const afterPass = () => {
     setFlying(false);
     if (!available.current) return;
-    const again = () => (document.visibilityState === "visible" ? setFlying(true) : schedule(again, 5000));
+    // Cada passagem revalida no servidor: se o presente já foi pego em outro dispositivo/aba, o trenó não volta.
+    const again = () => (document.visibilityState === "visible" ? void check() : schedule(again, 5000));
     schedule(again, REPEAT_MS);
   };
 
@@ -74,6 +81,7 @@ export function PapaiNoelGate() {
     setBusy(false);
     available.current = false;
     if (expireTimer.current) clearTimeout(expireTimer.current);
+    if (lateTimer.current) clearTimeout(lateTimer.current);
     setFlying(false);
     const nextAt = res ? (res.ok ? res.nextAt : res.nextAt) : undefined;
     if (nextAt) {
@@ -89,7 +97,7 @@ export function PapaiNoelGate() {
   if (!flying) return revealEl;
   return (
     <>
-      {reduced ? <SantaStaticButton onGrab={grab} busy={busy} /> : <SantaFlyer onGrab={grab} busy={busy} onEnd={afterPass} />}
+      {reduced ? <SantaStaticButton onGrab={grab} busy={busy} /> : <SantaFlyer onGrab={grab} busy={busy} onEnd={afterPass} late={late} />}
       {revealEl}
     </>
   );

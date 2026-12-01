@@ -109,17 +109,17 @@ function Sleigh() {
 const TRAIL = Array.from({ length: 16 }, (_, i) => ({ left: -6 - ((i * 37) % 46), top: 38 + ((i * 53) % 44), delay: (i * 0.17) % 1.6, dur: 1.2 + ((i * 29) % 12) / 10, size: 10 + ((i * 7) % 9), ch: i % 3 === 0 ? "❄" : "✦" }));
 
 /** Trenó cruzando a tela. Botão "Clique!" com pulso; flash dourado + aurora + rastro de estrelas na entrada. */
-export function SantaFlyer({ onGrab, busy, onEnd }: { onGrab: () => void; busy: boolean; onEnd: () => void }) {
+export function SantaFlyer({ onGrab, busy, onEnd, late = false }: { onGrab: () => void; busy: boolean; onEnd: () => void; /** passagem atrasada: visual mais apagado, bem sutil */ late?: boolean }) {
   return (
     <>
       <style>{SANTA_CSS}</style>
       <div aria-hidden className="pointer-events-none fixed inset-0 z-[59]" style={{ background: "radial-gradient(circle at 50% 22%, rgba(253,224,71,.5), rgba(253,224,71,0) 60%)", animation: "santa-flash 1.6s ease-out forwards" }} />
       <div className="pointer-events-none fixed left-0 top-[12vh] z-[60] h-0 w-full overflow-visible">
-        <div aria-hidden className="absolute left-0 top-[-6px] h-[44px] w-full origin-left" style={{ background: "linear-gradient(90deg, rgba(253,224,71,0), rgba(253,224,71,.35) 40%, rgba(244,114,182,.25) 70%, rgba(253,224,71,0))", filter: "blur(10px)", animation: "santa-aura 3.2s ease-out forwards" }} />
+        <div aria-hidden className="absolute left-0 top-[-6px] h-[44px] w-full origin-left" style={{ background: late ? "linear-gradient(90deg, rgba(148,163,184,0), rgba(148,163,184,.25) 40%, rgba(125,211,252,.18) 70%, rgba(148,163,184,0))" : "linear-gradient(90deg, rgba(253,224,71,0), rgba(253,224,71,.35) 40%, rgba(244,114,182,.25) 70%, rgba(253,224,71,0))", filter: "blur(10px)", animation: "santa-aura 3.2s ease-out forwards" }} />
         <div className="absolute left-0 top-0 w-[260px] sm:w-[380px]" style={{ animation: "santa-x 14s linear forwards" }} onAnimationEnd={(e) => { if (e.target === e.currentTarget) onEnd(); }}>
-          <div className="relative" style={{ animation: "santa-bob 2.4s ease-in-out infinite" }}>
+          <div className="relative" style={{ animation: "santa-bob 2.4s ease-in-out infinite", filter: late ? "saturate(.55) brightness(.9)" : "none", transition: "filter 1.2s ease" }}>
             {TRAIL.map((t, i) => (
-              <span key={i} className="absolute text-yellow-200" style={{ left: `${t.left}%`, top: `${t.top}%`, fontSize: t.size, animation: `santa-fall ${t.dur}s ease-out ${t.delay}s infinite` }}>{t.ch}</span>
+              <span key={i} className={`absolute transition-colors duration-1000 ${late ? "text-sky-200/70" : "text-yellow-200"}`} style={{ left: `${t.left}%`, top: `${t.top}%`, fontSize: t.size, animation: `santa-fall ${t.dur}s ease-out ${t.delay}s infinite` }}>{t.ch}</span>
             ))}
             {[0, 1, 2, 3].map((i) => (
               <span key={"s" + i} className="absolute text-white" style={{ left: `${2 + i * 30}%`, top: `${-6 + (i % 2) * 8}%`, fontSize: 13, animation: `santa-twinkle ${0.9 + i * 0.25}s ease-in-out ${i * 0.2}s infinite` }}>✦</span>
@@ -134,11 +134,11 @@ export function SantaFlyer({ onGrab, busy, onEnd }: { onGrab: () => void; busy: 
             >
               <Sleigh />
               <span
-                className="absolute -top-9 left-[34%] -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-yellow-300 bg-gradient-to-b from-white to-yellow-50 px-3 py-1 text-xs font-extrabold text-red-600 sm:text-sm"
-                style={{ animation: "santa-pop .6s cubic-bezier(.2,1.4,.4,1) .5s both, santa-pulse 1.4s ease-in-out 1.1s infinite" }}
+                className={`absolute -top-9 left-[34%] -translate-x-1/2 whitespace-nowrap rounded-full border-2 px-3 py-1 text-xs font-extrabold transition-colors duration-1000 sm:text-sm ${late ? "border-slate-300 bg-gradient-to-b from-slate-100 to-slate-200 text-slate-600" : "border-yellow-300 bg-gradient-to-b from-white to-yellow-50 text-red-600"}`}
+                style={{ animation: late ? "santa-pop .6s cubic-bezier(.2,1.4,.4,1) .5s both" : "santa-pop .6s cubic-bezier(.2,1.4,.4,1) .5s both, santa-pulse 1.4s ease-in-out 1.1s infinite" }}
               >
-                🎁 Clique para pegar!
-                <span aria-hidden className="absolute left-1/2 top-full -mt-[3px] h-2.5 w-2.5 -translate-x-1/2 rotate-45 border-b-2 border-r-2 border-yellow-300 bg-yellow-50" />
+                {late ? "⏳ Atrasado, pegue logo!" : "🎁 Clique para pegar!"}
+                <span aria-hidden className={`absolute left-1/2 top-full -mt-[3px] h-2.5 w-2.5 -translate-x-1/2 rotate-45 border-b-2 border-r-2 ${late ? "border-slate-300 bg-slate-200" : "border-yellow-300 bg-yellow-50"}`} />
               </span>
             </button>
           </div>
@@ -159,13 +159,6 @@ export function SantaStaticButton({ onGrab, busy }: { onGrab: () => void; busy: 
 }
 
 export type SantaRevealData = { label: string; emoji: string; rarity: SantaRarity; missed?: boolean; bonus?: boolean; nextAt?: string | null };
-
-function nextLabel(nextAt?: string | null) {
-  if (!nextAt) return "O Papai Noel volta em algumas horas com mais um presente.";
-  const mins = Math.max(1, Math.round((new Date(nextAt).getTime() - Date.now()) / 60_000));
-  const h = Math.floor(mins / 60), m = mins % 60;
-  return `O Papai Noel volta em ${h ? `${h}h` : ""}${h && m ? ` ${m}min` : m ? `${m}min` : ""} com mais um presente.`;
-}
 
 /** Revelação: caixa treme, explode em confete e mostra o prêmio com brilho da raridade. */
 export function SantaReveal({ data, onClose }: { data: SantaRevealData; onClose: () => void }) {
@@ -199,11 +192,10 @@ export function SantaReveal({ data, onClose }: { data: SantaRevealData; onClose:
           <span className="relative mt-2 inline-block rounded-full px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-black" style={{ background: r.color }}>{r.name}</span>
           <h2 className="relative mt-2 text-2xl font-extrabold leading-tight">{data.label}</h2>
           {data.bonus ? (
-            <p className="relative mt-3 rounded-xl border border-yellow-300/40 bg-yellow-300/10 px-3 py-2 text-sm text-yellow-100">✨ Você não viu o Papai Noel passar, então ele deixou um presente especial!</p>
+            <p className="relative mt-3 rounded-xl border border-yellow-300/40 bg-yellow-300/10 px-3 py-2 text-sm text-yellow-100">✨ Presente especial! Quem chega na hora do Papai Noel tem chance de levar um.</p>
           ) : data.missed ? (
-            <p className="relative mt-3 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm text-slate-200">O Papai Noel passou enquanto você estava fora e deixou isto para você.</p>
+            <p className="relative mt-3 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm text-slate-200">Você chegou atrasado: quem pega depois do horário só leva presentes simples. Fique de olho no próximo!</p>
           ) : null}
-          <p className="relative mt-3 text-xs text-slate-300">{nextLabel(data.nextAt)}</p>
           <button type="button" onClick={onClose} autoFocus className="relative mt-4 w-full rounded-xl bg-gradient-to-b from-red-500 to-red-700 py-2.5 text-sm font-extrabold text-white shadow-lg ring-1 ring-red-300/50 hover:from-red-400">Guardar presente 🎁</button>
         </div>
       </div>

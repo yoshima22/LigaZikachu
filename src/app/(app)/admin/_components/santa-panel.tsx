@@ -5,24 +5,19 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { Card, CardTitle } from "@/components/ui/card";
 import {
-  ALL_SANTA_PRIZES, SANTA_EXPIRE_MIN, SANTA_LATE_AFTER_MIN, SANTA_LATE_BONUS_CHANCE, SANTA_WEIGHT_MAX,
-  rollSantaPrize, sanitizeSantaOverrides, santaSlotPhase, santaTables, type SantaOverrides, type SantaPrize, type SantaTables,
+  SANTA_EXPIRE_MIN, SANTA_LATE_AFTER_MIN, SANTA_PRIZES,
+  applySantaOverrides, rollSantaPrize, sanitizeSantaOverrides, santaPhaseTotal, santaSlotPhase, type SantaOverrides, type SantaPrize,
 } from "@/lib/papai-noel-prizes";
 import type { SantaSetting } from "@/lib/papai-noel";
 import { SANTA_RARITY, SantaFlyer, SantaReveal, type SantaRevealData } from "../../_components/papai-noel-visual";
 import { getSantaDebugAction, saveSantaSettingAction, type SantaDebugData } from "../santa-actions";
 
-const sum = (p: SantaPrize[]) => p.reduce((s, x) => s + x.weight, 0);
-/** Chance final de cada prêmio na passagem normal (0–15 min) e na atrasada (15–25 min), dadas as tabelas editadas. */
-const chances = (p: SantaPrize, t: SantaTables) => {
-  const n = sum(t.normal), l = sum(t.late);
-  return p.bonus
-    ? { normal: 0, late: l ? (p.weight / l) * t.lateChance : 0 }
-    : { normal: n ? p.weight / n : 0, late: n ? (p.weight / n) * (l ? 1 - t.lateChance : 1) : 0 };
-};
-type Draft = Record<string, { weight: number; amount: number }>;
-const toDraft = (ov: SantaOverrides): Draft => Object.fromEntries(ALL_SANTA_PRIZES.map((p) => [p.id, { weight: ov[p.id]?.weight ?? p.weight, amount: ov[p.id]?.amount ?? p.amount }]));
-const pct = (x: number) => (x === 0 ? "—" : x >= 0.1 ? `${(x * 100).toFixed(0)}%` : `${(x * 100).toFixed(1)}%`);
+type Draft = Record<string, { amount: number; normal: number; late: number }>;
+const toDraft = (ov: SantaOverrides): Draft => Object.fromEntries(SANTA_PRIZES.map((p) => [p.id, { amount: ov[p.id]?.amount ?? p.amount, normal: ov[p.id]?.normal ?? p.chance.normal, late: ov[p.id]?.late ?? p.chance.late }]));
+const fmtPct = (x: number) => `${Math.round(x * 100) / 100}%`;
+/** Chance real (%) do prêmio na fase: o sorteio normaliza a coluna, então mostramos a fatia dela. */
+const real = (p: SantaPrize, list: SantaPrize[], late: boolean) => { const t = santaPhaseTotal(list, late); return t ? ((late ? p.chance.late : p.chance.normal) / t) * 100 : 0; };
+const pct = (x: number) => (x === 0 ? "—" : x >= 1 ? `${x.toFixed(x % 1 ? 1 : 0)}%` : `${x.toFixed(1)}%`);
 const until = (iso: string, now: number) => {
   const sec = Math.round((new Date(iso).getTime() - now) / 1000), a = Math.abs(sec);
   const t = `${Math.floor(a / 3600)}h ${String(Math.floor((a % 3600) / 60)).padStart(2, "0")}min ${String(a % 60).padStart(2, "0")}s`;
@@ -34,7 +29,6 @@ const toReveal = (p: SantaPrize, missed: boolean): SantaRevealData => ({ label: 
 export function SantaPanel({ initial, windowLabel }: { initial: SantaSetting; windowLabel: string }) {
   const [s, setS] = useState(initial);
   const [draft, setDraft] = useState<Draft>(() => toDraft(initial.prizes));
-  const [lateChance, setLateChance] = useState(initial.lateChance);
   const [pending, start] = useTransition();
   const [open, setOpen] = useState(false);
   const [late, setLate] = useState(false);
@@ -63,14 +57,19 @@ export function SantaPanel({ initial, windowLabel }: { initial: SantaSetting; wi
   };
 
   const overrides = sanitizeSantaOverrides(draft);
-  const tables = santaTables(overrides, lateChance);
-  const dirty = JSON.stringify(overrides) !== JSON.stringify(s.prizes) || lateChance !== s.lateChance;
-  const setField = (id: string, f: "weight" | "amount", v: string) => setDraft((d) => ({ ...d, [id]: { ...d[id], [f]: v === "" ? 0 : Number(v) } }));
-  const resetDraft = () => { setDraft(toDraft({})); setLateChance(SANTA_LATE_BONUS_CHANCE); };
+  const list = applySantaOverrides(overrides);
+  const dirty = JSON.stringify(overrides) !== JSON.stringify(s.prizes);
+  const setField = (id: string, f: "amount" | "normal" | "late", v: string) => setDraft((d) => ({ ...d, [id]: { ...d[id], [f]: v === "" ? 0 : Number(v) } }));
+  const resetDraft = () => setDraft(toDraft({}));
+  /** Reescala a coluna para somar exatamente 100%. */
+  const normalize = (col: "normal" | "late") => setDraft((d) => {
+    const t = Object.values(d).reduce((x, v) => x + v[col], 0);
+    return t ? Object.fromEntries(Object.entries(d).map(([id, v]) => [id, { ...v, [col]: Math.round((v[col] / t) * 10000) / 100 }])) : d;
+  });
 
   const simulate = (n: number) => {
     const counts: Record<string, number> = {};
-    for (let i = 0; i < n; i++) { const p = rollSantaPrize({ late, tables }); counts[p.id] = (counts[p.id] ?? 0) + 1; }
+    for (let i = 0; i < n; i++) { const p = rollSantaPrize({ late, prizes: list }); counts[p.id] = (counts[p.id] ?? 0) + 1; }
     setSim({ n, late, counts });
   };
 
@@ -78,14 +77,14 @@ export function SantaPanel({ initial, windowLabel }: { initial: SantaSetting; wi
     <Card>
       <CardTitle>🎅 Papai Noel (evento de Natal)</CardTitle>
       <p className="mt-1 text-sm text-slate-400">
-        Janela: {windowLabel}. Passagem a cada 4–6 h por jogador: fica {SANTA_LATE_AFTER_MIN} min com as chances normais e mais {SANTA_EXPIRE_MIN - SANTA_LATE_AFTER_MIN} min como atrasado ({Math.round(s.lateChance * 100)}% de chance de presente especial). Depois some e não acumula.
+        Janela: {windowLabel}. Passagem a cada 4–6 h por jogador: quem pega nos primeiros {SANTA_LATE_AFTER_MIN} min tem as melhores chances (inclui presentes especiais); quem pega nos {SANTA_EXPIRE_MIN - SANTA_LATE_AFTER_MIN} min seguintes (atrasado) tem chances menores. Depois ele some e não acumula.
       </p>
       <div className="mt-3 grid gap-2 rounded-xl border border-white/10 bg-black/20 p-3 text-sm sm:grid-cols-2">
         <div>
           <p className="text-xs text-slate-400">⏰ Seu próximo horário do Papai Noel</p>
           {live?.me ? (() => {
             const at = new Date(live.me.nextAvailableAt), ph = santaSlotPhase(at, new Date(now));
-            const tag = ph === "waiting" ? <span className="text-sky-300">aguardando</span> : ph === "normal" ? <span className="text-emerald-400">● aparecendo agora (normal)</span> : ph === "late" ? <span className="text-amber-300">● atrasado (especial)</span> : <span className="text-rose-400">expirou (reagenda no próximo acesso)</span>;
+            const tag = ph === "waiting" ? <span className="text-sky-300">aguardando</span> : ph === "normal" ? <span className="text-emerald-400">● aparecendo agora (chance total)</span> : ph === "late" ? <span className="text-amber-300">● atrasado (chances menores)</span> : <span className="text-rose-400">expirou (reagenda no próximo acesso)</span>;
             return <p className="font-bold">{fmt(live.me.nextAvailableAt)} <span className="font-normal text-slate-300">({until(live.me.nextAvailableAt, now)})</span> · {tag}</p>;
           })() : <p className="text-slate-300">{loading ? "Carregando…" : "Sem registro: aparece assim que você abrir qualquer página logada."}</p>}
         </div>
@@ -104,39 +103,55 @@ export function SantaPanel({ initial, windowLabel }: { initial: SantaSetting; wi
           <h4 className="font-bold text-slate-100">🎛 Chances e quantidades</h4>
           <div className="flex gap-2">
             <button type="button" onClick={resetDraft} className="rounded-lg border border-white/15 px-3 py-1 text-xs hover:bg-white/10">Restaurar padrão</button>
-            <button type="button" disabled={!dirty || pending} onClick={() => save({ ...s, prizes: overrides, lateChance })} className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-40">{dirty ? "Salvar alterações" : "Salvo"}</button>
+            <button type="button" disabled={!dirty || pending} onClick={() => save({ ...s, prizes: overrides })} className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-40">{dirty ? "Salvar alterações" : "Salvo"}</button>
           </div>
         </div>
-        <p className="mt-1 text-xs text-slate-400">Peso é relativo dentro da tabela (a chance é peso ÷ soma dos pesos; peso 0 desativa o prêmio). Vale em até 30 s e não é retroativo.</p>
-        <label className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-          Chance de o atrasado ({SANTA_LATE_AFTER_MIN}–{SANTA_EXPIRE_MIN} min) usar a tabela especial:
-          <input type="number" min={0} max={100} step={1} value={Math.round(lateChance * 1000) / 10} onChange={(e) => setLateChance(Math.min(1, Math.max(0, (Number(e.target.value) || 0) / 100)))} className="w-20 rounded border border-white/15 bg-black/30 px-2 py-1 text-right" /> %
-        </label>
-        {([["Tabela normal (passagem 0–" + SANTA_LATE_AFTER_MIN + " min)", tables.normal], ["Tabela de atraso — presentes especiais (" + SANTA_LATE_AFTER_MIN + "–" + SANTA_EXPIRE_MIN + " min)", tables.late]] as const).map(([title, rows]) => (
-          <div key={title} className="mt-3 overflow-x-auto">
-            <p className="text-xs font-bold text-slate-300">{title} · soma dos pesos: {sum(rows)}</p>
-            <table className="mt-1 w-full min-w-[560px] text-left text-xs">
-              <thead className="text-slate-400"><tr><th className="py-1">Prêmio</th><th className="text-right">Qtd</th><th className="text-right">Peso</th><th className="text-right">Normal</th><th className="text-right">Atrasado</th>{sim && <th className="text-right">Sim. ({sim.n})</th>}<th /></tr></thead>
-              <tbody>
-                {rows.map((p) => {
-                  const c = chances(p, tables), r = SANTA_RARITY[p.rarity], d = draft[p.id];
-                  const simPct = sim ? (sim.counts[p.id] ?? 0) / sim.n : null;
+        <p className="mt-1 text-xs text-slate-400">
+          Digite a chance em % de cada prêmio, separada para quem pega <b>na hora</b> (0–{SANTA_LATE_AFTER_MIN} min) e <b>atrasado</b> ({SANTA_LATE_AFTER_MIN}–{SANTA_EXPIRE_MIN} min). Cada jogador sempre recebe 1 prêmio; cada coluna deve somar 100%. Se não somar, as chances são ajustadas proporcionalmente (o "chance real" mostra o resultado). 0% = não sai. Vale em até 30 s.
+        </p>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[620px] text-left text-xs">
+            <thead className="text-slate-400">
+              <tr><th className="py-1">Prêmio</th><th className="text-right">Qtd</th><th className="text-right">Na hora %</th><th className="text-right">Atrasado %</th>{sim && <th className="text-right">Sim. ({sim.late ? "atras." : "hora"})</th>}<th /></tr>
+            </thead>
+            <tbody>
+              {list.map((p, i) => {
+                const r = SANTA_RARITY[p.rarity], d = draft[p.id];
+                const simPct = sim ? (sim.counts[p.id] ?? 0) / sim.n * 100 : null;
+                return (
+                  <tr key={p.id} className={`border-t border-white/5 ${p.bonus && !list[i - 1]?.bonus ? "border-t-2 border-t-yellow-300/30" : ""}`}>
+                    <td className="py-1.5">{p.emoji} {p.label} <span className="ml-1 rounded px-1 text-[10px] font-bold text-black" style={{ background: r.color }}>{r.name}</span>{p.bonus && <span className="ml-1 text-[10px] text-yellow-200">especial</span>}</td>
+                    <td className="text-right"><input type="number" min={1} step={1} value={d.amount} onChange={(e) => setField(p.id, "amount", e.target.value)} className="w-16 rounded border border-white/15 bg-black/30 px-1.5 py-0.5 text-right" /></td>
+                    {(["normal", "late"] as const).map((col) => (
+                      <td key={col} className="text-right">
+                        <input type="number" min={0} max={100} step={0.5} value={d[col]} onChange={(e) => setField(p.id, col, e.target.value)} className="w-16 rounded border border-white/15 bg-black/30 px-1.5 py-0.5 text-right" />
+                        <div className="mx-0 ml-auto mt-0.5 h-1 w-16 overflow-hidden rounded bg-white/10"><div className="h-full rounded" style={{ width: `${Math.min(100, real(p, list, col === "late"))}%`, background: r.color }} /></div>
+                        {Math.abs(real(p, list, col === "late") - p.chance[col]) > 0.05 && <span className="text-[10px] text-slate-400">real {pct(real(p, list, col === "late"))}</span>}
+                      </td>
+                    ))}
+                    {sim && <td className="text-right tabular-nums text-sky-300">{simPct ? pct(simPct) : "—"}</td>}
+                    <td className="text-right"><button type="button" title="Ver a revelação" onClick={() => setReveal(toReveal(p, late))} className="px-1 hover:text-yellow-300">👁</button></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-white/15 font-bold">
+                <td className="py-1.5">Total</td><td />
+                {(["normal", "late"] as const).map((col) => {
+                  const t = santaPhaseTotal(list, col === "late"), ok = Math.abs(t - 100) < 0.01;
                   return (
-                    <tr key={p.id} className="border-t border-white/5">
-                      <td className="py-1.5">{p.emoji} {p.label} <span className="ml-1 rounded px-1 text-[10px] font-bold text-black" style={{ background: r.color }}>{r.name}</span></td>
-                      <td className="text-right"><input type="number" min={1} step={1} value={d.amount} onChange={(e) => setField(p.id, "amount", e.target.value)} className="w-16 rounded border border-white/15 bg-black/30 px-1.5 py-0.5 text-right" /></td>
-                      <td className="text-right"><input type="number" min={0} max={SANTA_WEIGHT_MAX} step={0.5} value={d.weight} onChange={(e) => setField(p.id, "weight", e.target.value)} className="w-16 rounded border border-white/15 bg-black/30 px-1.5 py-0.5 text-right" /></td>
-                      <td className="text-right tabular-nums">{pct(c.normal)}</td>
-                      <td className="text-right tabular-nums">{pct(c.late)}</td>
-                      {sim && <td className="text-right tabular-nums text-sky-300">{simPct ? pct(simPct) : "—"}</td>}
-                      <td className="text-right"><button type="button" title="Ver a revelação" onClick={() => setReveal(toReveal(p, p.bonus === true))} className="px-1 hover:text-yellow-300">👁</button></td>
-                    </tr>
+                    <td key={col} className="text-right">
+                      <span className={ok ? "text-emerald-400" : "text-amber-300"}>{fmtPct(t)}</span>
+                      {!ok && <button type="button" onClick={() => normalize(col)} className="ml-1 rounded border border-white/15 px-1 text-[10px] font-normal hover:bg-white/10">ajustar p/ 100%</button>}
+                    </td>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        ))}
+                {sim && <td />}<td />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
       </div>
 
       <button type="button" onClick={() => setOpen((v) => !v)} className="mt-4 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-sm font-semibold text-slate-200 hover:bg-white/10">
@@ -164,7 +179,7 @@ export function SantaPanel({ initial, windowLabel }: { initial: SantaSetting; wi
             </div>
             {sim && (
               <div className="mt-3 space-y-1">
-                {[...tables.normal, ...tables.late].filter((p) => sim.counts[p.id]).sort((a, b) => sim.counts[b.id] - sim.counts[a.id]).map((p) => (
+                {list.filter((p) => sim.counts[p.id]).sort((a, b) => sim.counts[b.id] - sim.counts[a.id]).map((p) => (
                   <div key={p.id} className="flex items-center gap-2 text-xs">
                     <span className="w-44 shrink-0 truncate">{p.emoji} {p.label}</span>
                     <div className="h-3 flex-1 overflow-hidden rounded bg-white/10"><div className="h-full rounded" style={{ width: `${Math.max(1, (sim.counts[p.id] / sim.n) * 100 * 2)}%`, background: SANTA_RARITY[p.rarity].color }} /></div>
@@ -199,7 +214,7 @@ export function SantaPanel({ initial, windowLabel }: { initial: SantaSetting; wi
                 {Object.keys(live.stats.byPrize).length > 0 && (
                   <div className="rounded-lg border border-white/10 p-2 sm:col-span-2">
                     <p className="text-xs text-slate-400">Último prêmio de cada jogador</p>
-                    <p className="text-xs">{Object.entries(live.stats.byPrize).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${ALL_SANTA_PRIZES.find((p) => p.id === id)?.label ?? id}: ${n}`).join(" · ")}</p>
+                    <p className="text-xs">{Object.entries(live.stats.byPrize).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${SANTA_PRIZES.find((p) => p.id === id)?.label ?? id}: ${n}`).join(" · ")}</p>
                   </div>
                 )}
                 {live.missingItems.length > 0 && (
@@ -218,9 +233,10 @@ export function SantaPanel({ initial, windowLabel }: { initial: SantaSetting; wi
         <>
           {flying && (
             <SantaFlyer
+              late={late}
               busy={false}
               onEnd={() => setFlying(false)}
-              onGrab={() => { setFlying(false); const p = rollSantaPrize({ late, tables }); setReveal(toReveal(p, late)); }}
+              onGrab={() => { setFlying(false); const p = rollSantaPrize({ late, prizes: list }); setReveal(toReveal(p, late)); }}
             />
           )}
           {reveal && <SantaReveal data={reveal} onClose={() => setReveal(null)} />}

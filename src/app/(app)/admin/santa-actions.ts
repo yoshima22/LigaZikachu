@@ -4,18 +4,18 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { readConfig } from "@/lib/amigo-oculto/core";
 import { requirePlatformAdmin } from "@/lib/auth/permissions";
-import { sanitizeLateChance, sanitizeSantaOverrides, santaTables } from "@/lib/papai-noel-prizes";
-import { SANTA_EXPIRE_MIN, SANTA_LATE_PRIZES, SANTA_SETTING_KEY, isSantaActive, type SantaSetting } from "@/lib/papai-noel";
+import { applySantaOverrides, sanitizeSantaOverrides, santaPhaseTotal } from "@/lib/papai-noel-prizes";
+import { SANTA_EXPIRE_MIN, ALL_SANTA_PRIZES, SANTA_SETTING_KEY, isSantaActive, type SantaSetting } from "@/lib/papai-noel";
 
 /** Liga/desliga o Papai Noel. O jogador vê a mudança em até ~30 s (cache em memória do layout). */
 export async function saveSantaSettingAction(input: SantaSetting): Promise<{ ok: boolean; error?: string }> {
   try {
     const admin = await requirePlatformAdmin();
-    const value = { enabled: input.enabled === true, ignoreWindow: input.ignoreWindow === true, prizes: sanitizeSantaOverrides(input.prizes), lateChance: sanitizeLateChance(input.lateChance) };
-    // Cada tabela precisa de ao menos um prêmio com peso (a especial só se a chance de uso for maior que 0).
-    const t = santaTables(value.prizes, value.lateChance);
-    if (!t.normal.some((p) => p.weight > 0)) return { ok: false, error: "A tabela normal precisa ter ao menos um prêmio com peso maior que 0." };
-    if (value.lateChance > 0 && !t.late.some((p) => p.weight > 0)) return { ok: false, error: "A tabela de atraso precisa ter ao menos um prêmio com peso maior que 0 (ou zere a chance de usá-la)." };
+    const value = { enabled: input.enabled === true, ignoreWindow: input.ignoreWindow === true, prizes: sanitizeSantaOverrides(input.prizes) };
+    // Cada coluna (na hora / atrasado) precisa ter ao menos um prêmio com chance.
+    const list = applySantaOverrides(value.prizes);
+    if (santaPhaseTotal(list, false) <= 0) return { ok: false, error: 'A coluna "Na hora" precisa ter ao menos um prêmio com chance maior que 0.' };
+    if (santaPhaseTotal(list, true) <= 0) return { ok: false, error: 'A coluna "Atrasado" precisa ter ao menos um prêmio com chance maior que 0.' };
     await prisma.appSetting.upsert({ where: { key: SANTA_SETTING_KEY }, create: { key: SANTA_SETTING_KEY, value }, update: { value } });
     await prisma.auditLog.create({
       data: { actorUserId: admin.id, action: "SANTA_EVENT_SETTING", entityType: "AppSetting", entityId: SANTA_SETTING_KEY, metadata: value },
@@ -45,7 +45,7 @@ export async function getSantaDebugAction(): Promise<{ ok: true; data: SantaDebu
   try {
     const admin = await requirePlatformAdmin();
     const player = await prisma.player.findUnique({ where: { userId: admin.id }, select: { id: true } });
-    const names = [...new Set(SANTA_LATE_PRIZES.flatMap((p) => (p.kind === "ITEM" ? [p.item] : [])))];
+    const names = [...new Set(ALL_SANTA_PRIZES.flatMap((p) => (p.kind === "ITEM" ? [p.item] : [])))];
     const now = new Date();
     const [active, mine, agg, groups, have, nextG, openNow, editions] = await Promise.all([
       isSantaActive(),

@@ -5,7 +5,7 @@ import { getSessionUser } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/prisma";
 import { creditCoins } from "@/lib/zikacoins";
 import { recordPlayerActivity } from "@/lib/player-activity";
-import { getSantaSetting, isSantaActive, nextSantaAt, santaTables, rollSantaPrize, santaSlotExpiresAt, santaSlotPhase, SANTA_LATE_PRIZES, type SantaRarity } from "@/lib/papai-noel";
+import { applySantaOverrides, getSantaSetting, isSantaActive, nextSantaAt, rollSantaPrize, santaSlotExpiresAt, santaSlotPhase, SANTA_LATE_AFTER_MIN, ALL_SANTA_PRIZES, type SantaRarity } from "@/lib/papai-noel";
 import { readConfig } from "@/lib/amigo-oculto/core";
 import type { Prisma } from "@prisma/client";
 import { ZikaCoinTxType } from "@prisma/client";
@@ -38,17 +38,17 @@ async function resolveSlot(db: Tx, playerId: string, now: Date) {
   return { slotAt, phase: santaSlotPhase(slotAt, now) };
 }
 
-export type SantaStatus = { available: boolean; nextAt: string | null; expiresAt: string | null };
+export type SantaStatus = { available: boolean; nextAt: string | null; expiresAt: string | null; /** a partir daqui a passagem está "atrasada" */ lateAt: string | null };
 
 /** O cliente só chama quando seu cache local diz que pode haver passagem. */
 export async function getSantaStatusAction(): Promise<SantaStatus> {
-  const none = { available: false, nextAt: null, expiresAt: null };
+  const none = { available: false, nextAt: null, expiresAt: null, lateAt: null };
   if (!(await isSantaActive())) return none;
   const playerId = await sessionPlayerId();
   if (!playerId) return none;
   const { slotAt, phase } = await resolveSlot(prisma, playerId, new Date());
-  if (phase === "normal" || phase === "late") return { available: true, nextAt: null, expiresAt: santaSlotExpiresAt(slotAt).toISOString() };
-  return { available: false, nextAt: slotAt.toISOString(), expiresAt: null };
+  if (phase === "normal" || phase === "late") return { available: true, nextAt: null, expiresAt: santaSlotExpiresAt(slotAt).toISOString(), lateAt: new Date(slotAt.getTime() + SANTA_LATE_AFTER_MIN * 60_000).toISOString() };
+  return { available: false, nextAt: slotAt.toISOString(), expiresAt: null, lateAt: null };
 }
 
 export type SantaClaimResult =
@@ -66,22 +66,22 @@ export async function claimSantaGiftAction(): Promise<SantaClaimResult> {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"santa:" + playerId}))`;
       const now = new Date();
       const { slotAt, phase } = await resolveSlot(tx, playerId, now);
-      if (phase === "waiting") return { ok: false, error: "O Papai Noel ainda não chegou.", nextAt: slotAt.toISOString() };
-      if (phase === "expired") return { ok: false, error: "O Papai Noel já passou.", nextAt: slotAt.toISOString() };
-      // Atrasado (15–25 min): chance de presente especial. Tira da roleta o que não dá para entregar.
+      if (phase === "waiting") return { ok: false, error: "Este presente já foi resgatado (talvez em outro dispositivo ou aba).", nextAt: slotAt.toISOString() };
+      if (phase === "expired") return { ok: false, error: "O Papai Noel já foi embora.", nextAt: slotAt.toISOString() };
+      // Tira da roleta o que não dá para entregar (item sem cadastro na loja).
       const missed = phase === "late";
       const exclude = new Set<string>();
-      if (missed) {
-        const names = [...new Set(SANTA_LATE_PRIZES.flatMap((p) => (p.kind === "ITEM" ? [p.item] : [])))];
+      {
+        const names = [...new Set(ALL_SANTA_PRIZES.flatMap((p) => (p.kind === "ITEM" ? [p.item] : [])))];
         const have = new Set((await tx.shopItem.findMany({ where: { name: { in: names } }, select: { name: true } })).map((i) => i.name));
-        for (const p of SANTA_LATE_PRIZES) if (p.kind === "ITEM" && !have.has(p.item)) exclude.add(p.id);
+        for (const p of ALL_SANTA_PRIZES) if (p.kind === "ITEM" && !have.has(p.item)) exclude.add(p.id);
       }
       // Bengala soma no total da edição publicada que está contando bengalas; sem ela, sai da roleta.
       const edition = (await tx.secretSantaEdition.findMany({ where: { phase: "COLLECTING" }, select: { id: true, configJson: true }, orderBy: { createdAt: "desc" }, take: 10 }))
         .find((e) => readConfig(e.configJson).published);
       if (!edition) { exclude.add("bengala"); exclude.add("bengala-base"); }
       const cfg = await getSantaSetting(); // cache de 30 s: edições do admin valem em até 30 s
-      const prize = rollSantaPrize({ late: missed, exclude, tables: santaTables(cfg.prizes, cfg.lateChance) });
+      const prize = rollSantaPrize({ late: missed, exclude, prizes: applySantaOverrides(cfg.prizes) });
       const nextAt = nextSantaAt(now);
       await tx.santaClaim.upsert({
         where: { playerId },

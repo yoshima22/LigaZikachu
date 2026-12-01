@@ -6,13 +6,12 @@ export const SANTA_MAX_HOURS = 6;
 export const SANTA_LATE_AFTER_MIN = 15;
 export const SANTA_LATE_WINDOW_MIN = 10;
 export const SANTA_EXPIRE_MIN = SANTA_LATE_AFTER_MIN + SANTA_LATE_WINDOW_MIN;
-/** Padrão: chance de, num resgate atrasado (15–25 min), o sorteio usar a tabela de presentes especiais (senão, a normal). Editável no painel. */
-export const SANTA_LATE_BONUS_CHANCE = 0.5;
-
 export type SantaRarity = "common" | "good" | "rare" | "epic";
 export type SantaEgg = "COMMON" | "RARE" | "SPECIAL" | "LAB" | "EVENT";
 
-export type SantaPrize = { id: string; weight: number; name: string; plural: string; label: string; emoji: string; rarity: SantaRarity; bonus?: true } & (
+/** `chance` em % para quem pega NA HORA (0–15 min) e para quem pega ATRASADO (15–25 min). Cada coluna deve somar 100. */
+export type SantaChance = { normal: number; late: number };
+export type SantaPrize = { id: string; chance: SantaChance; name: string; plural: string; label: string; emoji: string; rarity: SantaRarity; /** presente especial (só tem chance relevante para quem chega na hora) */ bonus?: true } & (
   | { kind: "ZC"; amount: number }
   | { kind: "FOOD"; food: "FOOD" | "SWEET" | "RARE_SWEET"; amount: number }
   | { kind: "ITEM"; item: string; amount: number } // item da loja, por nome
@@ -20,98 +19,89 @@ export type SantaPrize = { id: string; weight: number; name: string; plural: str
   | { kind: "CANE"; amount: number } // soma no total de bengalas de açúcar da comunidade (Amigo Oculto), sem check-in
 );
 
-type Def = Omit<SantaPrize, "label"> & { label?: string };
+type Def = Omit<SantaPrize, "label" | "chance"> & { n: number; l: number };
 const label = (p: { name: string; plural: string }, amount: number) => `${amount} ${amount === 1 ? p.name : p.plural}`;
-const mk = (d: Def): SantaPrize => ({ ...d, label: label(d, d.amount) } as SantaPrize);
+const mk = ({ n, l, ...d }: Def): SantaPrize => ({ ...d, chance: { normal: n, late: l }, label: label(d, d.amount) } as SantaPrize);
 const B = true as const;
+const CANE = { name: "Bengala Doce para a comunidade", plural: "Bengalas Doces para a comunidade", emoji: "🍬" };
 
-/** Tabela normal (presentes bobinhos). */
+/**
+ * Padrão. Quem pega na hora tem 55% de presentes simples + 45% de especiais; quem pega atrasado só leva simples.
+ * Cada coluna soma 100.
+ */
 export const SANTA_PRIZES: SantaPrize[] = ([
-  { id: "zc10", kind: "ZC", amount: 10, weight: 30, name: "ZikaCoin", plural: "ZikaCoins", emoji: "🪙", rarity: "common" },
-  { id: "zc25", kind: "ZC", amount: 25, weight: 15, name: "ZikaCoin", plural: "ZikaCoins", emoji: "💰", rarity: "good" },
-  { id: "zc50", kind: "ZC", amount: 50, weight: 5, name: "ZikaCoin", plural: "ZikaCoins", emoji: "🤑", rarity: "rare" },
-  { id: "food2", kind: "FOOD", food: "FOOD", amount: 2, weight: 25, name: "Comida de mascote", plural: "Comidas de mascote", emoji: "🍖", rarity: "common" },
-  { id: "sweet1", kind: "FOOD", food: "SWEET", amount: 1, weight: 20, name: "Doce de mascote", plural: "Doces de mascote", emoji: "🍬", rarity: "common" },
-  { id: "sweet3", kind: "FOOD", food: "SWEET", amount: 3, weight: 4, name: "Doce de mascote", plural: "Doces de mascote", emoji: "🍭", rarity: "good" },
-  { id: "rare1", kind: "FOOD", food: "RARE_SWEET", amount: 1, weight: 1, name: "Doce Raro", plural: "Doces Raros", emoji: "🎄", rarity: "rare" },
-  { id: "bengala-base", kind: "CANE", amount: 1, weight: 3, name: "Bengala Doce para a comunidade", plural: "Bengalas Doces para a comunidade", emoji: "🍬", rarity: "rare" },
+  { id: "zc10", kind: "ZC", amount: 10, n: 15, l: 28, name: "ZikaCoin", plural: "ZikaCoins", emoji: "🪙", rarity: "common" },
+  { id: "zc25", kind: "ZC", amount: 25, n: 8, l: 15, name: "ZikaCoin", plural: "ZikaCoins", emoji: "💰", rarity: "good" },
+  { id: "zc50", kind: "ZC", amount: 50, n: 3, l: 4, name: "ZikaCoin", plural: "ZikaCoins", emoji: "🤑", rarity: "rare" },
+  { id: "food2", kind: "FOOD", food: "FOOD", amount: 2, n: 13, l: 25, name: "Comida de mascote", plural: "Comidas de mascote", emoji: "🍖", rarity: "common" },
+  { id: "sweet1", kind: "FOOD", food: "SWEET", amount: 1, n: 10, l: 20, name: "Doce de mascote", plural: "Doces de mascote", emoji: "🍬", rarity: "common" },
+  { id: "sweet3", kind: "FOOD", food: "SWEET", amount: 3, n: 3, l: 4, name: "Doce de mascote", plural: "Doces de mascote", emoji: "🍭", rarity: "good" },
+  { id: "rare1", kind: "FOOD", food: "RARE_SWEET", amount: 1, n: 1, l: 1, name: "Doce Raro", plural: "Doces Raros", emoji: "🎄", rarity: "rare" },
+  { id: "bengala-base", kind: "CANE", amount: 1, n: 2, l: 3, ...CANE, rarity: "rare" },
+  // Especiais
+  { id: "agua1", kind: "ITEM", item: "Água Fresca", amount: 1, n: 11, l: 0, name: "Água Fresca", plural: "Águas Frescas", emoji: "💧", rarity: "good", bonus: B },
+  { id: "agua3", kind: "ITEM", item: "Água Fresca", amount: 3, n: 3, l: 0, name: "Água Fresca", plural: "Águas Frescas", emoji: "💦", rarity: "good", bonus: B },
+  { id: "pena-comum", kind: "ITEM", item: "Pena Arco-Íris Comum", amount: 1, n: 7, l: 0, name: "Pena de reset Comum", plural: "Penas de reset Comuns", emoji: "🪶", rarity: "good", bonus: B },
+  { id: "pena-rara", kind: "ITEM", item: "Pena Arco-Íris Rara", amount: 1, n: 3, l: 0, name: "Pena de reset Rara", plural: "Penas de reset Raras", emoji: "🪶", rarity: "rare", bonus: B },
+  { id: "pena-evento", kind: "ITEM", item: "Pena Arco-Íris de Evento", amount: 1, n: 2, l: 0, name: "Pena de reset de Evento", plural: "Penas de reset de Evento", emoji: "🪶", rarity: "rare", bonus: B },
+  { id: "pena-lab", kind: "ITEM", item: "Pena Arco-Íris de Laboratório", amount: 1, n: 1, l: 0, name: "Pena de reset de Laboratório", plural: "Penas de reset de Laboratório", emoji: "🪶", rarity: "rare", bonus: B },
+  { id: "ovo-comum", kind: "EGG", egg: "COMMON", amount: 1, n: 7.5, l: 0, name: "Ovo Comum", plural: "Ovos Comuns", emoji: "🥚", rarity: "good", bonus: B },
+  { id: "ovo-raro", kind: "EGG", egg: "RARE", amount: 1, n: 4, l: 0, name: "Ovo Raro", plural: "Ovos Raros", emoji: "🥚", rarity: "rare", bonus: B },
+  { id: "ovo-evento", kind: "EGG", egg: "EVENT", amount: 1, n: 2, l: 0, name: "Ovo de Evento", plural: "Ovos de Evento", emoji: "🎄", rarity: "rare", bonus: B },
+  { id: "ovo-especial", kind: "EGG", egg: "SPECIAL", amount: 1, n: 2, l: 0, name: "Ovo Especial", plural: "Ovos Especiais", emoji: "🌟", rarity: "epic", bonus: B },
+  { id: "bengala", kind: "CANE", amount: 1, n: 2, l: 0, ...CANE, rarity: "rare", bonus: B },
+  { id: "ovo-lab", kind: "EGG", egg: "LAB", amount: 1, n: 0.5, l: 0, name: "Ovo de Laboratório", plural: "Ovos de Laboratório", emoji: "🧪", rarity: "epic", bonus: B },
 ] as Def[]).map(mk);
 
-/** Presentes especiais: só saem quando o jogador está atrasado (e na chance acima). Pesos relativos. */
-export const SANTA_LATE_PRIZES: SantaPrize[] = ([
-  { id: "agua1", kind: "ITEM", item: "Água Fresca", amount: 1, weight: 22, name: "Água Fresca", plural: "Águas Frescas", emoji: "💧", rarity: "good", bonus: B },
-  { id: "agua3", kind: "ITEM", item: "Água Fresca", amount: 3, weight: 6, name: "Água Fresca", plural: "Águas Frescas", emoji: "💦", rarity: "good", bonus: B },
-  { id: "pena-comum", kind: "ITEM", item: "Pena Arco-Íris Comum", amount: 1, weight: 16, name: "Pena de reset Comum", plural: "Penas de reset Comuns", emoji: "🪶", rarity: "good", bonus: B },
-  { id: "pena-rara", kind: "ITEM", item: "Pena Arco-Íris Rara", amount: 1, weight: 6, name: "Pena de reset Rara", plural: "Penas de reset Raras", emoji: "🪶", rarity: "rare", bonus: B },
-  { id: "pena-evento", kind: "ITEM", item: "Pena Arco-Íris de Evento", amount: 1, weight: 4, name: "Pena de reset de Evento", plural: "Penas de reset de Evento", emoji: "🪶", rarity: "rare", bonus: B },
-  { id: "pena-lab", kind: "ITEM", item: "Pena Arco-Íris de Laboratório", amount: 1, weight: 2, name: "Pena de reset de Laboratório", plural: "Penas de reset de Laboratório", emoji: "🪶", rarity: "rare", bonus: B },
-  { id: "ovo-comum", kind: "EGG", egg: "COMMON", amount: 1, weight: 14, name: "Ovo Comum", plural: "Ovos Comuns", emoji: "🥚", rarity: "good", bonus: B },
-  { id: "ovo-raro", kind: "EGG", egg: "RARE", amount: 1, weight: 9, name: "Ovo Raro", plural: "Ovos Raros", emoji: "🥚", rarity: "rare", bonus: B },
-  { id: "ovo-evento", kind: "EGG", egg: "EVENT", amount: 1, weight: 5, name: "Ovo de Evento", plural: "Ovos de Evento", emoji: "🎄", rarity: "rare", bonus: B },
-  { id: "ovo-especial", kind: "EGG", egg: "SPECIAL", amount: 1, weight: 4, name: "Ovo Especial", plural: "Ovos Especiais", emoji: "🌟", rarity: "epic", bonus: B },
-  { id: "bengala", kind: "CANE", amount: 1, weight: 4, name: "Bengala Doce para a comunidade", plural: "Bengalas Doces para a comunidade", emoji: "🍬", rarity: "rare", bonus: B },
-  { id: "ovo-lab", kind: "EGG", egg: "LAB", amount: 1, weight: 1, name: "Ovo de Laboratório", plural: "Ovos de Laboratório", emoji: "🧪", rarity: "epic", bonus: B },
-] as Def[]).map(mk);
+export const ALL_SANTA_PRIZES = SANTA_PRIZES;
 
-export const ALL_SANTA_PRIZES = [...SANTA_PRIZES, ...SANTA_LATE_PRIZES];
+// ── Ajustes do admin (quantidade e % por prêmio e fase) ──
 
-// ── Ajustes do admin (peso e quantidade por prêmio; chance de usar a tabela especial) ──
-
-export type SantaPrizeOverride = { weight?: number; amount?: number };
+export type SantaPrizeOverride = { amount?: number; normal?: number; late?: number };
 export type SantaOverrides = Record<string, SantaPrizeOverride>;
-export type SantaTables = { normal: SantaPrize[]; late: SantaPrize[]; lateChance: number };
 
 const AMOUNT_CAP: Record<SantaPrize["kind"], number> = { ZC: 100_000, FOOD: 1000, ITEM: 100, EGG: 20, CANE: 100 };
-export const SANTA_WEIGHT_MAX = 1000;
 
 /** Limpa o que veio do cliente/banco: só ids conhecidos, números finitos e dentro dos limites; valores iguais ao padrão são descartados. */
 export function sanitizeSantaOverrides(raw: unknown): SantaOverrides {
   const out: SantaOverrides = {};
   if (!raw || typeof raw !== "object") return out;
-  for (const def of ALL_SANTA_PRIZES) {
+  for (const def of SANTA_PRIZES) {
     const o = (raw as Record<string, unknown>)[def.id];
     if (!o || typeof o !== "object") continue;
-    const w = Number((o as SantaPrizeOverride).weight), a = Number((o as SantaPrizeOverride).amount);
     const r: SantaPrizeOverride = {};
-    if (Number.isFinite(w)) { const v = Math.round(Math.min(Math.max(w, 0), SANTA_WEIGHT_MAX) * 100) / 100; if (v !== def.weight) r.weight = v; }
+    const a = Number((o as SantaPrizeOverride).amount);
     if (Number.isFinite(a)) { const v = Math.min(Math.max(Math.round(a), 1), AMOUNT_CAP[def.kind]); if (v !== def.amount) r.amount = v; }
-    if (r.weight !== undefined || r.amount !== undefined) out[def.id] = r;
+    for (const k of ["normal", "late"] as const) {
+      const c = Number((o as SantaPrizeOverride)[k]);
+      if (Number.isFinite(c)) { const v = Math.round(Math.min(Math.max(c, 0), 100) * 100) / 100; if (v !== def.chance[k]) r[k] = v; }
+    }
+    if (Object.keys(r).length) out[def.id] = r;
   }
   return out;
 }
 
-export function sanitizeLateChance(raw: unknown): number {
-  const n = Number(raw);
-  return Number.isFinite(n) ? Math.round(Math.min(Math.max(n, 0), 1) * 1000) / 1000 : SANTA_LATE_BONUS_CHANCE;
-}
-
-/** Aplica os ajustes às tabelas padrão (peso, quantidade e rótulo recalculado). */
-export function santaTables(overrides?: SantaOverrides, lateChance = SANTA_LATE_BONUS_CHANCE): SantaTables {
-  const apply = (p: SantaPrize): SantaPrize => {
+/** Aplica os ajustes ao padrão (quantidade, %, rótulo recalculado). */
+export function applySantaOverrides(overrides?: SantaOverrides): SantaPrize[] {
+  return SANTA_PRIZES.map((p) => {
     const o = overrides?.[p.id];
     if (!o) return p;
     const amount = o.amount ?? p.amount;
-    return { ...p, weight: o.weight ?? p.weight, amount, label: label(p, amount) } as SantaPrize;
-  };
-  return { normal: SANTA_PRIZES.map(apply), late: SANTA_LATE_PRIZES.map(apply), lateChance };
+    return { ...p, amount, label: label(p, amount), chance: { normal: o.normal ?? p.chance.normal, late: o.late ?? p.chance.late } } as SantaPrize;
+  });
 }
 
-export const DEFAULT_SANTA_TABLES: SantaTables = santaTables();
+export const santaPhaseTotal = (prizes: SantaPrize[], late: boolean) => prizes.reduce((s, p) => s + (late ? p.chance.late : p.chance.normal), 0);
 
-export function pickSantaPrize(pool: SantaPrize[], rand = Math.random()): SantaPrize {
-  const live = pool.filter((p) => p.weight > 0);
-  const total = live.reduce((s, p) => s + p.weight, 0);
-  let r = rand * total;
-  for (const p of live) { r -= p.weight; if (r < 0) return p; }
-  return live[0] ?? pool[0];
-}
-
-/** `late` = passagem atrasada. `exclude` = prêmios indisponíveis (item sem cadastro, sem edição de bengalas). */
-export function rollSantaPrize({ late = false, exclude, rand = Math.random, tables = DEFAULT_SANTA_TABLES }: { late?: boolean; exclude?: ReadonlySet<string>; rand?: () => number; tables?: SantaTables } = {}): SantaPrize {
-  const usable = (pool: SantaPrize[]) => pool.filter((p) => p.weight > 0 && !exclude?.has(p.id));
-  const special = late && rand() < tables.lateChance ? usable(tables.late) : [];
-  const pool = special.length ? special : usable(tables.normal);
-  return pickSantaPrize(pool.length ? pool : DEFAULT_SANTA_TABLES.normal, rand());
+/** Sorteia pela coluna da fase (as chances são normalizadas, então não precisam somar exatamente 100). `exclude` = prêmios indisponíveis. */
+export function rollSantaPrize({ late = false, exclude, rand = Math.random, prizes = SANTA_PRIZES }: { late?: boolean; exclude?: ReadonlySet<string>; rand?: () => number; prizes?: SantaPrize[] } = {}): SantaPrize {
+  const w = (p: SantaPrize) => (late ? p.chance.late : p.chance.normal);
+  let pool = prizes.filter((p) => w(p) > 0 && !exclude?.has(p.id));
+  if (!pool.length) pool = SANTA_PRIZES.filter((p) => (late ? p.chance.late : p.chance.normal) > 0 && !exclude?.has(p.id));
+  if (!pool.length) return SANTA_PRIZES[0];
+  let r = rand() * pool.reduce((s, p) => s + w(p), 0);
+  for (const p of pool) { r -= w(p); if (r < 0) return p; }
+  return pool[pool.length - 1];
 }
 
 export type SantaSlotPhase = "waiting" | "normal" | "late" | "expired";
