@@ -8,6 +8,7 @@ import { SantaFlyer, SantaReveal, SantaStaticButton, type SantaRevealData } from
 const KEY = "santa-next-at"; // cache local do "próximo presente": evita ir ao servidor a cada página
 const REPEAT_MS = 45_000; // entre passagens enquanto o presente não for pego
 const MAX_TIMER = 2_000_000_000;
+const RECHECK_MS = 20 * 60_000; // passagens extras do admin podem surgir a qualquer hora: reconfere no máximo a cada 20 min
 
 function readNext(): number {
   try { return Number(localStorage.getItem(KEY)) || 0; } catch { return 0; }
@@ -52,8 +53,8 @@ export function PapaiNoelGate() {
       available.current = false;
       if (st.nextAt) {
         const at = new Date(st.nextAt).getTime();
-        writeNext(at);
-        schedule(check, at - Date.now() + 1500);
+        writeNext(Math.min(at, Date.now() + RECHECK_MS));
+        schedule(check, Math.min(at - Date.now() + 1500, RECHECK_MS));
       } else schedule(check, 30 * 60_000); // evento desligado/fora da janela: reconfere devagar
     }
   }, [schedule]);
@@ -61,7 +62,7 @@ export function PapaiNoelGate() {
   useEffect(() => {
     setReduced(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     const next = readNext();
-    if (next > Date.now()) schedule(check, next - Date.now() + 1500);
+    if (next > Date.now()) schedule(check, Math.min(next - Date.now() + 1500, RECHECK_MS));
     else void check();
     return () => { if (timer.current) clearTimeout(timer.current); if (expireTimer.current) clearTimeout(expireTimer.current); if (lateTimer.current) clearTimeout(lateTimer.current); };
   }, [check, schedule]);
@@ -86,8 +87,8 @@ export function PapaiNoelGate() {
     const nextAt = res ? (res.ok ? res.nextAt : res.nextAt) : undefined;
     if (nextAt) {
       const at = new Date(nextAt).getTime();
-      writeNext(at);
-      schedule(check, at - Date.now() + 1500);
+      writeNext(Math.min(at, Date.now() + RECHECK_MS));
+      schedule(check, Math.min(at - Date.now() + 1500, RECHECK_MS));
     }
     if (res?.ok) setReveal({ label: res.label, emoji: res.emoji, rarity: res.rarity, missed: res.missed, bonus: res.bonus, nextAt: res.nextAt });
     else toast.error(res && !res.ok ? res.error : "Não foi possível pegar o presente.");

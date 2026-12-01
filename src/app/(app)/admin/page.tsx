@@ -158,7 +158,7 @@ export default async function AdminPage() {
         })
       : Promise.resolve([]),
     getTimedGameBonusEvents(),
-    getSantaSettingFresh().catch(() => ({ enabled: true, ignoreWindow: false, prizes: {} })),
+    getSantaSettingFresh().catch(() => ({ enabled: true, ignoreWindow: false, prizes: {}, extraSlots: [] })),
   ]);
 
   // Lote 2 (independentes) — tudo que era sequencial agora roda em paralelo.

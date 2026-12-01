@@ -1,5 +1,8 @@
 // Prêmios do Papai Noel: módulo PURO (sem prisma), importável do cliente (painel admin edita/simula sorteios aqui).
 
+/** Janela do evento (BRT): 01/12/2026 00:00 até 26/12/2026 00:00 (depois da entrega do Amigo Oculto). */
+export const SANTA_STARTS_AT = new Date("2026-12-01T03:00:00.000Z");
+export const SANTA_ENDS_AT = new Date("2026-12-26T03:00:00.000Z");
 export const SANTA_MIN_HOURS = 4;
 export const SANTA_MAX_HOURS = 6;
 /** Cada passagem fica disponível por 15 min com as chances normais; depois, mais 10 min "atrasado"; passou disso, ele vai embora e NÃO acumula. */
@@ -111,6 +114,61 @@ export function santaSlotPhase(slotAt: Date, now = new Date()): SantaSlotPhase {
   return min < 0 ? "waiting" : min <= SANTA_LATE_AFTER_MIN ? "normal" : min <= SANTA_EXPIRE_MIN ? "late" : "expired";
 }
 export const santaSlotExpiresAt = (slotAt: Date) => new Date(slotAt.getTime() + SANTA_EXPIRE_MIN * 60_000);
+
+// ── Horários SINCRONIZADOS: o Papai Noel passa no mesmo instante para todos os jogadores ──
+
+/** Intervalo (ms) entre a passagem k-1 e a k: sorteado entre 4 e 6 h, mas determinístico (igual em qualquer servidor, sem cron nem banco). */
+function slotGapMs(k: number) {
+  let a = (Math.imul(k + 1, 0x9e3779b1) ^ 0x5a17) | 0;
+  a = Math.imul(a ^ (a >>> 15), 1 | a);
+  a = (a + Math.imul(a ^ (a >>> 7), 61 | a)) ^ a;
+  const r = ((a ^ (a >>> 14)) >>> 0) / 4294967296;
+  return Math.round((SANTA_MIN_HOURS + r * (SANTA_MAX_HOURS - SANTA_MIN_HOURS)) * 60) * 60_000;
+}
+
+/** Início de todas as passagens até `until` (as sorteadas + as extras que o admin adicionou), em ordem. */
+export function santaGlobalSlots(until: Date, extra: Date[] = []): Date[] {
+  const out: Date[] = [];
+  let t = SANTA_STARTS_AT.getTime();
+  for (let k = 0; ; k++) {
+    t += slotGapMs(k);
+    if (t >= SANTA_ENDS_AT.getTime() || t > until.getTime()) break;
+    out.push(new Date(t));
+  }
+  for (const e of extra) if (e.getTime() <= until.getTime()) out.push(e);
+  return out.sort((a, b) => +a - +b);
+}
+
+export type SantaGlobalState = {
+  /** passagem aberta agora (até 25 min depois do início), se houver */
+  current: { start: Date; phase: SantaSlotPhase } | null;
+  /** próxima passagem (início depois de agora) */
+  next: Date | null;
+  /** próximas passagens a partir de agora (para o painel) */
+  upcoming: Date[];
+};
+
+export function santaGlobalState(now = new Date(), extra: Date[] = []): SantaGlobalState {
+  const horizon = new Date(now.getTime() + 36 * 3_600_000);
+  const slots = santaGlobalSlots(horizon, extra);
+  const started = slots.filter((s) => s <= now);
+  const last = started[started.length - 1];
+  const phase = last ? santaSlotPhase(last, now) : null;
+  const upcoming = slots.filter((s) => s > now);
+  return { current: last && phase && phase !== "expired" && phase !== "waiting" ? { start: last, phase } : null, next: upcoming[0] ?? null, upcoming: upcoming.slice(0, 8) };
+}
+
+/** Passagens extras do admin: datas válidas, entre ontem e daqui a 60 dias, no máximo 30. */
+export function sanitizeExtraSlots(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const lo = Date.now() - 24 * 3_600_000, hi = Date.now() + 60 * 24 * 3_600_000;
+  const ok = raw.map((x) => new Date(String(x))).filter((d) => !Number.isNaN(+d) && +d >= lo && +d <= hi).map((d) => d.toISOString());
+  return [...new Set(ok)].sort().slice(-30);
+}
+export const extraSlotDates = (iso: string[] | undefined) => (iso ?? []).map((x) => new Date(x)).filter((d) => !Number.isNaN(+d));
+
+/** O jogador já pegou o presente desta passagem? (totalClaims = 0 são registros antigos sem resgate) */
+export const santaClaimedSlot = (row: { lastClaimAt: Date; totalClaims: number } | null | undefined, slotStart: Date) => !!row && row.totalClaims > 0 && row.lastClaimAt >= slotStart;
 
 export function nextSantaAt(from = new Date(), rand = Math.random()): Date {
   const hours = SANTA_MIN_HOURS + rand * (SANTA_MAX_HOURS - SANTA_MIN_HOURS);

@@ -5,9 +5,8 @@ import { getSessionUser } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/prisma";
 import { creditCoins } from "@/lib/zikacoins";
 import { recordPlayerActivity } from "@/lib/player-activity";
-import { applySantaOverrides, getSantaSetting, isSantaActive, nextSantaAt, rollSantaPrize, santaSlotExpiresAt, santaSlotPhase, SANTA_LATE_AFTER_MIN, ALL_SANTA_PRIZES, type SantaRarity } from "@/lib/papai-noel";
+import { applySantaOverrides, extraSlotDates, getSantaSetting, isSantaActive, rollSantaPrize, santaClaimedSlot, santaGlobalState, santaSlotExpiresAt, SANTA_ENDS_AT, SANTA_LATE_AFTER_MIN, ALL_SANTA_PRIZES, type SantaRarity } from "@/lib/papai-noel";
 import { readConfig } from "@/lib/amigo-oculto/core";
-import type { Prisma } from "@prisma/client";
 import { ZikaCoinTxType } from "@prisma/client";
 
 async function sessionPlayerId() {
@@ -15,27 +14,6 @@ async function sessionPlayerId() {
   if (!user) return null;
   const p = await prisma.player.findUnique({ where: { userId: user.id }, select: { id: true } });
   return p?.id ?? null;
-}
-
-type Tx = Prisma.TransactionClient | typeof prisma;
-
-/**
- * Passagem do jogador: `nextAvailableAt` = início. Sem registro, a primeira começa agora. Passou da janela
- * (15 min normal + 10 atrasado) sem resgate = ele foi embora: reagenda a partir do fim da janela (nunca acumula).
- */
-async function resolveSlot(db: Tx, playerId: string, now: Date) {
-  const row = await db.santaClaim.findUnique({ where: { playerId }, select: { nextAvailableAt: true } });
-  if (!row) {
-    await db.santaClaim.upsert({ where: { playerId }, create: { playerId, lastClaimAt: now, nextAvailableAt: now, totalClaims: 0 }, update: {} });
-    return { slotAt: now, phase: santaSlotPhase(now, now) };
-  }
-  let slotAt = row.nextAvailableAt;
-  if (santaSlotPhase(slotAt, now) === "expired") {
-    for (let i = 0; i < 300 && santaSlotPhase(slotAt, now) === "expired"; i++) slotAt = nextSantaAt(santaSlotExpiresAt(slotAt));
-    if (santaSlotPhase(slotAt, now) === "expired") slotAt = nextSantaAt(now);
-    await db.santaClaim.updateMany({ where: { playerId, nextAvailableAt: row.nextAvailableAt }, data: { nextAvailableAt: slotAt } });
-  }
-  return { slotAt, phase: santaSlotPhase(slotAt, now) };
 }
 
 export type SantaStatus = { available: boolean; nextAt: string | null; expiresAt: string | null; /** a partir daqui a passagem está "atrasada" */ lateAt: string | null };
@@ -46,9 +24,14 @@ export async function getSantaStatusAction(): Promise<SantaStatus> {
   if (!(await isSantaActive())) return none;
   const playerId = await sessionPlayerId();
   if (!playerId) return none;
-  const { slotAt, phase } = await resolveSlot(prisma, playerId, new Date());
-  if (phase === "normal" || phase === "late") return { available: true, nextAt: null, expiresAt: santaSlotExpiresAt(slotAt).toISOString(), lateAt: new Date(slotAt.getTime() + SANTA_LATE_AFTER_MIN * 60_000).toISOString() };
-  return { available: false, nextAt: slotAt.toISOString(), expiresAt: null, lateAt: null };
+  // Passagens SINCRONIZADAS: o horário é o mesmo para todos (ver santaGlobalState); aqui só se confere se este jogador já pegou a atual.
+  const cfg = await getSantaSetting();
+  const g = santaGlobalState(new Date(), extraSlotDates(cfg.extraSlots));
+  const row = await prisma.santaClaim.findUnique({ where: { playerId }, select: { lastClaimAt: true, totalClaims: true } });
+  if (g.current && !santaClaimedSlot(row, g.current.start)) {
+    return { available: true, nextAt: null, expiresAt: santaSlotExpiresAt(g.current.start).toISOString(), lateAt: new Date(g.current.start.getTime() + SANTA_LATE_AFTER_MIN * 60_000).toISOString() };
+  }
+  return { available: false, nextAt: g.next?.toISOString() ?? null, expiresAt: null, lateAt: null };
 }
 
 export type SantaClaimResult =
@@ -65,9 +48,13 @@ export async function claimSantaGiftAction(): Promise<SantaClaimResult> {
     return await prisma.$transaction(async (tx): Promise<SantaClaimResult> => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"santa:" + playerId}))`;
       const now = new Date();
-      const { slotAt, phase } = await resolveSlot(tx, playerId, now);
-      if (phase === "waiting") return { ok: false, error: "Este presente já foi resgatado (talvez em outro dispositivo ou aba).", nextAt: slotAt.toISOString() };
-      if (phase === "expired") return { ok: false, error: "O Papai Noel já foi embora.", nextAt: slotAt.toISOString() };
+      const cfg = await getSantaSetting(); // cache de 30 s: edições do admin valem em até 30 s
+      const g = santaGlobalState(now, extraSlotDates(cfg.extraSlots));
+      const nextAtIso = g.next?.toISOString();
+      if (!g.current) return { ok: false, error: "O Papai Noel não está passando agora.", nextAt: nextAtIso };
+      const row = await tx.santaClaim.findUnique({ where: { playerId }, select: { lastClaimAt: true, totalClaims: true } });
+      if (santaClaimedSlot(row, g.current.start)) return { ok: false, error: "Este presente já foi resgatado (talvez em outro dispositivo ou aba).", nextAt: nextAtIso };
+      const phase = g.current.phase;
       // Tira da roleta o que não dá para entregar (item sem cadastro na loja).
       const missed = phase === "late";
       const exclude = new Set<string>();
@@ -80,9 +67,8 @@ export async function claimSantaGiftAction(): Promise<SantaClaimResult> {
       const edition = (await tx.secretSantaEdition.findMany({ where: { phase: "COLLECTING" }, select: { id: true, configJson: true }, orderBy: { createdAt: "desc" }, take: 10 }))
         .find((e) => readConfig(e.configJson).published);
       if (!edition) { exclude.add("bengala"); exclude.add("bengala-base"); }
-      const cfg = await getSantaSetting(); // cache de 30 s: edições do admin valem em até 30 s
       const prize = rollSantaPrize({ late: missed, exclude, prizes: applySantaOverrides(cfg.prizes) });
-      const nextAt = nextSantaAt(now);
+      const nextAt = g.next ?? SANTA_ENDS_AT;
       await tx.santaClaim.upsert({
         where: { playerId },
         create: { playerId, lastClaimAt: now, nextAvailableAt: nextAt, lastPrize: prize.id },

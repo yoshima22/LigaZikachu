@@ -38,6 +38,8 @@ export function SantaPanel({ initial, windowLabel }: { initial: SantaSetting; wi
   const [live, setLive] = useState<SantaDebugData | null>(null);
   const [loading, setLoading] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [slotInput, setSlotInput] = useState("");
+  const addSlot = (d: Date) => { save({ ...s, extraSlots: [...s.extraSlots, d.toISOString()] }); setTimeout(() => void refresh(), 1500); };
 
   const refresh = async () => {
     setLoading(true);
@@ -77,21 +79,37 @@ export function SantaPanel({ initial, windowLabel }: { initial: SantaSetting; wi
     <Card>
       <CardTitle>🎅 Papai Noel (evento de Natal)</CardTitle>
       <p className="mt-1 text-sm text-slate-400">
-        Janela: {windowLabel}. Passagem a cada 4–6 h por jogador: quem pega nos primeiros {SANTA_LATE_AFTER_MIN} min tem as melhores chances (inclui presentes especiais); quem pega nos {SANTA_EXPIRE_MIN - SANTA_LATE_AFTER_MIN} min seguintes (atrasado) tem chances menores. Depois ele some e não acumula.
+        Janela: {windowLabel}. O Papai Noel passa no <b>mesmo horário para todos os jogadores</b>, a cada 4–6 h (intervalo sorteado e igual para todo mundo). Quem pega nos primeiros {SANTA_LATE_AFTER_MIN} min tem as melhores chances (inclui presentes especiais); nos {SANTA_EXPIRE_MIN - SANTA_LATE_AFTER_MIN} min seguintes (atrasado) tem chances menores. Depois ele some e não acumula.
       </p>
-      <div className="mt-3 grid gap-2 rounded-xl border border-white/10 bg-black/20 p-3 text-sm sm:grid-cols-2">
-        <div>
-          <p className="text-xs text-slate-400">⏰ Seu próximo horário do Papai Noel</p>
-          {live?.me ? (() => {
-            const at = new Date(live.me.nextAvailableAt), ph = santaSlotPhase(at, new Date(now));
-            const tag = ph === "waiting" ? <span className="text-sky-300">aguardando</span> : ph === "normal" ? <span className="text-emerald-400">● aparecendo agora (chance total)</span> : ph === "late" ? <span className="text-amber-300">● atrasado (chances menores)</span> : <span className="text-rose-400">expirou (reagenda no próximo acesso)</span>;
-            return <p className="font-bold">{fmt(live.me.nextAvailableAt)} <span className="font-normal text-slate-300">({until(live.me.nextAvailableAt, now)})</span> · {tag}</p>;
-          })() : <p className="text-slate-300">{loading ? "Carregando…" : "Sem registro: aparece assim que você abrir qualquer página logada."}</p>}
+      <div className="mt-3 rounded-xl border border-white/10 bg-black/20 p-3 text-sm">
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div>
+            <p className="text-xs text-slate-400">⏰ Passagem agora</p>
+            {live?.current ? (
+              <p className="font-bold">{live.current.phase === "normal" ? <span className="text-emerald-400">● aberta (chance total)</span> : <span className="text-amber-300">● atrasado (chances menores)</span>} <span className="font-normal text-slate-300">· começou {until(live.current.start, now)} · {live.current.claimed} já pegaram</span></p>
+            ) : <p className="text-slate-300">{loading ? "Carregando…" : "Nenhuma passagem aberta."}</p>}
+          </div>
+          <div>
+            <p className="text-xs text-slate-400">🌍 Próxima passagem (todos os jogadores)</p>
+            <p className="font-bold">{live?.upcoming[0] ? <>{fmt(live.upcoming[0])} <span className="font-normal text-slate-300">({until(live.upcoming[0], now)})</span></> : "—"}</p>
+          </div>
         </div>
-        <div>
-          <p className="text-xs text-slate-400">🌍 Próxima passagem entre todos os jogadores</p>
-          <p className="font-bold">{live?.nextGlobalAt ? <>{fmt(live.nextGlobalAt)} <span className="font-normal text-slate-300">({until(live.nextGlobalAt, now)})</span></> : "—"}{live ? <span className="ml-2 font-normal text-slate-300">· {live.openNow} com passagem aberta agora</span> : null}</p>
+        {live && live.upcoming.length > 1 && (
+          <p className="mt-2 text-xs text-slate-400">Depois: {live.upcoming.slice(1, 6).map((d) => fmt(d).slice(0, 17)).join(" · ")}</p>
+        )}
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3 text-xs">
+          <button type="button" disabled={pending} onClick={() => addSlot(new Date())} className="rounded-lg bg-red-600 px-3 py-1.5 font-bold text-white hover:bg-red-500 disabled:opacity-50">🎅 Fazer passar agora (para todos)</button>
+          <input type="datetime-local" value={slotInput} onChange={(e) => setSlotInput(e.target.value)} className="rounded border border-white/15 bg-black/30 px-2 py-1" />
+          <button type="button" disabled={pending || !slotInput} onClick={() => { const d = new Date(slotInput); if (!Number.isNaN(+d)) { addSlot(d); setSlotInput(""); } }} className="rounded-lg border border-white/15 px-3 py-1.5 hover:bg-white/10 disabled:opacity-40">Agendar passagem extra</button>
         </div>
+        {s.extraSlots.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
+            <span className="text-slate-400">Passagens extras:</span>
+            {s.extraSlots.map((iso) => (
+              <span key={iso} className="inline-flex items-center gap-1 rounded-full border border-yellow-300/30 bg-yellow-300/10 px-2 py-0.5 text-yellow-100">{fmt(iso).slice(0, 17)}<button type="button" aria-label="Remover passagem extra" onClick={() => save({ ...s, extraSlots: s.extraSlots.filter((x) => x !== iso) })} className="hover:text-white">✕</button></span>
+            ))}
+          </div>
+        )}
       </div>
       <div className="mt-3 flex flex-col gap-2 text-sm">
         <label className="flex items-center gap-2"><input type="checkbox" checked={s.enabled} disabled={pending} onChange={(e) => save({ ...s, enabled: e.target.checked })} /> Evento ligado</label>

@@ -1,12 +1,10 @@
 // Evento de Natal: Papai Noel voando pelo site. Módulo puro (sem "use server") para ser importado do layout e das actions.
 import { memoTtl } from "@/lib/memo-ttl";
 import { prisma } from "@/lib/prisma";
-import { sanitizeSantaOverrides, type SantaOverrides } from "@/lib/papai-noel-prizes";
+import { sanitizeExtraSlots, sanitizeSantaOverrides, type SantaOverrides } from "@/lib/papai-noel-prizes";
 
-/** Janela do evento (BRT): 01/12/2026 00:00 até 26/12/2026 00:00 (depois da entrega do Amigo Oculto). */
-export const SANTA_STARTS_AT = new Date("2026-12-01T03:00:00.000Z");
-export const SANTA_ENDS_AT = new Date("2026-12-26T03:00:00.000Z");
 export const SANTA_SETTING_KEY = "santa_event";
+import { SANTA_ENDS_AT, SANTA_STARTS_AT } from "@/lib/papai-noel-prizes";
 export * from "@/lib/papai-noel-prizes";
 
 export type SantaSetting = {
@@ -15,6 +13,8 @@ export type SantaSetting = {
   ignoreWindow: boolean;
   /** admin: quantidade e % (na hora/atrasado) por prêmio — só o que difere do padrão */
   prizes: SantaOverrides;
+  /** admin: passagens extras (ISO), iguais para todos os jogadores — ex.: "passar agora" */
+  extraSlots: string[];
 };
 
 /** Setting do admin (cache 30 s por instância: no layout só custa uma ida ao banco a cada 30 s). Sem registro = ligado. */
@@ -22,12 +22,12 @@ export type SantaSetting = {
 export async function getSantaSettingFresh(): Promise<SantaSetting> {
   const row = await prisma.appSetting.findUnique({ where: { key: SANTA_SETTING_KEY }, select: { value: true } });
   const v = (row?.value ?? {}) as Partial<SantaSetting>;
-  return { enabled: v.enabled !== false, ignoreWindow: v.ignoreWindow === true, prizes: sanitizeSantaOverrides(v.prizes) };
+  return { enabled: v.enabled !== false, ignoreWindow: v.ignoreWindow === true, prizes: sanitizeSantaOverrides(v.prizes), extraSlots: sanitizeExtraSlots(v.extraSlots) };
 }
 const readSetting = memoTtl(getSantaSettingFresh, 30000);
 
 export async function getSantaSetting(): Promise<SantaSetting> {
-  return readSetting().catch(() => ({ enabled: false, ignoreWindow: false, prizes: {} }));
+  return readSetting().catch(() => ({ enabled: false, ignoreWindow: false, prizes: {}, extraSlots: [] }));
 }
 
 export function isInSantaWindow(now = new Date()) {
