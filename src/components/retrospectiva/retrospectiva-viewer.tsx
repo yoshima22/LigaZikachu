@@ -1,7 +1,7 @@
 "use client";
 
 import { createPortal } from "react-dom";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { getSpriteUrl } from "@/lib/mascot-data";
 import { getMascotImageRendering } from "@/lib/sprite-preferences";
 import type { RetroMascot, RetroMRank, RetroRank, RetroRival, Retrospectiva } from "@/lib/retrospectiva";
@@ -126,7 +126,8 @@ function SpriteBox({ r, W, H, m }: { r: Rect; W: number; H: number; m: RetroMasc
   );
 }
 
-type Tpl = { tpl: string; W: number; H: number; render: (d: Retrospectiva, c: { W: number; H: number }) => ReactNode };
+type Tpl = { tpl: string; W: number; H: number; show?: (d: Retrospectiva) => boolean; render: (d: Retrospectiva, c: { W: number; H: number }) => ReactNode };
+const hasTcg = (d: Retrospectiva) => d.tournament.participated;
 const CELEBRATE = new Set(["tpl-28", "tpl-31", "tpl-03"]); // confete nos slides de comemoração
 const rivalText = (r: RetroRival, one: string, many: string) => (r ? plural(r.count, one, many) : "—");
 const mName = (m: RetroMascot) => m?.name ?? "—";
@@ -143,13 +144,29 @@ function Circle({ cx, cy, d, W, H, url }: { cx: number; cy: number; d: number; W
 }
 
 function totals(d: Retrospectiva) {
-  const wins = d.leagues.wins + d.tournament.wins;
-  const losses = d.leagues.losses + d.tournament.losses;
-  return { wins, losses, battles: wins + losses + d.leagues.draws + d.tournament.draws };
+  const wins = d.weekly.wins + d.rush.wins + d.tournament.wins;
+  const losses = d.weekly.losses + d.rush.losses + d.tournament.losses;
+  const draws = d.weekly.draws + d.rush.draws + d.tournament.draws;
+  return { wins, losses, draws, battles: wins + losses + draws };
 }
 
 // ── Slides: cada um usa um dos templates enviados; as áreas de texto foram medidas na própria imagem. ──
 function buildSlides(): Tpl[] {
+  const leagueSlide = (key: "weekly" | "rush", title: string): Tpl => ({
+    tpl: "tpl-27", W: 2000, H: 667, show: (d) => d[key].leagues > 0,
+    render: (d, { W, H }) => {
+      const l = d[key];
+      const cards: [string, string, number][] = [["TÍTULOS", n(l.titles), 490], ["PÓDIOS (TOP 3)", n(l.podiums), 869], ["MELHOR COLOC.", l.bestRank ? `${l.bestRank}º` : "—", 1248]];
+      const foot: [string, string, number][] = [["VITÓRIAS", n(l.wins), 470], ["DERROTAS", n(l.losses), 850], ["EMPATES", n(l.draws), 1230]];
+      return (
+        <>
+          <Slot W={W} H={H} r={[620, 116, 760, 48]} fs={26}>{title} · {plural(l.leagues, "LIGA DISPUTADA", "LIGAS DISPUTADAS")}</Slot>
+          {cards.map(([t, v, x]) => <Slot key={t} W={W} H={H} r={[x + 10, 250, 246, 215]} fs={30}>{card(t, v)}</Slot>)}
+          {foot.map(([t, v, x]) => <Slot key={t} W={W} H={H} r={[x + 14, 556, 272, 62]} fs={24}><Lbl>{t}</Lbl><div style={{ fontSize: "1.3em" }}>{v}</div></Slot>)}
+        </>
+      );
+    },
+  });
   const card = (l: string, v: string) => <><Lbl>{l}</Lbl><div style={{ fontSize: "1.7em" }}>{v}</div></>;
   return [
     { tpl: "tpl-01", W: 1672, H: 941, render: (d, { W, H }) => (
@@ -293,10 +310,10 @@ function buildSlides(): Tpl[] {
         ["COMPRAS NA LOJA", n(d.fun.shopPurchases)], ["LIGACASH GASTO", n(d.money.lcSpent)],
       ]} />
     ) },
-    { tpl: "tpl-13", W: 836, H: 470, render: (d, { W, H }) => (
-      <Journal W={W} H={H} y={[197, 265, 335]} h={44} title="RANKING TCG" sub={d.tournament.best?.name ?? "Sem ranking no ano"} rows={[
-        ["MELHOR POS.", d.tournament.best ? `${pos(d.tournament.best)} de ${d.tournament.best.total}` : "—"],
-        ["TÍTULOS", n(d.tournament.titles)], ["PÓDIOS (TOP 3)", n(d.tournament.podiums)],
+    { tpl: "tpl-13", W: 836, H: 470, show: hasTcg, render: (d, { W, H }) => (
+      <Journal W={W} H={H} y={[197, 265, 335]} h={44} title="RANKING TCG" sub={d.tournament.name ?? "Torneio de cartas"} rows={[
+        ["POSIÇÃO", d.tournament.best ? `${pos(d.tournament.best)} de ${d.tournament.best.total}` : "—"],
+        ["PONTOS", d.tournament.best ? n(Math.round(d.tournament.best.points)) : "—"], ["PARTIDAS", n(d.tournament.played)],
       ]} />
     ) },
     { tpl: "tpl-14", W: 836, H: 470, render: (d, { W, H }) => (
@@ -306,17 +323,17 @@ function buildSlides(): Tpl[] {
       ]} />
     ) },
     { tpl: "tpl-04", W: 1672, H: 941, render: (d, { W, H }) => {
-      const a = d.arena;
-      const since = a.since ? new Date(a.since).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" }) : null;
+      const a = d.arena, r = a.recent;
+      const since = r.since ? new Date(r.since).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" }) : null;
       const cells: [string, number, number, number][] = [
-        ["PVE: VITÓRIAS", a.pveWins, 0, 0], ["PVE: DERROTAS", a.pveLosses, 0, 1],
-        ["PVP: VITÓRIAS", a.pvpWins, 1, 0], ["PVP: DERROTAS", a.pvpLosses, 1, 1],
+        ["BATALHAS PVE", a.pve, 0, 0], ["BATALHAS PVP", a.pvpAttacks + a.pvpDefenses, 0, 1],
+        ["ATAQUES PVP", a.pvpAttacks, 1, 0], ["DEFESAS PVP", a.pvpDefenses, 1, 1],
       ];
       return (
         <>
           <Slot W={W} H={H} r={[380, 98, 880, 115]} fs={44}>
-            <Lbl>ARENA{since ? ` · DESDE ${since}` : ""}</Lbl>
-            <div style={{ fontSize: ".45em" }}>{plural(a.pve, "BATALHA PVE", "BATALHAS PVE")} · {n(a.pvpAttacks)} ATAQUES E {n(a.pvpDefenses)} DEFESAS PVP</div>
+            <Lbl>ARENA · TOTAIS DE {d.year}</Lbl>
+            <div style={{ fontSize: ".42em" }}>RESULTADOS{since ? ` DESDE ${since}` : ""}: PVE {n(r.pveWins)}V {n(r.pveLosses)}D · PVP {n(r.pvpWins)}V {n(r.pvpLosses)}D</div>
           </Slot>
           {cells.map(([l, v, col, row]) => (
             <div key={l}>
@@ -327,56 +344,47 @@ function buildSlides(): Tpl[] {
         </>
       );
     } },
-    { tpl: "tpl-27", W: 2000, H: 667, render: (d, { W, H }) => {
-      const l = d.leagues;
-      const cards: [string, string, number][] = [["TÍTULOS", n(l.titles), 490], ["PÓDIOS (TOP 3)", n(l.podiums), 869], ["MELHOR COLOC.", l.bestRank ? `${l.bestRank}º` : "—", 1248]];
-      const foot: [string, string, number][] = [["VITÓRIAS", n(l.wins), 470], ["DERROTAS", n(l.losses), 850], ["EMPATES", n(l.draws), 1230]];
-      return (
-        <>
-          <Slot W={W} H={H} r={[600, 112, 800, 58]} fs={28}><Lbl>LIGAS DE MASCOTES</Lbl><div style={{ fontSize: ".7em" }}>{plural(l.leagues, "liga disputada", "ligas disputadas")}</div></Slot>
-          {cards.map(([t, v, x]) => <Slot key={t} W={W} H={H} r={[x, 240, 266, 235]} fs={30}>{card(t, v)}</Slot>)}
-          {foot.map(([t, v, x]) => <Slot key={t} W={W} H={H} r={[x, 552, 300, 68]} fs={24}><Lbl>{t}</Lbl><div style={{ fontSize: "1.3em" }}>{v}</div></Slot>)}
-        </>
-      );
-    } },
-    { tpl: "tpl-30", W: 1672, H: 941, render: (d, { W, H }) => {
+    leagueSlide("weekly", "LIGA SEMANAL"),
+    leagueSlide("rush", "LIGA RUSH"),
+    { tpl: "tpl-30", W: 1672, H: 941, show: hasTcg, render: (d, { W, H }) => {
       const t = d.tournament;
       const cells: [string, string, Rect][] = [
         ["PARTIDAS", n(t.played), [250, 315, 430, 113]], ["VITÓRIAS", n(t.wins), [1005, 315, 450, 112]],
         ["DERROTAS", n(t.losses), [180, 478, 480, 100]], ["EMPATES", n(t.draws), [1020, 478, 480, 100]],
-        ["MELHOR POSIÇÃO", t.best ? `${pos(t.best)} DE ${t.best.total}` : "—", [160, 628, 530, 106]], ["TÍTULOS · PÓDIOS", `${n(t.titles)} · ${n(t.podiums)}`, [990, 628, 460, 106]],
+        ["POSIÇÃO FINAL", t.best ? `${pos(t.best)} DE ${t.best.total}` : "—", [160, 628, 530, 106]], ["PONTOS", t.best ? n(Math.round(t.best.points)) : "—", [990, 628, 460, 106]],
       ];
       return (
         <>
-          <Slot W={W} H={H} r={[390, 104, 900, 120]} fs={44}><Lbl>TORNEIO DE CARTAS</Lbl><div style={{ fontSize: ".5em" }}>{t.best ? t.best.name.toUpperCase() : "SEM RANKING NO ANO"}</div></Slot>
+          <Slot W={W} H={H} r={[390, 104, 900, 120]} fs={44}><Lbl>TORNEIO DE CARTAS</Lbl><div style={{ fontSize: ".5em" }}>{(t.name ?? "").toUpperCase()}</div></Slot>
           {cells.map(([l, v, r]) => <Slot key={l} W={W} H={H} r={r} fs={30}><Lbl>{l}</Lbl><div style={{ fontSize: "1.3em" }}>{v}</div></Slot>)}
         </>
       );
     } },
-    { tpl: "tpl-10", W: 887, H: 443, render: (d, { W, H }) => {
+    { tpl: "tpl-10", W: 887, H: 443, show: hasTcg, render: (d, { W, H }) => {
       const t = d.tournament;
       const se = t.seasons[0] ?? null;
       const of = (r: RetroRank | null) => (r ? `#${n(r.position)} DE ${n(r.total)}` : "—");
       const cells: [string, string, Rect][] = [
         ["RANKING GERAL", of(t.global), [581, 124, 123, 64]], ["PONTOS GERAIS", t.global ? n(Math.round(t.global.points)) : "—", [738, 124, 123, 64]],
         ["TEMPORADA", of(se), [581, 209, 123, 64]], ["PONTOS TEMPORADA", se ? n(Math.round(se.points)) : "—", [738, 209, 123, 64]],
-        ["TORNEIOS NO ANO", n(t.ranks.length), [581, 296, 123, 64]], ["MELHOR TORNEIO", of(t.best), [738, 296, 123, 64]],
+        ["PARTIDAS TCG", n(t.played), [581, 296, 123, 64]], ["3ª EDIÇÃO", of(t.best), [738, 296, 123, 64]],
       ];
       return (
         <>
           <Slot W={W} H={H} r={[110, 28, 610, 54]} fs={22}><Lbl>RANKING DE TEMPORADA</Lbl><div style={{ fontSize: ".6em" }}>{se ? se.name.toUpperCase() : "SEM RANKING NO ANO"}</div></Slot>
           {cells.map(([l, v, r]) => (
-            <Slot key={l} W={W} H={H} r={r} fs={14}><Lbl>{l}</Lbl><div style={{ fontSize: "1.25em" }}>{v}</div></Slot>
+            <Slot key={l} W={W} H={H} r={r} fs={14}><Lbl>{l}</Lbl><div style={{ fontSize: "1.05em" }}>{v}</div></Slot>
           ))}
-          <Slot W={W} H={H} r={[290, 382, 225, 34]} fs={10}>{t.best ? t.best.name.toUpperCase() : "TORNEIO DE CARTAS"}</Slot>
+          <Slot W={W} H={H} r={[290, 382, 225, 34]} fs={10}>{(t.name ?? "TORNEIO DE CARTAS").toUpperCase()}</Slot>
         </>
       );
     } },
     { tpl: "tpl-03", W: 1672, H: 941, render: (d, { W, H }) => {
-      const a = d.achievements;
+      const a = d.achievements, t = d.tournament;
       const cells: [string, string, Rect][] = [
         ["CONQUISTAS", n(a.unlocked), [215, 395, 415, 140]], ["MEDALHAS", n(a.badges), [1040, 395, 415, 140]],
-        ["MELHOR POSIÇÃO TCG", d.tournament.best ? `${pos(d.tournament.best)} DE ${d.tournament.best.total}` : "—", [215, 618, 415, 140]], ["TÍTULOS DE LIGA", n(d.leagues.titles), [1040, 618, 415, 140]],
+        t.best ? ["POSIÇÃO NA 3ª EDIÇÃO", `${pos(t.best)} DE ${t.best.total}`, [215, 618, 415, 140]] : ["PONTOS EM CONQUISTAS", n(a.points), [215, 618, 415, 140]],
+        ["TÍTULOS DE LIGA", n(d.weekly.titles + d.rush.titles), [1040, 618, 415, 140]],
       ];
       return (
         <>
@@ -392,8 +400,10 @@ function buildSlides(): Tpl[] {
       return (
         <>
           <Slot W={W} H={H} r={[120, 18, 620, 54]} fs={24}><Lbl>RIVAIS DE {d.year}</Lbl><div style={{ fontSize: ".6em" }}>QUEM MARCOU SEU ANO</div></Slot>
-          <Slot W={W} H={H} r={[252, 284, 215, 72]} fs={14}><Lbl>VOCÊ VENCEU MAIS</Lbl><div>{(r.victim?.name ?? "—").toUpperCase()}</div><div style={{ fontSize: ".65em", marginTop: ".4em" }}>{rivalText(r.victim, "vez", "vezes")}</div></Slot>
-          <Slot W={W} H={H} r={[622, 284, 230, 72]} fs={14}><Lbl>PERDEU MAIS PARA</Lbl><div>{(r.nemesis?.name ?? "—").toUpperCase()}</div><div style={{ fontSize: ".65em", marginTop: ".4em" }}>{rivalText(r.nemesis, "vez", "vezes")}</div></Slot>
+          <Circle W={W} H={H} cx={283} cy={321} d={64} url={r.victim?.avatarUrl ?? null} />
+          <Slot W={W} H={H} r={[322, 284, 148, 72]} fs={14}><Lbl>VOCÊ VENCEU MAIS</Lbl><div>{(r.victim?.name ?? "—").toUpperCase()}</div><div style={{ fontSize: ".65em", marginTop: ".4em" }}>{rivalText(r.victim, "vez", "vezes")}</div></Slot>
+          <Circle W={W} H={H} cx={640} cy={321} d={64} url={r.nemesis?.avatarUrl ?? null} />
+          <Slot W={W} H={H} r={[679, 284, 176, 72]} fs={14}><Lbl>PERDEU MAIS PARA</Lbl><div>{(r.nemesis?.name ?? "—").toUpperCase()}</div><div style={{ fontSize: ".65em", marginTop: ".4em" }}>{rivalText(r.nemesis, "vez", "vezes")}</div></Slot>
           <Slot W={W} H={H} r={[505, 298, 71, 50]} fs={18}>VS</Slot>
           <Slot W={W} H={H} r={[266, 387, 153, 31]} fs={9}>{plural(r.totalWins, "VITÓRIA", "VITÓRIAS")}</Slot>
           <Slot W={W} H={H} r={[457, 387, 165, 31]} fs={9}>{plural(r.totalLosses, "DERROTA", "DERROTAS")}</Slot>
@@ -410,7 +420,7 @@ function buildSlides(): Tpl[] {
             <Big>{plural(t.wins, "VITÓRIA", "VITÓRIAS")}</Big>
             <div style={{ fontSize: ".4em", marginTop: ".8em" }}>EM {n(t.battles)} PARTIDAS NAS LIGAS E NO TORNEIO DE CARTAS</div>
           </Slot>
-          <Slot W={W} H={H} r={[540, 594, 590, 70]} fs={26}>{plural(t.losses, "DERROTA", "DERROTAS")} · {n(d.mascots.acquired)} NOVOS</Slot>
+          <Slot W={W} H={H} r={[540, 594, 590, 70]} fs={26}>{plural(t.losses, "DERROTA", "DERROTAS")} · {plural(t.draws, "EMPATE", "EMPATES")}</Slot>
         </>
       );
     } },
@@ -450,8 +460,8 @@ function Journal({ W, H, y, h, title, sub, rows }: { W: number; H: number; y: nu
       <Slot W={W} H={H} r={[498, 68, 270, 62]} fs={17}><div>{title}</div><div style={{ fontSize: ".5em", marginTop: ".6em", opacity: 0.8 }}>{sub.toUpperCase()}</div></Slot>
       {rows.map(([l, v], i) => (
         <div key={l}>
-          <Slot W={W} H={H} r={[500, y[i] + 3, 140, h - 6]} fs={9} align="left">{l}</Slot>
-          <Slot W={W} H={H} r={[652, y[i] + 3, 116, h - 6]} fs={9}>{v.toUpperCase()}</Slot>
+          <Slot W={W} H={H} r={[516, y[i] + 3, 124, h - 6]} fs={9} align="left">{l}</Slot>
+          <Slot W={W} H={H} r={[656, y[i] + 3, 104, h - 6]} fs={9}>{v.toUpperCase()}</Slot>
         </div>
       ))}
     </>
@@ -459,7 +469,8 @@ function Journal({ W, H, y, h, title, sub, rows }: { W: number; H: number; y: nu
 }
 
 export function RetrospectivaViewer({ data, onClose }: { data: Retrospectiva; onClose: () => void }) {
-  const slides = useRef(buildSlides()).current;
+  // Páginas sem dado (ex.: TCG para quem não jogou a 3ª edição) ficam de fora.
+  const slides = useMemo(() => buildSlides().filter((t) => !t.show || t.show(data)), [data]);
   const [i, setI] = useState(0);
   const [volume, setVolume] = useState(0.1);
   const audio = useRef<HTMLAudioElement>(null);
@@ -494,11 +505,13 @@ export function RetrospectivaViewer({ data, onClose }: { data: Retrospectiva; on
       <audio ref={audio} src={MUSIC} loop preload="auto" />
       <button type="button" onClick={onClose} className="absolute right-3 top-3 z-10 rounded-full border border-white/20 bg-black/50 px-3 py-1 text-sm text-white hover:bg-black/70">✕ Fechar</button>
 
-      <div key={i} className={`relative overflow-hidden rounded-xl shadow-2xl ${dir.current > 0 ? "rt-in-next" : "rt-in-prev"}`} style={{ aspectRatio: `${s.W} / ${s.H}`, width: `min(calc(100vw - 24px), calc((100dvh - 120px) * ${s.W / s.H}))`, containerType: "inline-size" }}>
+      <div className="flex w-full items-center justify-center" style={{ height: "min(calc(100dvh - 130px), calc((100vw - 24px) * 0.5625))" }}>
+      <div key={i} className={`relative overflow-hidden rounded-xl shadow-2xl ${dir.current > 0 ? "rt-in-next" : "rt-in-prev"}`} style={{ aspectRatio: `${s.W} / ${s.H}`, width: `min(calc(100vw - 24px), calc((100dvh - 130px) * ${s.W / s.H}))`, containerType: "inline-size" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={asset(s.tpl)} alt="" className="rt-ken absolute inset-0 h-full w-full select-none" draggable={false} />
         <Fx confetti={CELEBRATE.has(s.tpl)} />
         <SlideCtx.Provider value={{ n: 0 }}>{s.render(data, { W: s.W, H: s.H })}</SlideCtx.Provider>
+      </div>
       </div>
 
       <div className="flex w-full max-w-3xl items-center justify-between gap-3 text-white">
