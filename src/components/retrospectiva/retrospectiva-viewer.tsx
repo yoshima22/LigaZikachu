@@ -4,7 +4,8 @@ import { createPortal } from "react-dom";
 import { createContext, useCallback, useContext, useEffect, useMemo, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { getStaticSpriteUrl } from "@/lib/mascot-data";
 import { getMascotImageRendering } from "@/lib/sprite-preferences";
-import type { RetroMascot, RetroMRank, RetroRank, RetroRival, Retrospectiva } from "@/lib/retrospectiva";
+import type { RetroMascot, RetroRank, RetroRival, Retrospectiva } from "@/lib/retrospectiva";
+import { SharePanel } from "./share-card";
 
 const BASE = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/assets/retrospectiva`;
 const asset = (name: string) => `${BASE}/${name}.webp?v=3`; // v=3: templates reenviados em alta qualidade
@@ -34,11 +35,12 @@ const TIPS: Record<string, string> = {
   "RANKING DE MASCOTES": "Sua posição no ranking geral de mascotes (entre todos os jogadores).",
   "MASCOTES NO RANKING": "Total de mascotes que participam do ranking.",
   "NO BAZAR VOCÊ FEZ": "Compras e vendas feitas no Bazar entre jogadores no ano.",
-  "GASTOU": "Quanto você gastou no período (compras, apostas, pacotes e afins).",
-  "ARRECADOU": "Quanto você recebeu vendendo no Bazar.",
+  "GASTOU NO BAZAR": "Quanto você gastou comprando de outros jogadores no Bazar neste ano.",
+  "ARRECADOU NO BAZAR": "Quanto você recebeu vendendo para outros jogadores no Bazar neste ano.",
   "PARCEIRO": "O jogador com quem você mais negociou no Bazar.",
-  "GANHOU": "ZikaCoins recebidas no ano (partidas, recompensas, conquistas, vendas…).",
-  "SALDO": "ZikaCoins que você tem na carteira agora.",
+  "GANHOU": "Tudo que entrou na sua carteira de ZikaCoins no ano: prêmios, conquistas, apostas ganhas, vendas no Bazar e o que mais cair na conta.",
+  "GASTOU": "Tudo que saiu da sua carteira no ano: loja, apostas, pacotes de figurinhas, compras no Bazar e o que mais tiver sido pago com ZikaCoins.",
+  "SALDO": "ZikaCoins que você tem agora. A conta fecha: saldo do começo do ano + ganhou − gastou = saldo atual (por isso o saldo pode ser bem menor que o total ganho: você gastou muito também).",
   "MAIOR NEGÓCIO NO BAZAR": "O maior valor, em ZikaCoins, de uma única compra ou venda sua no Bazar neste ano.",
   "LUCRO NAS APOSTAS": "Quanto você ganhou menos o que apostou no Zikabet, só nas apostas já encerradas (negativo = prejuízo).",
   "LC COMPRADO": "LigaCash (LC) que você comprou com Pix ou cartão e foi para a sua carteira no ano, já contando o bônus de compra.",
@@ -90,6 +92,25 @@ const TIPS: Record<string, string> = {
 const tipKey = (text: string) => (TIPS[text.trim()] ? text.trim() : TIPS[text.split(":")[0].trim()] ? text.split(":")[0].trim() : undefined);
 const tipFor = (text: string) => { const k = tipKey(text); return k ? TIPS[k] : undefined; };
 
+/** Nome em MAIÚSCULAS quebrado em até `max` linhas de ~`per` letras (palavra grande ou sobra vira "…"), para nomes longos não encolherem o texto. */
+function nameLines(name: string, per = 14, max = 2): string[] {
+  const cut = (t: string) => (t.length > per ? `${t.slice(0, per - 1)}…` : t);
+  const lines: string[] = [];
+  let cur = "";
+  for (const w of name.trim().toUpperCase().split(/\s+/)) {
+    if (!cur) cur = w;
+    else if (cur.length + 1 + w.length <= per) cur += ` ${w}`;
+    else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur);
+  const out = lines.slice(0, max).map(cut);
+  if (lines.length > max && !out[max - 1].endsWith("…")) out[max - 1] = out[max - 1].length >= per ? `${out[max - 1].slice(0, per - 1)}…` : `${out[max - 1]}…`;
+  return out.length ? out : ["—"];
+}
+const NameLines = ({ name, per, max }: { name: string; per?: number; max?: number }) => <>{nameLines(name, per, max).map((l, i) => <div key={i}>{l}</div>)}</>;
+/** Uma linha só, cortada com "…" quando passa de `max` letras. */
+const clip = (name: string, max: number) => { const t = name.toUpperCase(); return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t; };
+
 /** Ordem de aparição dos textos de um slide (cada Slot pega o próximo número). */
 const SlideCtx = createContext({ n: 0 });
 const NUM = /#?\d{1,3}(?:\.\d{3})+|#?\d+/g;
@@ -128,7 +149,7 @@ function countUp(root: HTMLElement, delay: number, ms: number) {
 }
 
 /** Texto que encolhe sozinho para caber na área do template (a fonte é larga), entra com um "pop" e conta os números. */
-function Slot({ r, W, H, fs, tone = "dark", align = "center", tip, label, children }: { r: Rect; W: number; H: number; fs: number; tone?: "dark" | "light"; align?: "center" | "left"; tip?: string; /** nome da estatística na lista do botão "?" */ label?: string; children: ReactNode }) {
+function Slot({ r, W, H, fs, tone = "dark", align = "center", tip, label, wrap = false, children }: { r: Rect; W: number; H: number; fs: number; tone?: "dark" | "light"; align?: "center" | "left"; tip?: string; /** nome da estatística na lista do botão "?" */ label?: string; /** quebra em linhas em vez de encolher o texto (rótulos longos) */ wrap?: boolean; children: ReactNode }) {
   const outer = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null);
   const [auto, setAuto] = useState<{ key: string; tip: string }>();
   const ctx = useContext(SlideCtx);
@@ -138,7 +159,7 @@ function Slot({ r, W, H, fs, tone = "dark", align = "center", tip, label, childr
     const o = outer.current, i = inner.current;
     if (!o || !i) return;
     i.style.transform = "none";
-    const s = Math.min(1, o.clientWidth / i.offsetWidth, o.clientHeight / i.offsetHeight);
+    const s = wrap ? Math.min(1, o.clientHeight / i.offsetHeight) : Math.min(1, o.clientWidth / i.offsetWidth, o.clientHeight / i.offsetHeight);
     i.style.transform = `scale(${s})`;
   }, []);
   useLayoutEffect(() => {
@@ -168,7 +189,7 @@ function Slot({ r, W, H, fs, tone = "dark", align = "center", tip, label, childr
   };
   return (
     <div ref={outer} title={tip ?? auto?.tip} data-help={tip ?? auto?.tip} data-help-label={label ?? auto?.key} className="rt-pop absolute flex items-center font-pixel leading-tight" style={style}>
-      <div ref={inner} className="inline-block whitespace-nowrap" style={{ textAlign: align, transformOrigin: align === "center" ? "center" : "left center" }}>{children}</div>
+      <div ref={inner} className={wrap ? "block w-full" : "inline-block whitespace-nowrap"} style={{ textAlign: align, transformOrigin: align === "center" ? "center" : "left center", ...(wrap ? { overflowWrap: "anywhere" as const } : {}) }}>{children}</div>
     </div>
   );
 }
@@ -221,7 +242,7 @@ function Plaque({ r, W, H, children }: { r: Rect; W: number; H: number; children
   );
 }
 
-type Tpl = { tpl: string; W: number; H: number; show?: (d: Retrospectiva) => boolean; render: (d: Retrospectiva, c: { W: number; H: number }) => ReactNode };
+type Tpl = { tpl: string; W: number; H: number; show?: (d: Retrospectiva) => boolean; render: (d: Retrospectiva, c: { W: number; H: number }) => ReactNode; /** tela própria (sem imagem de fundo do template) */ custom?: boolean };
 const hasTcg = (d: Retrospectiva) => d.tournament.participated;
 const CELEBRATE = new Set(["tpl-28", "tpl-31", "tpl-03"]); // confete nos slides de comemoração
 const rivalText = (r: RetroRival, one: string, many: string) => (r ? plural(r.count, one, many) : "—");
@@ -268,7 +289,7 @@ function buildSlides(): Tpl[] {
       <>
         <Slot W={W} H={H} r={[130, 218, 970, 175]} fs={40}>
           <Lbl>RETROSPECTIVA {d.year}</Lbl>
-          <Big>{d.player.name.toUpperCase()}</Big>
+          <Big>{clip(d.player.name, 24)}</Big>
           <div style={{ fontSize: ".42em", marginTop: ".7em", opacity: 0.85 }}>{plural(d.player.memberDays, "dia", "dias")} de aventura na Liga</div>
         </Slot>
         <Circle W={W} H={H} cx={1402} cy={457} d={235} url={d.player.avatarUrl} />
@@ -294,7 +315,7 @@ function buildSlides(): Tpl[] {
           {([["MAIS FORTE", mName(m)], ["NÍVEL", m ? String(m.level) : "—"], ["VITÓRIAS", m ? n(m.wins) : "—"]] as const).map(([l, v], i) => (
             <div key={l}>
               <Slot W={W} H={H} r={[1050, 255 + i * 121, 185, 55]} fs={22}>{l}</Slot>
-              <Slot W={W} H={H} r={[1262, 255 + i * 121, 265, 55]} fs={28} tip={i === 0 && m?.power ? `Mascote com a maior soma de atributos da sua conta: ${n(m.power)} pontos (Força + Agilidade + Carisma + Instinto + Vitalidade). Em empate, vale o nível.` : tipFor(l)} label={l}>{v.toUpperCase()}</Slot>
+              <Slot W={W} H={H} r={[1262, 255 + i * 121, 265, 55]} fs={28} tip={i === 0 && m?.power ? `Mascote com a maior soma de atributos da sua conta: ${n(m.power)} pontos (Força + Agilidade + Carisma + Instinto + Vitalidade). Em empate, vale o nível.` : tipFor(l)} label={l}>{i === 0 ? <NameLines name={v} per={11} max={2} /> : v.toUpperCase()}</Slot>
             </div>
           ))}
         </>
@@ -329,7 +350,7 @@ function buildSlides(): Tpl[] {
       return (
         <>
           <SpriteBox W={W} H={H} r={[183, 140, 200, 185]} m={m} />
-          <Slot W={W} H={H} r={[222, 71, 126, 31]} fs={10}><div style={{ fontSize: ".6em", marginBottom: ".3em" }}>MASCOTE MAIS VITORIOSO</div><div>{m ? m.name.toUpperCase() : ""}</div></Slot>
+          <Slot W={W} H={H} r={[222, 71, 126, 31]} fs={10}><div style={{ fontSize: ".6em", marginBottom: ".3em" }}>MASCOTE MAIS VITORIOSO</div><div>{m ? clip(m.name, 16) : ""}</div></Slot>
           <Rows W={W} H={H} vx={[592, 592, 592]} vy={[156, 221, 286]} vh={45} vw={[183, 185, 183]} lx={140} fs={13} rows={[
             ["VITÓRIAS", m ? n(m.wins) : "—"], ["DERROTAS", m ? n(m.losses) : "—"], ["NÍVEL", m ? String(m.level) : "—"],
           ]} />
@@ -337,21 +358,23 @@ function buildSlides(): Tpl[] {
       );
     } },
     { tpl: "tpl-07", W: 887, H: 443, render: (d, { W, H }) => {
-      const k = d.mascotRanks;
-      const rk = (m: RetroMRank) => (m ? `#${n(m.rank)}` : "—");
-      const of = (what: string, m: RetroMRank) => (m ? `Seu mascote ${m.name} está em ${rk(m)} entre ${n(k.total)} mascotes do ranking, ordenados por ${what}. Quanto menor o número, melhor (#1 = o melhor do site).` : "Você ainda não tem mascote no ranking.");
-      const cells: [string, string, Rect, string][] = [
-        ["POSIÇÃO EM NÍVEL", rk(k.level), [564, 265, 117, 62], of("nível", k.level)], ["POSIÇÃO EM VITÓRIAS", rk(k.wins), [729, 265, 118, 62], of("vitórias em batalha", k.wins)],
-        [k.stat ? `POSIÇÃO EM ${k.stat.label}` : "POSIÇÃO EM ATRIBUTO", rk(k.stat), [564, 349, 117, 66], of(`o atributo ${k.stat?.label.toLowerCase() ?? ""}`, k.stat)], ["TOTAL DE MASCOTES", n(k.total), [729, 349, 118, 66], "Quantos mascotes disputam o ranking (contas de administração não entram)."],
+      const k = d.mascotRanks, m = k.mascot;
+      const rk = (x: number | null) => (x ? `#${n(x)}` : "—");
+      const say = (where: string, pos: number | null) => (m && pos ? `${m.name} (seu mascote mais forte) está em ${rk(pos)} no ranking de ${where}, entre ${n(k.total)} mascotes do site. Quanto menor o número, melhor: #1 é o melhor do site.` : "Seu mascote não aparece neste ranking.");
+      const cells: [string, number | null, Rect, string][] = [
+        ["POSIÇÃO EM NÍVEL", k.level, [564, 265, 117, 62], say("nível", k.level)],
+        ["POSIÇÃO EM VITÓRIAS", k.wins, [729, 265, 118, 62], say("vitórias em batalha", k.wins)],
+        ["POSIÇÃO EM STATUS", k.power, [564, 349, 117, 66], say("status totais (soma dos 5 atributos)", k.power)],
+        [k.stat ? `POSIÇÃO EM ${k.stat.label}` : "POSIÇÃO EM ATRIBUTO", k.stat?.rank ?? null, [729, 349, 118, 66], say(k.stat ? `${k.stat.label.toLowerCase()} (o atributo em que ele vai melhor)` : "atributo", k.stat?.rank ?? null)],
       ];
       return (
         <>
-          <Slot W={W} H={H} r={[158, 40, 420, 60]} fs={22}>
-            <Lbl>RANKING DE MASCOTES</Lbl>
-            <div style={{ fontSize: ".6em" }}>{[k.level, k.wins, k.stat].filter(Boolean).length ? [...new Set([k.level?.name, k.wins?.name, k.stat?.name].filter(Boolean))].join(" · ").toUpperCase() : "SEM MASCOTES NO RANKING"}</div>
+          <Slot W={W} H={H} r={[158, 40, 420, 60]} fs={22} tip={m ? `Todas as posições desta tela são do ${m.name}, o seu mascote com a maior soma de atributos. Cada número mostra onde ele está nos rankings de mascotes do site.` : undefined} label="RANKING DE MASCOTES">
+            <Lbl>RANKING DO SEU MASCOTE</Lbl>
+            <div style={{ fontSize: ".6em" }}>{m ? `${clip(m.name, 18)} · O MAIS FORTE` : "SEM MASCOTES NO RANKING"}</div>
           </Slot>
           {cells.map(([l, v, r, t]) => (
-            <Slot key={l} W={W} H={H} r={r} fs={15} tip={t} label={l}><Lbl>{l}</Lbl><div style={{ fontSize: "1.3em" }}>{v}</div></Slot>
+            <Slot key={l} W={W} H={H} r={r} fs={15} tip={t} label={l}><Lbl>{l}</Lbl><div style={{ fontSize: "1.3em" }}>{rk(v)}</div>{v ? <div style={{ fontSize: ".5em", marginTop: ".3em", opacity: 0.75 }}>DE {n(k.total)}</div> : null}</Slot>
           ))}
         </>
       );
@@ -364,9 +387,9 @@ function buildSlides(): Tpl[] {
           <div style={{ fontSize: ".4em", marginTop: ".6em" }}>E {plural(d.bazaar.sales, "venda", "vendas")}</div>
         </Slot>
         {([
-          ["GASTOU", `${n(d.bazaar.spent)} ZC`],
-          ["ARRECADOU", `${n(d.bazaar.earned)} ZC`],
-          ["PARCEIRO", d.bazaar.partner ? `${d.bazaar.partner.name} (${d.bazaar.partner.count}x)` : "—"],
+          ["GASTOU NO BAZAR", `${n(d.bazaar.spent)} ZC`],
+          ["ARRECADOU NO BAZAR", `${n(d.bazaar.earned)} ZC`],
+          ["PARCEIRO", d.bazaar.partner ? `${clip(d.bazaar.partner.name, 14)} (${d.bazaar.partner.count}x)` : "—"],
         ] as const).map(([l, v], i) => (
           <div key={l}>
             <Slot W={W} H={H} r={[345, 397 + i * 162, 300, 70]} fs={30} tone="light">{l}</Slot>
@@ -377,7 +400,7 @@ function buildSlides(): Tpl[] {
     ) },
     { tpl: "tpl-29", W: 1672, H: 941, render: (d, { W, H }) => (
       <>
-        <Slot W={W} H={H} r={[470, 142, 730, 76]} fs={36}><Lbl>PRESENTES E CÓDIGOS</Lbl><Big>{d.player.name.toUpperCase()}</Big></Slot>
+        <Slot W={W} H={H} r={[470, 142, 730, 76]} fs={36}><Lbl>PRESENTES E CÓDIGOS</Lbl><Big>{clip(d.player.name, 24)}</Big></Slot>
         <Slot W={W} H={H} r={[170, 425, 560, 190]} fs={32}>
           <Lbl>VOCÊ COLETOU</Lbl>
           <Big>{plural(d.fun.giftsReceived, "presente", "presentes")}</Big>
@@ -397,7 +420,7 @@ function buildSlides(): Tpl[] {
     ) },
     // Diário (4 páginas)
     { tpl: "tpl-11", W: 836, H: 470, render: (d, { W, H }) => (
-      <Journal W={W} H={H} y={[196, 264, 334]} h={44} title="DINHEIRO" sub="Moedas do ano" rows={[
+      <Journal W={W} H={H} y={[196, 264, 334]} h={44} title="DINHEIRO" sub={`Começou o ano com ${n(d.money.zcStart)} ZC`} rows={[
         ["GANHOU", `${n(d.money.zcEarned)} ZC`], ["GASTOU", `${n(d.money.zcSpent)} ZC`], ["SALDO", `${n(d.money.zcBalance)} ZC`],
       ]} />
     ) },
@@ -502,7 +525,7 @@ function buildSlides(): Tpl[] {
       ];
       return (
         <>
-          <Slot W={W} H={H} r={[450, 115, 760, 112]} fs={44}><Lbl>SALA DE TROFÉUS</Lbl><Big>{d.player.name.toUpperCase()}</Big><div style={{ fontSize: ".4em", marginTop: ".6em" }}>{a.highlight ? `CONQUISTA EM DESTAQUE: ${a.highlight.toUpperCase()}` : `${plural(a.points, "ponto", "pontos")} EM CONQUISTAS`}</div></Slot>
+          <Slot W={W} H={H} r={[450, 115, 760, 112]} fs={44}><Lbl>SALA DE TROFÉUS</Lbl><Big>{clip(d.player.name, 24)}</Big><div style={{ fontSize: ".4em", marginTop: ".6em" }}>{a.highlight ? `CONQUISTA EM DESTAQUE: ${a.highlight.toUpperCase()}` : `${plural(a.points, "ponto", "pontos")} EM CONQUISTAS`}</div></Slot>
           {cells.map(([l, v, r]) => (
             <Slot key={l} W={W} H={H} r={r} fs={30}><Lbl>{l}</Lbl><div>{v.toUpperCase()}</div></Slot>
           ))}
@@ -515,9 +538,9 @@ function buildSlides(): Tpl[] {
         <>
           <Slot W={W} H={H} r={[120, 18, 620, 54]} fs={24}><Lbl>RIVAIS DE {d.year}</Lbl><div style={{ fontSize: ".6em" }}>QUEM MARCOU SEU ANO</div></Slot>
           <Circle W={W} H={H} cx={283} cy={321} d={64} url={r.victim?.avatarUrl ?? null} />
-          <Slot W={W} H={H} r={[322, 284, 148, 72]} fs={14}><Lbl>VOCÊ VENCEU MAIS</Lbl><div>{(r.victim?.name ?? "—").toUpperCase()}</div><div style={{ fontSize: ".65em", marginTop: ".4em" }}>{rivalText(r.victim, "vez", "vezes")}</div></Slot>
+          <Slot W={W} H={H} r={[322, 284, 148, 72]} fs={14}><Lbl>VOCÊ VENCEU MAIS</Lbl><NameLines name={r.victim?.name ?? "—"} per={12} /><div style={{ fontSize: ".65em", marginTop: ".4em" }}>{rivalText(r.victim, "vez", "vezes")}</div></Slot>
           <Circle W={W} H={H} cx={640} cy={321} d={64} url={r.nemesis?.avatarUrl ?? null} />
-          <Slot W={W} H={H} r={[679, 284, 176, 72]} fs={14}><Lbl>PERDEU MAIS PARA</Lbl><div>{(r.nemesis?.name ?? "—").toUpperCase()}</div><div style={{ fontSize: ".65em", marginTop: ".4em" }}>{rivalText(r.nemesis, "vez", "vezes")}</div></Slot>
+          <Slot W={W} H={H} r={[679, 284, 176, 72]} fs={14}><Lbl>PERDEU MAIS PARA</Lbl><NameLines name={r.nemesis?.name ?? "—"} per={14} /><div style={{ fontSize: ".65em", marginTop: ".4em" }}>{rivalText(r.nemesis, "vez", "vezes")}</div></Slot>
           <Slot W={W} H={H} r={[505, 298, 71, 50]} fs={18}>VS</Slot>
           <Slot W={W} H={H} r={[266, 387, 153, 31]} fs={9}>{plural(r.totalWins, "VITÓRIA", "VITÓRIAS")}</Slot>
           <Slot W={W} H={H} r={[457, 387, 165, 31]} fs={9}>{plural(r.totalLosses, "DERROTA", "DERROTAS")}</Slot>
@@ -540,7 +563,7 @@ function buildSlides(): Tpl[] {
     } },
     { tpl: "tpl-28", W: 1672, H: 941, render: (d, { W, H }) => (
       <>
-        <Slot W={W} H={H} r={[340, 108, 990, 92]} fs={52}>{d.player.name.toUpperCase()}</Slot>
+        <Slot W={W} H={H} r={[340, 108, 990, 92]} fs={52}>{clip(d.player.name, 24)}</Slot>
         <Circle W={W} H={H} cx={547} cy={405} d={250} url={d.player.avatarUrl} />
         <SpriteBox W={W} H={H} r={[985, 281, 270, 247]} m={d.mascots.champion ?? d.mascots.strongest} />
         <Slot W={W} H={H} r={[230, 640, 1180, 210]} fs={42}>
@@ -550,6 +573,8 @@ function buildSlides(): Tpl[] {
         </Slot>
       </>
     ) },
+    // Última tela: card de resumo para salvar/compartilhar (componente próprio, sem template de fundo).
+    { tpl: "summary", W: 1672, H: 941, custom: true, render: () => null },
   ];
 }
 
@@ -559,7 +584,7 @@ function Rows({ W, H, vx, vy, vh, vw, lx, fs, rows }: { W: number; H: number; vx
     <>
       {rows.map(([l, v, t], i) => (
         <div key={l}>
-          <Slot W={W} H={H} r={[vx[i] - lx + 22, vy[i] + 4, lx - 46, vh - 8]} fs={fs} tone="light" tip={t ?? tipFor(l)} label={l}>{l}</Slot>
+          <Slot W={W} H={H} r={[vx[i] - lx + 22, vy[i] + 4, lx - 46, vh - 8]} fs={fs} tone="light" wrap tip={t ?? tipFor(l)} label={l}>{l}</Slot>
           <Slot W={W} H={H} r={[vx[i] + 12, vy[i] + 4, vw[i] - 24, vh - 8]} fs={fs + 2} tip={t ?? tipFor(l)} label={l}>{v.toUpperCase()}</Slot>
         </div>
       ))}
@@ -574,7 +599,7 @@ function Journal({ W, H, y, h, title, sub, rows }: { W: number; H: number; y: nu
       <Slot W={W} H={H} r={[498, 68, 270, 62]} fs={17}><div>{title}</div><div style={{ fontSize: ".5em", marginTop: ".6em", opacity: 0.8 }}>{sub.toUpperCase()}</div></Slot>
       {rows.map(([l, v, t], i) => (
         <div key={l}>
-          <Slot W={W} H={H} r={[516, y[i] + 3, 124, h - 6]} fs={9} align="left" tip={t ?? tipFor(l)} label={l}>{l}</Slot>
+          <Slot W={W} H={H} r={[516, y[i] + 3, 124, h - 6]} fs={9} align="left" wrap tip={t ?? tipFor(l)} label={l}>{l}</Slot>
           <Slot W={W} H={H} r={[656, y[i] + 3, 104, h - 6]} fs={9} tip={t ?? tipFor(l)} label={l}>{v.toUpperCase()}</Slot>
         </div>
       ))}
@@ -594,13 +619,20 @@ export function RetrospectivaViewer({ data, onClose }: { data: Retrospectiva; on
   const [help, setHelp] = useState<[string, string][]>([]);
   const [helpHover, setHelpHover] = useState(false);
   const [helpPinned, setHelpPinned] = useState(false);
+  const [hint, setHint] = useState(true); // aviso sobre o "?" e sobre parar o mouse nas estatísticas
   const s = slides[i];
 
   const go = useCallback((d: number) => { dir.current = d; setI((v) => Math.min(slides.length - 1, Math.max(0, v + d))); }, [slides.length]);
 
-  useEffect(() => { [0, 1, 2].forEach((k) => { const t = slides[i + k]; if (t) new Image().src = asset(t.tpl); }); }, [slides, i]); // pré-carrega os próximos para a troca não piscar
+  useEffect(() => { [0, 1, 2].forEach((k) => { const t = slides[i + k]; if (t && !t.custom) new Image().src = asset(t.tpl); }); }, [slides, i]); // pré-carrega os próximos para a troca não piscar
   useEffect(() => { const a = audio.current; if (a) a.volume = volume; }, [volume]);
   // Botão "?": junta as explicações das estatísticas que estão na tela agora (cada Slot publica data-help / data-help-label).
+  // O aviso aparece na primeira tela que tem estatísticas e some sozinho (ou ao tocar/passar o mouse no "?").
+  useEffect(() => {
+    if (!hint || help.length === 0) return;
+    const t = setTimeout(() => setHint(false), 14000);
+    return () => clearTimeout(t);
+  }, [hint, help.length]);
   useEffect(() => {
     setHelp([]); setHelpPinned(false); setHelpHover(false);
     const t = setTimeout(() => {
@@ -636,6 +668,19 @@ export function RetrospectivaViewer({ data, onClose }: { data: Retrospectiva; on
       <audio ref={audio} src={MUSIC} loop preload="auto" />
       <button type="button" onClick={onClose} className="absolute right-3 top-3 z-10 rounded-full border border-white/20 bg-black/50 px-3 py-1 text-sm text-white hover:bg-black/70">✕ Fechar</button>
 
+      {hint && help.length > 0 && !s.custom && (
+        <div role="note" className="absolute left-1/2 top-3 z-20 flex w-[min(94vw,560px)] -translate-x-1/2 items-start gap-2 rounded-xl border border-[#FFCB05]/50 bg-[#0b1230]/95 px-3 py-2 text-xs leading-snug text-slate-100 shadow-xl">
+          <span aria-hidden className="text-base">💡</span>
+          <p className="flex-1">Toque no <b className="rounded-full bg-[#1e3a8a] px-1.5 text-white">?</b> no canto da tela para ver o que significa cada número. No computador, você também pode <b>parar o mouse em cima de qualquer estatística</b> para ler mais detalhes.</p>
+          <button type="button" onClick={() => setHint(false)} aria-label="Fechar aviso" className="shrink-0 rounded px-1 text-slate-300 hover:text-white">✕</button>
+        </div>
+      )}
+
+      {s.custom ? (
+        <div className="flex w-full justify-center overflow-y-auto" style={{ maxHeight: "calc(100dvh - 130px)" }}>
+          <SharePanel data={data} />
+        </div>
+      ) : (
       <div className="flex w-full items-center justify-center" style={{ height: "min(calc(100dvh - 130px), calc((100vw - 24px) * 0.5625))" }}>
       <div ref={stage} key={i} className={`relative overflow-hidden rounded-xl shadow-2xl ${dir.current > 0 ? "rt-in-next" : "rt-in-prev"}`} style={{ aspectRatio: `${s.W} / ${s.H}`, width: `min(calc(100vw - 24px), calc((100dvh - 130px) * ${s.W / s.H}))`, containerType: "inline-size" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -643,9 +688,9 @@ export function RetrospectivaViewer({ data, onClose }: { data: Retrospectiva; on
         <Fx confetti={CELEBRATE.has(s.tpl)} />
         <SlideCtx.Provider value={{ n: 0 }}>{s.render(data, { W: s.W, H: s.H })}</SlideCtx.Provider>
         {help.length > 0 && (
-          <div className="absolute left-[1.5%] top-[2%] z-30" onMouseEnter={() => setHelpHover(true)} onMouseLeave={() => setHelpHover(false)}>
-            <button type="button" aria-label="O que significam os números desta tela?" aria-expanded={helpPinned || helpHover} onClick={() => setHelpPinned((v) => !v)}
-              className="flex items-center justify-center rounded-full border-2 border-white/80 bg-[#1e3a8a]/90 font-pixel text-white shadow-lg transition hover:scale-110 hover:bg-[#2748b8]"
+          <div className="absolute left-[1.5%] top-[2%] z-30" onMouseEnter={() => { setHelpHover(true); setHint(false); }} onMouseLeave={() => setHelpHover(false)}>
+            <button type="button" aria-label="O que significam os números desta tela?" aria-expanded={helpPinned || helpHover} onClick={() => { setHelpPinned((v) => !v); setHint(false); }}
+              className={`flex items-center justify-center rounded-full border-2 border-white/80 bg-[#1e3a8a]/90 font-pixel text-white shadow-lg transition hover:scale-110 hover:bg-[#2748b8] ${hint ? "animate-pulse ring-4 ring-[#FFCB05]/70" : ""}`}
               style={{ width: "clamp(26px, 3.4cqw, 42px)", height: "clamp(26px, 3.4cqw, 42px)", fontSize: "clamp(12px, 1.8cqw, 22px)" }}>?</button>
             {(helpPinned || helpHover) && (
               <div className="mt-2 max-h-[62cqw] w-[min(88cqw,360px)] overflow-y-auto rounded-xl border border-white/20 bg-[#08102c]/95 p-3 text-left font-sans text-xs leading-snug text-slate-100 shadow-2xl backdrop-blur">
@@ -659,6 +704,7 @@ export function RetrospectivaViewer({ data, onClose }: { data: Retrospectiva; on
         )}
       </div>
       </div>
+      )}
 
       <div className="flex w-full max-w-3xl items-center justify-between gap-3 text-white">
         {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -8,7 +8,6 @@ import type { PlayerRankingEntry } from "@/lib/ranking";
 export type RetroMascot = { pokemonId: number; name: string; level: number; wins: number; losses: number; /** soma dos 5 atributos (só no "mais forte") */ power?: number } | null;
 export type RetroRival = { name: string; count: number; avatarUrl: string | null } | null;
 export type RetroLeague = { leagues: number; titles: number; podiums: number; bestRank: number | null; wins: number; losses: number; draws: number };
-export type RetroMRank = { rank: number; name: string; pokemonId: number; label: string } | null;
 export type RetroRank = { name: string; position: number; total: number; points: number; finished: boolean };
 
 export type Retrospectiva = {
@@ -21,7 +20,7 @@ export type Retrospectiva = {
     proteins: number; feathers: number; expeditions: number; buffs: number; debuffs: number;
   };
   bazaar: { purchases: number; spent: number; sales: number; earned: number; biggest: number; topCategory: string | null; partner: RetroRival };
-  money: { zcEarned: number; zcSpent: number; zcBalance: number; lcSpent: number };
+  money: { zcEarned: number; zcSpent: number; /** saldo no começo do ano */ zcStart: number; zcBalance: number; lcSpent: number };
   fun: { gachaPulls: number; bets: number; betsWon: number; betProfit: number; shopPurchases: number; giftsReceived: number; giftsSent: number; /** presentes que os mascotes do jogador deram a outros jogadores ao voltar de expedição */ mascotGifts: number; codes: number; tcgCodes: number };
   /** LigaCash comprado (Pix/cartão) no ano: pedidos pagos para a própria carteira e para presentear. */
   ligaCash: { orders: number; bought: number; bonus: number; spent: number; giftOrders: number; giftLc: number; passes: number };
@@ -30,7 +29,8 @@ export type Retrospectiva = {
   weekly: RetroLeague;
   rush: RetroLeague;
   tournament: { name: string | null; participated: boolean; played: number; wins: number; losses: number; draws: number; byes: number; ranks: RetroRank[]; best: RetroRank | null; titles: number; podiums: number; seasons: RetroRank[]; global: RetroRank | null };
-  mascotRanks: { total: number; level: RetroMRank; wins: RetroMRank; stat: RetroMRank };
+  /** posição do mascote mais forte do jogador (por soma de atributos) em cada ranking de mascotes do site */
+  mascotRanks: { total: number; mascot: { name: string; pokemonId: number; level: number; wins: number; power: number } | null; level: number | null; wins: number | null; power: number | null; stat: { label: string; rank: number } | null };
   achievements: { unlocked: number; points: number; badges: number; highlight: string | null };
   rivals: { victim: RetroRival; nemesis: RetroRival; totalWins: number; totalLosses: number };
   adventures: { raidAttempts: number; raidDamage: number };
@@ -48,6 +48,18 @@ function cachedRanking(key: string, fn: () => Promise<PlayerRankingEntry[]>) {
   if (hit && Date.now() - hit.at < 600_000) return hit.v;
   const v = fn().catch(() => [] as PlayerRankingEntry[]);
   rankMemo.set(key, { at: Date.now(), v });
+  return v;
+}
+type MascotRow = { id: string; level: number; exp: number; battleWins: number; battleLosses: number; statForce: number; statAgility: number; statCharisma: number; statInstinct: number; statVitality: number };
+let mascotRowsMemo: { at: number; v: Promise<MascotRow[]> } | null = null;
+/** Todos os mascotes do ranking (sem contas admin), iguais para todo jogador: guarda 10 min em memória. */
+function cachedMascotRows() {
+  if (mascotRowsMemo && Date.now() - mascotRowsMemo.at < 600_000) return mascotRowsMemo.v;
+  const v = prisma.mascot.findMany({
+    where: { player: { user: { role: { notIn: ["ADMIN", "SUPER_ADMIN"] } } } },
+    select: { id: true, level: true, exp: true, battleWins: true, battleLosses: true, statForce: true, statAgility: true, statCharisma: true, statInstinct: true, statVitality: true },
+  }).catch(() => [] as MascotRow[]);
+  mascotRowsMemo = { at: Date.now(), v };
   return v;
 }
 const bump = (m: Map<string, number>, k: string | null | undefined) => { if (k) m.set(k, (m.get(k) ?? 0) + 1); };
@@ -152,8 +164,18 @@ export async function getRetrospectiva(playerId: string, year = recapYear()): Pr
   const rival = (e: [string, number] | null): RetroRival => e ? { name: rivalNames.get(e[0])?.displayName ?? "Jogador", count: e[1], avatarUrl: rivalNames.get(e[0])?.avatarUrl ?? null } : null;
 
   const c = counter;
-  const zcEarned = c ? c.zcEarnedAtMark + ((wallet?.totalEarned ?? 0) - c.zcWalletEarnedMark) : (wallet?.totalEarned ?? 0);
-  const zcSpent = c ? c.zcSpentAtMark + ((wallet?.totalSpent ?? 0) - c.zcWalletSpentMark) : (wallet?.totalSpent ?? 0);
+  // ZikaCoins do ano pelo extrato (cada linha guarda saldo antes/depois). O que mexeu no saldo sem passar pelo extrato (ex.: Bazar)
+  // aparece como "salto" entre uma linha e a seguinte e entra em ganhou/gastou. Assim: saldo inicial + ganhou − gastou = saldo atual.
+  const ledger = await prisma.zikaCoinTransaction.findMany({ where: { wallet: { playerId: pid }, status: "COMPLETED", createdAt: inYear }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { balanceBefore: true, balanceAfter: true } });
+  const balanceNow = wallet?.balance ?? 0;
+  let zcEarned = 0, zcSpent = 0, zcStart = balanceNow, prevAfter: number | null = null;
+  const move = (delta: number) => { if (delta > 0) zcEarned += delta; else zcSpent -= delta; };
+  for (const t of ledger) {
+    if (prevAfter === null) zcStart = t.balanceBefore; else move(t.balanceBefore - prevAfter);
+    move(t.balanceAfter - t.balanceBefore);
+    prevAfter = t.balanceAfter;
+  }
+  if (prevAfter !== null) move(balanceNow - prevAfter);
   const won = bets.filter((b) => b.status === "WON");
   const betProfit = bets.reduce((s, b) => s + (b.status === "WON" ? b.potentialReturn - b.amount : -b.amount), 0);
   const tw = tReal.filter((m) => m.winnerPlayerId === pid).length;
@@ -185,31 +207,31 @@ export async function getRetrospectiva(playerId: string, year = recapYear()): Pr
   const seasons = seasonsInYear.map((se, i) => asRank(se.name, seasonTables[i], se.status !== "ACTIVE")).filter((r): r is RetroRank => !!r).sort((a, b) => a.position - b.position);
   const global = asRank("Ranking geral", globalTable, false);
 
-  // Ranking de mascotes (/mascotes/ranking): posição do melhor mascote do jogador, sem contas admin.
-  const others = { player: { user: { role: { notIn: ["ADMIN", "SUPER_ADMIN"] as ("ADMIN" | "SUPER_ADMIN")[] } } } };
-  const full = await prisma.mascot.findMany({ where: { playerId: pid }, select: { pokemonId: true, nickname: true, level: true, exp: true, battleWins: true, battleLosses: true, statForce: true, statAgility: true, statCharisma: true, statInstinct: true, statVitality: true } });
-  const mname = (m: { pokemonId: number; nickname: string | null }) => m.nickname || getPokemonName(m.pokemonId);
-  const byLevel = [...full].sort((a, b) => b.level - a.level || b.exp - a.exp)[0];
-  const byWins = [...full].sort((a, b) => b.battleWins - a.battleWins || a.battleLosses - b.battleLosses)[0];
-  const STATS = [["statForce", "FORÇA"], ["statAgility", "AGILIDADE"], ["statCharisma", "CARISMA"], ["statInstinct", "INSTINTO"], ["statVitality", "VITALIDADE"]] as const;
-  const [totalMascots, levelRank, winsRank, statRanks] = await Promise.all([
-    prisma.mascot.count({ where: others }),
-    byLevel ? prisma.mascot.count({ where: { ...others, OR: [{ level: { gt: byLevel.level } }, { level: byLevel.level, exp: { gt: byLevel.exp } }] } }) : Promise.resolve(0),
-    byWins ? prisma.mascot.count({ where: { ...others, OR: [{ battleWins: { gt: byWins.battleWins } }, { battleWins: byWins.battleWins, battleLosses: { lt: byWins.battleLosses } }] } }) : Promise.resolve(0),
-    Promise.all(STATS.map(async ([key, label]) => {
-      const m = [...full].sort((a, b) => b[key] - a[key])[0];
-      return m ? { m, label, rank: (await prisma.mascot.count({ where: { ...others, [key]: { gt: m[key] } } })) + 1 } : null;
-    })),
-  ]);
-  // Mais forte = maior soma de atributos (mesmo critério de "status totais" do ranking de mascotes); empate: nível e EXP.
-  const power = (m: (typeof full)[number]) => m.statForce + m.statAgility + m.statCharisma + m.statInstinct + m.statVitality;
+  // Ranking de mascotes: UM mascote (o mais forte = maior soma de atributos) e a posição dele em cada aba de /mascotes/ranking,
+  // com os MESMOS critérios de ordenação e desempate da página (contas ADMIN/SUPER_ADMIN ficam fora).
+  const full = await prisma.mascot.findMany({ where: { playerId: pid }, select: { id: true, pokemonId: true, nickname: true, level: true, exp: true, battleWins: true, battleLosses: true, statForce: true, statAgility: true, statCharisma: true, statInstinct: true, statVitality: true } });
+  const power = (m: { statForce: number; statAgility: number; statCharisma: number; statInstinct: number; statVitality: number }) => m.statForce + m.statAgility + m.statCharisma + m.statInstinct + m.statVitality;
+  // Mais forte = maior soma de atributos; empate: nível e EXP.
   const strongest = [...full].sort((a, b) => power(b) - power(a) || b.level - a.level || b.exp - a.exp)[0];
-  const bestStat = statRanks.filter((x): x is NonNullable<typeof x> => !!x).sort((a, b) => a.rank - b.rank)[0];
+  const rankRows = await cachedMascotRows();
+  const cmpId = (a: MascotRow, b: MascotRow) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const order: Record<string, (a: MascotRow, b: MascotRow) => number> = {
+    level: (a, b) => b.level - a.level || b.exp - a.exp || power(b) - power(a) || cmpId(a, b),
+    wins: (a, b) => b.battleWins - a.battleWins || a.battleLosses - b.battleLosses || cmpId(a, b),
+    power: (a, b) => power(b) - power(a) || b.level - a.level || b.exp - a.exp || cmpId(a, b),
+    FORÇA: (a, b) => b.statForce - a.statForce || b.statVitality - a.statVitality || cmpId(a, b),
+    AGILIDADE: (a, b) => b.statAgility - a.statAgility || b.statForce - a.statForce || cmpId(a, b),
+    CARISMA: (a, b) => b.statCharisma - a.statCharisma || b.statInstinct - a.statInstinct || cmpId(a, b),
+    INSTINTO: (a, b) => b.statInstinct - a.statInstinct || b.statCharisma - a.statCharisma || cmpId(a, b),
+    VITALIDADE: (a, b) => b.statVitality - a.statVitality || b.statForce - a.statForce || cmpId(a, b),
+  };
+  const mine = strongest ? rankRows.find((r) => r.id === strongest.id) : undefined;
+  const posIn = (key: string) => (mine ? rankRows.filter((r) => order[key](r, mine) < 0).length + 1 : null);
+  const attr = mine ? (["FORÇA", "AGILIDADE", "CARISMA", "INSTINTO", "VITALIDADE"] as const).map((label) => ({ label, rank: posIn(label)! })).sort((x, y) => x.rank - y.rank)[0] : null;
   const mascotRanks = {
-    total: totalMascots,
-    level: byLevel ? { rank: levelRank + 1, name: mname(byLevel), pokemonId: byLevel.pokemonId, label: "NÍVEL" } : null,
-    wins: byWins ? { rank: winsRank + 1, name: mname(byWins), pokemonId: byWins.pokemonId, label: "VITÓRIAS" } : null,
-    stat: bestStat ? { rank: bestStat.rank, name: mname(bestStat.m), pokemonId: bestStat.m.pokemonId, label: bestStat.label } : null,
+    total: rankRows.length,
+    mascot: strongest ? { name: strongest.nickname || getPokemonName(strongest.pokemonId), pokemonId: strongest.pokemonId, level: strongest.level, wins: strongest.battleWins, power: power(strongest) } : null,
+    level: posIn("level"), wins: posIn("wins"), power: posIn("power"), stat: attr,
   };
   // Presentes dos mascotes: ao voltar de expedição, o mascote manda um "Presente de {mascote}" ao dono de cada amigo.
   // Não há remetente gravado: casamos título + "para {amigo}! 🤝" com as amizades dos mascotes do jogador (nome do remetente e do amigo).
@@ -246,7 +268,7 @@ export async function getRetrospectiva(playerId: string, year = recapYear()): Pr
       proteins: c?.proteinsUsed ?? 0, feathers: c?.feathersUsed ?? 0, expeditions, buffs: c?.buffsApplied ?? 0, debuffs: c?.debuffsApplied ?? 0,
     },
     bazaar: { purchases, spent, sales, earned, biggest, topCategory: topCat?.[0] ?? null, partner: partner ? { name: partner[0], count: partner[1], avatarUrl: null } : null },
-    money: { zcEarned, zcSpent, zcBalance: wallet?.balance ?? 0, lcSpent: Math.abs(lcSpent._sum.amount ?? 0) },
+    money: { zcEarned, zcSpent, zcStart, zcBalance: balanceNow, lcSpent: Math.abs(lcSpent._sum.amount ?? 0) },
     fun: { gachaPulls: pulls._sum.count ?? 0, bets: bets.length, betsWon: won.length, betProfit, shopPurchases, giftsReceived: gifts, giftsSent: (giftsSent._sum.value ?? 0) + lcGifts, mascotGifts: mascotGiftIds.size, codes, tcgCodes },
     ligaCash: { orders: lcOwn.length, bought: sumLc(lcOwn), bonus: lcOwn.reduce((a, o) => a + o.bonusLigaCoins, 0), spent: Math.abs(lcSpent._sum.amount ?? 0), giftOrders: lcGift.length, giftLc: sumLc(lcGift), passes: lcOrders.filter((o) => o.productType === "SUPPORTER_PASS").length },
     stickers: {
