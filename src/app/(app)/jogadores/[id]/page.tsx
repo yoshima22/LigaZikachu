@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getAppSession } from "@/lib/session";
+import { RetrospectivaButton } from "../../perfil/_components/retrospectiva-button";
+import { recapYear } from "@/lib/player-recap";
 import { prisma } from "@/lib/prisma";
 import { isStaff } from "@/lib/auth/permissions";
 import { getCachedPlayerRanking } from "@/lib/ranking-cache";
@@ -318,6 +320,7 @@ export default async function PlayerDetailPage({
         actionHref={isSelf ? "/perfil" : `/mensagens/${player.id}`}
         actionLabel={isSelf ? "Configurações" : "Enviar mensagem"}
       />
+      {isSelf && <RetrospectivaButton year={recapYear()} />}
       {process.env.NEXT_PUBLIC_SHOW_LEGACY_PROFILE_HERO === "1" && (
       (() => {
         const AVATAR = 80;

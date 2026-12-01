@@ -5,7 +5,7 @@ import { computeGlobalRanking, computeSeasonRanking, computeTournamentRanking } 
 import type { PlayerRankingEntry } from "@/lib/ranking";
 
 /** Mascote resumido para os slides (sprite sai de pokemonId no cliente). */
-export type RetroMascot = { pokemonId: number; name: string; level: number; wins: number; losses: number } | null;
+export type RetroMascot = { pokemonId: number; name: string; level: number; wins: number; losses: number; /** soma dos 5 atributos (só no "mais forte") */ power?: number } | null;
 export type RetroRival = { name: string; count: number; avatarUrl: string | null } | null;
 export type RetroLeague = { leagues: number; titles: number; podiums: number; bestRank: number | null; wins: number; losses: number; draws: number };
 export type RetroMRank = { rank: number; name: string; pokemonId: number; label: string } | null;
@@ -22,7 +22,9 @@ export type Retrospectiva = {
   };
   bazaar: { purchases: number; spent: number; sales: number; earned: number; biggest: number; topCategory: string | null; partner: RetroRival };
   money: { zcEarned: number; zcSpent: number; zcBalance: number; lcSpent: number };
-  fun: { gachaPulls: number; bets: number; betsWon: number; betProfit: number; shopPurchases: number; giftsReceived: number; giftsSent: number; codes: number; tcgCodes: number };
+  fun: { gachaPulls: number; bets: number; betsWon: number; betProfit: number; shopPurchases: number; giftsReceived: number; giftsSent: number; /** presentes que os mascotes do jogador deram a outros jogadores ao voltar de expedição */ mascotGifts: number; codes: number; tcgCodes: number };
+  /** LigaCash comprado (Pix/cartão) no ano: pedidos pagos para a própria carteira e para presentear. */
+  ligaCash: { orders: number; bought: number; bonus: number; spent: number; giftOrders: number; giftLc: number; passes: number };
   stickers: { packs: number; unique: number; copies: number; newInYear: number; total: number; converted: number; convertedZc: number; sent: number };
   arena: { pve: number; pvpAttacks: number; pvpDefenses: number; recent: { since: string | null; pveWins: number; pveLosses: number; pvpWins: number; pvpLosses: number; pvpDraws: number } };
   weekly: RetroLeague;
@@ -108,9 +110,8 @@ export async function getRetrospectiva(playerId: string, year = recapYear()): Pr
     return { leagues: l, titles: rk.filter((r) => r === 1).length, podiums: rk.filter((r) => r <= 3).length, bestRank: rk.length ? Math.min(...rk) : null, wins: w, losses: lo, draws: d };
   };
 
-  const toMascot = (m: (typeof mascots)[number] | undefined): RetroMascot => m ? { pokemonId: m.pokemonId, name: m.nickname || getPokemonName(m.pokemonId), level: m.level, wins: m.battleWins, losses: m.battleLosses } : null;
+  const toMascot = (m: { pokemonId: number; nickname: string | null; level: number; battleWins: number; battleLosses: number } | undefined, power?: number): RetroMascot => m ? { pokemonId: m.pokemonId, name: m.nickname || getPokemonName(m.pokemonId), level: m.level, wins: m.battleWins, losses: m.battleLosses, ...(power === undefined ? {} : { power }) } : null;
   const born = mascots.filter((m) => m.hatchedAt >= from && m.hatchedAt < to).sort((a, b) => +a.hatchedAt - +b.hatchedAt);
-  const strongest = [...mascots].sort((a, b) => b.level - a.level || b.exp - a.exp)[0];
   const champion = [...mascots].sort((a, b) => b.battleWins - a.battleWins)[0];
 
   // Bazar: parceiro = quem mais negociou com o jogador.
@@ -163,7 +164,13 @@ export async function getRetrospectiva(playerId: string, year = recapYear()): Pr
   if (t3 && participated) {
     const table = await cachedRanking(`t:${t3.id}`, () => computeTournamentRanking(t3.id));
     const e = table.find((x) => x.playerId === pid);
-    if (e) ranks.push({ name: t3.name, position: e.position, total: table.length, points: e.points, finished: t3.status === "FINISHED" });
+    if (e) {
+      // Fase final (chave após a última semana): a posição vem da chave. Top 4 = Sobrevivência Z (campeão, vice, 3º e 4º);
+      // 5º–11º mantêm a posição de entrada (seed); quem não entrou na fase final fica com a posição da fase regular.
+      const post = await prisma.tournamentPostseasonEntry.findUnique({ where: { tournamentId_playerId: { tournamentId: t3.id, playerId: pid } }, select: { seed: true, finalPlacement: true } });
+      const decided = post?.finalPlacement != null;
+      ranks.push({ name: t3.name, position: decided ? post!.finalPlacement! : post ? post.seed : e.position, total: table.length, points: e.points, finished: decided || t3.status === "FINISHED" });
+    }
   }
   // Ranking de temporada (e o geral): mesma conta da página /ranking.
   const asRank = (name: string, table: PlayerRankingEntry[], finished: boolean): RetroRank | null => {
@@ -194,6 +201,9 @@ export async function getRetrospectiva(playerId: string, year = recapYear()): Pr
       return m ? { m, label, rank: (await prisma.mascot.count({ where: { ...others, [key]: { gt: m[key] } } })) + 1 } : null;
     })),
   ]);
+  // Mais forte = maior soma de atributos (mesmo critério de "status totais" do ranking de mascotes); empate: nível e EXP.
+  const power = (m: (typeof full)[number]) => m.statForce + m.statAgility + m.statCharisma + m.statInstinct + m.statVitality;
+  const strongest = [...full].sort((a, b) => power(b) - power(a) || b.level - a.level || b.exp - a.exp)[0];
   const bestStat = statRanks.filter((x): x is NonNullable<typeof x> => !!x).sort((a, b) => a.rank - b.rank)[0];
   const mascotRanks = {
     total: totalMascots,
@@ -201,6 +211,29 @@ export async function getRetrospectiva(playerId: string, year = recapYear()): Pr
     wins: byWins ? { rank: winsRank + 1, name: mname(byWins), pokemonId: byWins.pokemonId, label: "VITÓRIAS" } : null,
     stat: bestStat ? { rank: bestStat.rank, name: mname(bestStat.m), pokemonId: bestStat.m.pokemonId, label: bestStat.label } : null,
   };
+  // Presentes dos mascotes: ao voltar de expedição, o mascote manda um "Presente de {mascote}" ao dono de cada amigo.
+  // Não há remetente gravado: casamos título + "para {amigo}! 🤝" com as amizades dos mascotes do jogador (nome do remetente e do amigo).
+  const myMascots = await prisma.mascot.findMany({ where: { playerId: pid }, select: { id: true, nickname: true, pokemonId: true } });
+  const friendLinks = myMascots.length
+    ? await prisma.mascotRelation.findMany({ where: { mascotAId: { in: myMascots.map((m) => m.id) }, type: "FRIEND" }, select: { mascotAId: true, mascotB: { select: { nickname: true, pokemonId: true, playerId: true } } } })
+    : [];
+  const sender = new Map(myMascots.map((m) => [m.id, m.nickname ?? getPokemonName(m.pokemonId)]));
+  const allyIds = [...new Set(friendLinks.map((f) => f.mascotB.playerId).filter((x) => x !== pid))];
+  const allyGifts = allyIds.length
+    ? await prisma.playerGift.findMany({ where: { playerId: { in: allyIds }, createdAt: inYear, type: "CUSTOM", title: { startsWith: "Presente de " } }, select: { id: true, playerId: true, title: true, description: true } })
+    : [];
+  const mascotGiftIds = new Set<string>();
+  for (const f of friendLinks) {
+    const from = sender.get(f.mascotAId), friend = f.mascotB.nickname ?? getPokemonName(f.mascotB.pokemonId);
+    for (const g of allyGifts) {
+      if (g.playerId === f.mascotB.playerId && g.title === `Presente de ${from}` && (g.description ?? "").startsWith(`${from} voltou`) && (g.description ?? "").includes(`${friend}! 🤝`)) mascotGiftIds.add(g.id);
+    }
+  }
+  // LigaCash comprado: pedidos pagos no ano (próprios e de presente).
+  const lcOrders = await prisma.ligaCashOrder.findMany({ where: { playerId: pid, status: "PAID", paidAt: inYear }, select: { productType: true, ligaCoins: true, bonusLigaCoins: true, giftRecipientPlayerId: true } });
+  const lcOwn = lcOrders.filter((o) => o.productType === "LIGA_COINS" && !o.giftRecipientPlayerId);
+  const lcGift = lcOrders.filter((o) => o.productType === "LIGA_COINS" && o.giftRecipientPlayerId);
+  const sumLc = (rows: typeof lcOrders) => rows.reduce((a, o) => a + o.ligaCoins + o.bonusLigaCoins, 0);
   const highlight = achievements.find((a) => a.isHighlighted) ?? [...achievements].sort((a, b) => (b.pointsAwarded ?? 0) - (a.pointsAwarded ?? 0))[0];
 
   return {
@@ -208,13 +241,14 @@ export async function getRetrospectiva(playerId: string, year = recapYear()): Pr
     player: { name: player.displayName, avatarUrl: player.avatarUrl, memberDays: Math.max(1, Math.floor((Date.now() - +player.createdAt) / 86_400_000)) },
     mascots: {
       acquired: born.length, hatched: c?.eggsHatched ?? 0, recycled: c?.mascotsRecycled ?? 0,
-      first: toMascot(born[0]), strongest: toMascot(strongest), champion: toMascot(champion),
+      first: toMascot(born[0]), strongest: toMascot(strongest, strongest ? power(strongest) : undefined), champion: toMascot(champion),
       dexNew: dexYear, dexTotal, dexLatest: dexLast ? { pokemonId: dexLast.pokemonId, name: getPokemonName(dexLast.pokemonId), level: 0, wins: 0, losses: 0 } : null,
       proteins: c?.proteinsUsed ?? 0, feathers: c?.feathersUsed ?? 0, expeditions, buffs: c?.buffsApplied ?? 0, debuffs: c?.debuffsApplied ?? 0,
     },
     bazaar: { purchases, spent, sales, earned, biggest, topCategory: topCat?.[0] ?? null, partner: partner ? { name: partner[0], count: partner[1], avatarUrl: null } : null },
     money: { zcEarned, zcSpent, zcBalance: wallet?.balance ?? 0, lcSpent: Math.abs(lcSpent._sum.amount ?? 0) },
-    fun: { gachaPulls: pulls._sum.count ?? 0, bets: bets.length, betsWon: won.length, betProfit, shopPurchases, giftsReceived: gifts, giftsSent: (giftsSent._sum.value ?? 0) + lcGifts, codes, tcgCodes },
+    fun: { gachaPulls: pulls._sum.count ?? 0, bets: bets.length, betsWon: won.length, betProfit, shopPurchases, giftsReceived: gifts, giftsSent: (giftsSent._sum.value ?? 0) + lcGifts, mascotGifts: mascotGiftIds.size, codes, tcgCodes },
+    ligaCash: { orders: lcOwn.length, bought: sumLc(lcOwn), bonus: lcOwn.reduce((a, o) => a + o.bonusLigaCoins, 0), spent: Math.abs(lcSpent._sum.amount ?? 0), giftOrders: lcGift.length, giftLc: sumLc(lcGift), passes: lcOrders.filter((o) => o.productType === "SUPPORTER_PASS").length },
     stickers: {
       packs: packTx, unique: album._count, copies: album._sum.quantity ?? 0, newInYear: albumNew, total: cardsTotal,
       converted: dupTx._count, convertedZc: dupTx._sum.amount ?? 0, sent: giftsSent._sum.value ?? 0,
