@@ -5,7 +5,7 @@ import { getSessionUser } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/prisma";
 import { creditCoins } from "@/lib/zikacoins";
 import { recordPlayerActivity } from "@/lib/player-activity";
-import { isSantaActive, nextSantaAt, rollSantaPrize, santaSlotExpiresAt, santaSlotPhase, SANTA_LATE_PRIZES, type SantaRarity } from "@/lib/papai-noel";
+import { getSantaSetting, isSantaActive, nextSantaAt, santaTables, rollSantaPrize, santaSlotExpiresAt, santaSlotPhase, SANTA_LATE_PRIZES, type SantaRarity } from "@/lib/papai-noel";
 import { readConfig } from "@/lib/amigo-oculto/core";
 import type { Prisma } from "@prisma/client";
 import { ZikaCoinTxType } from "@prisma/client";
@@ -80,7 +80,8 @@ export async function claimSantaGiftAction(): Promise<SantaClaimResult> {
       const edition = (await tx.secretSantaEdition.findMany({ where: { phase: "COLLECTING" }, select: { id: true, configJson: true }, orderBy: { createdAt: "desc" }, take: 10 }))
         .find((e) => readConfig(e.configJson).published);
       if (!edition) { exclude.add("bengala"); exclude.add("bengala-base"); }
-      const prize = rollSantaPrize({ late: missed, exclude });
+      const cfg = await getSantaSetting(); // cache de 30 s: edições do admin valem em até 30 s
+      const prize = rollSantaPrize({ late: missed, exclude, tables: santaTables(cfg.prizes, cfg.lateChance) });
       const nextAt = nextSantaAt(now);
       await tx.santaClaim.upsert({
         where: { playerId },

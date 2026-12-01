@@ -4,13 +4,18 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { readConfig } from "@/lib/amigo-oculto/core";
 import { requirePlatformAdmin } from "@/lib/auth/permissions";
+import { sanitizeLateChance, sanitizeSantaOverrides, santaTables } from "@/lib/papai-noel-prizes";
 import { SANTA_EXPIRE_MIN, SANTA_LATE_PRIZES, SANTA_SETTING_KEY, isSantaActive, type SantaSetting } from "@/lib/papai-noel";
 
 /** Liga/desliga o Papai Noel. O jogador vê a mudança em até ~30 s (cache em memória do layout). */
 export async function saveSantaSettingAction(input: SantaSetting): Promise<{ ok: boolean; error?: string }> {
   try {
     const admin = await requirePlatformAdmin();
-    const value = { enabled: input.enabled === true, ignoreWindow: input.ignoreWindow === true };
+    const value = { enabled: input.enabled === true, ignoreWindow: input.ignoreWindow === true, prizes: sanitizeSantaOverrides(input.prizes), lateChance: sanitizeLateChance(input.lateChance) };
+    // Cada tabela precisa de ao menos um prêmio com peso (a especial só se a chance de uso for maior que 0).
+    const t = santaTables(value.prizes, value.lateChance);
+    if (!t.normal.some((p) => p.weight > 0)) return { ok: false, error: "A tabela normal precisa ter ao menos um prêmio com peso maior que 0." };
+    if (value.lateChance > 0 && !t.late.some((p) => p.weight > 0)) return { ok: false, error: "A tabela de atraso precisa ter ao menos um prêmio com peso maior que 0 (ou zere a chance de usá-la)." };
     await prisma.appSetting.upsert({ where: { key: SANTA_SETTING_KEY }, create: { key: SANTA_SETTING_KEY, value }, update: { value } });
     await prisma.auditLog.create({
       data: { actorUserId: admin.id, action: "SANTA_EVENT_SETTING", entityType: "AppSetting", entityId: SANTA_SETTING_KEY, metadata: value },

@@ -116,7 +116,7 @@ export function SantaFlyer({ onGrab, busy, onEnd }: { onGrab: () => void; busy: 
       <div aria-hidden className="pointer-events-none fixed inset-0 z-[59]" style={{ background: "radial-gradient(circle at 50% 22%, rgba(253,224,71,.5), rgba(253,224,71,0) 60%)", animation: "santa-flash 1.6s ease-out forwards" }} />
       <div className="pointer-events-none fixed left-0 top-[12vh] z-[60] h-0 w-full overflow-visible">
         <div aria-hidden className="absolute left-0 top-[-6px] h-[44px] w-full origin-left" style={{ background: "linear-gradient(90deg, rgba(253,224,71,0), rgba(253,224,71,.35) 40%, rgba(244,114,182,.25) 70%, rgba(253,224,71,0))", filter: "blur(10px)", animation: "santa-aura 3.2s ease-out forwards" }} />
-        <div className="absolute left-0 top-0 w-[260px] sm:w-[380px]" style={{ animation: "santa-x 14s linear forwards" }} onAnimationEnd={onEnd}>
+        <div className="absolute left-0 top-0 w-[260px] sm:w-[380px]" style={{ animation: "santa-x 14s linear forwards" }} onAnimationEnd={(e) => { if (e.target === e.currentTarget) onEnd(); }}>
           <div className="relative" style={{ animation: "santa-bob 2.4s ease-in-out infinite" }}>
             {TRAIL.map((t, i) => (
               <span key={i} className="absolute text-yellow-200" style={{ left: `${t.left}%`, top: `${t.top}%`, fontSize: t.size, animation: `santa-fall ${t.dur}s ease-out ${t.delay}s infinite` }}>{t.ch}</span>
