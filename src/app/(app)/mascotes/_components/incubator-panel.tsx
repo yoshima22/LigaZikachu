@@ -838,8 +838,8 @@ export function IncubatorPanel({ incubator, eggs, canSkipIncubation = false, onH
                     return (
                       <div key={row.key} className="flex items-center gap-2">
                         <span className="text-sm w-5 text-center leading-none">{row.emoji}</span>
-                        <span className="text-xs text-slate-400 w-20">{row.label}</span>
-                        <div className="flex-1 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                        <span className="text-xs text-slate-400 w-20 shrink-0">{row.label}</span>
+                        <div className="flex-1 min-w-0 h-1.5 rounded-full bg-slate-800 overflow-hidden">
                           <div className={`h-full rounded-full transition-all ${
                             isAbove ? "bg-purple-400" : isBelow ? "bg-red-500/60" : "bg-[#FFCB05]"
                           }`} style={{ width: `${Math.min(100, (val / 30) * 100)}%` }} />
@@ -847,8 +847,9 @@ export function IncubatorPanel({ incubator, eggs, canSkipIncubation = false, onH
                         <span className={`text-xs font-bold w-6 text-right ${
                           isAbove ? "text-purple-300" : isBelow ? "text-red-400" : "text-slate-200"
                         }`}>{val}</span>
-                        {isAbove && <span className="text-[10px] text-purple-400 leading-none">⬆</span>}
-                        {isBelow && <span className="text-[10px] text-red-400 leading-none">⬇</span>}
+                        <span className={`text-[10px] font-semibold w-7 shrink-0 whitespace-nowrap ${isAbove ? "text-purple-400" : "text-red-400"}`}>
+                          {isAbove ? `+${val - rMax}` : isBelow ? `-${rMin - val}` : ""}
+                        </span>
                       </div>
                     );
                   });
