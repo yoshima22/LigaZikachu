@@ -5,7 +5,8 @@ import { PVE_CONFIG, EXP_ITEMS } from "@/lib/pve-challenge/config";
 import type { PveKind } from "@/lib/pve-challenge/config";
 import type { getPveState } from "@/lib/pve-challenge/service";
 import { pveResetTodayAction, pveStartAction, pveStateAction } from "../actions";
-import { Bar, MODES, Panel, Pill, PveStyles, type ModeTheme } from "./pve-ui";
+import { HowItWorks } from "./how-it-works";
+import { Bar, MODES, ModeIcon, Panel, Pill, PveStyles, type ModeTheme } from "./pve-ui";
 import { RunStage } from "./run-stage";
 import { ShopPanel } from "./shop-panel";
 import { TeamBuilder } from "./team-builder";
@@ -115,7 +116,7 @@ export function PveClient({ initial, boxes }: { initial: State; boxes: { id: str
             <label className="flex items-center gap-1.5 text-xs">
               começar na vitória
               <input type="number" min={0} max={59} value={startAt} onChange={(e) => setStartAt(Number(e.target.value))} className="w-16 rounded border border-slate-700 bg-black/40 px-1 py-0.5" />
-              <span className="text-slate-500">(4 → próxima é réplica)</span>
+              <span className="text-slate-500">(4 → próxima é clone)</span>
             </label>
           )}
           <button disabled={busy} className="rounded-lg border border-slate-600 px-3 py-1.5 text-xs font-bold hover:bg-slate-800"
@@ -140,9 +141,9 @@ function ModeSelect({ state, debug, usedUp, onPick }: { state: State; debug: boo
       <div className="grid gap-4 md:grid-cols-2">
         {(Object.values(MODES) as ModeTheme[]).map((m, i) => (
           <div key={m.key} className={`pve-anim group relative overflow-hidden rounded-3xl border ${m.border} bg-gradient-to-br ${m.grad} p-5 transition hover:-translate-y-1`} style={{ animation: `pveFadeUp .5s ease-out ${i * 120}ms both` }}>
-            <div className="pointer-events-none absolute -right-6 -top-6 select-none text-[9rem] leading-none opacity-10 transition group-hover:scale-110 group-hover:opacity-20">{m.emoji}</div>
+            <div className="pointer-events-none absolute -right-8 -top-8 opacity-25 transition duration-500 group-hover:scale-110 group-hover:opacity-40"><ModeIcon theme={m} size="big" px={200} /></div>
             <div className="relative space-y-3">
-              <p className="text-4xl" style={{ animation: "pveFloat 3s ease-in-out infinite" }}>{m.emoji}</p>
+              <ModeIcon theme={m} size="big" px={96} float />
               <h2 className="text-2xl font-black text-white">{m.title}</h2>
               <p className={`text-sm font-semibold ${m.text}`}>{m.tagline}</p>
               <ul className="space-y-1 text-sm text-slate-200">
@@ -151,7 +152,7 @@ function ModeSelect({ state, debug, usedUp, onPick }: { state: State; debug: boo
               <div className="flex flex-wrap gap-1.5 pt-1">
                 <Pill className="border-white/15 bg-black/30 text-slate-200">até {PVE_CONFIG.maxBattles} batalhas</Pill>
                 <Pill className="border-white/15 bg-black/30 text-slate-200">1 a 6 mascotes</Pill>
-                {m.key === "DOPPELGANGER" && <Pill className="border-white/15 bg-black/30 text-slate-200">réplica a cada {PVE_CONFIG.doppelEvery}</Pill>}
+                {m.key === "DOPPELGANGER" && <Pill className="border-white/15 bg-black/30 text-slate-200">clone a cada {PVE_CONFIG.doppelEvery}</Pill>}
               </div>
               <button disabled={usedUp} onClick={() => onPick(m.key)} className={`mt-2 w-full rounded-xl px-4 py-3 text-sm font-black transition disabled:opacity-40 ${m.solid}`}>
                 Escolher equipe →
@@ -160,6 +161,7 @@ function ModeSelect({ state, debug, usedUp, onPick }: { state: State; debug: boo
           </div>
         ))}
       </div>
+      <HowItWorks />
     </div>
   );
 }
@@ -173,13 +175,13 @@ function History({ state }: { state: State }) {
         const o = OUTCOME[h.outcome ?? "QUIT"] ?? OUTCOME.QUIT;
         return (
           <div key={h.id} className="pve-anim flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-slate-950/70 p-3" style={{ animation: `pveSlideIn .35s ease-out ${i * 40}ms both` }}>
-            <span className="text-2xl">{t.emoji}</span>
+            <ModeIcon theme={t} px={40} />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-black text-white">{t.title}{h.debug ? " · debug" : ""}</p>
               <p className="text-[11px] text-slate-400">{h.endedAt ? new Date(h.endedAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : ""}</p>
             </div>
             <Pill className={o.cls}>{o.label}</Pill>
-            <span className="text-xs text-slate-300">{h.battles} vitórias{h.kind === "DOPPELGANGER" ? ` · ${h.doppelWins} réplicas` : ""}</span>
+            <span className="text-xs text-slate-300">{h.battles} vitórias{h.kind === "DOPPELGANGER" ? ` · ${h.doppelWins} clones` : ""}</span>
             <span className="text-xs font-black text-amber-300">+{h.settledCoins} 🪙</span>
           </div>
         );
@@ -212,11 +214,11 @@ function Rules() {
         </ul>
       </Panel>
       <Panel delay={160}>
-        <h3 className="mb-2 font-black text-fuchsia-200">🪞 Doppelgänger</h3>
+        <h3 className="mb-2 flex items-center gap-2 font-black text-fuchsia-200"><ModeIcon theme={MODES.DOPPELGANGER} px={28} /> Desafio dos Clones</h3>
         <ul className="space-y-1.5 text-sm text-slate-300">
-          <li>• A cada {PVE_CONFIG.doppelEvery} batalhas surge a réplica de uma equipe escalada por outro jogador na Liga Semanal (últimos {PVE_CONFIG.doppelWindowDays} dias).</li>
-          <li>• A réplica tem espécies, níveis, atributos, habilidades e posturas do time original.</li>
-          <li>• Vencer a réplica paga +{PVE_CONFIG.doppelCoinBonus} moedas. Sem equipe na sua faixa de poder, entra um bot reforçado.</li>
+          <li>• A cada {PVE_CONFIG.doppelEvery} batalhas surge o clone de uma equipe escalada por outro jogador na Liga Semanal (últimos {PVE_CONFIG.doppelWindowDays} dias).</li>
+          <li>• O clone tem espécies, níveis, atributos, habilidades e posturas do time original.</li>
+          <li>• Vencer o clone paga +{PVE_CONFIG.doppelCoinBonus} moedas. Sem equipe na sua faixa de poder, entra um bot reforçado.</li>
         </ul>
       </Panel>
       <Panel delay={240}>

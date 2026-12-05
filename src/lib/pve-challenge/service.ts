@@ -282,14 +282,14 @@ export async function fightNext(playerId: string, runId: string): Promise<FightV
         if (plan2.lineup[m.id]) lineup = { ...lineup, [id]: plan2.lineup[m.id] };
         if (plan2.states[m.id]) abilityStatesB[id] = plan2.states[m.id];
         sprites[id] = mascotStaticSprite(m);
-        return { ...base, id, ownerId: null, name: `Réplica de ${base.name}` };
+        return { ...base, id, ownerId: null, name: `Clone de ${base.name}` };
       });
-      botName = "Doppelgänger";
+      botName = "Clone";
     } else {
       // Sem equipe da liga na faixa de poder: bot reforçado em vez de travar o desafio.
       const bot = buildPveChallengeOpponent(attackers, enemyExtraLevels(run0.battles), true);
       defenders = bot.defenders;
-      botName = "Doppelgänger (reserva)";
+      botName = "Clone (reserva)";
       source = "bot reforçado (sem equipe da liga na faixa)";
     }
   } else {

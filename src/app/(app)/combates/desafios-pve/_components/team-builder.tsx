@@ -9,7 +9,7 @@ import { CombatRoleHelpButton } from "@/components/combat-role-help";
 import { TeamCombatAnalysisButton } from "@/components/team-combat-analysis";
 import { defaultCombatRoleFor, getCombatRoleLabel, normalizeCombatRole, selectableCombatRoleOptions, type CombatRole } from "@/lib/combat-roles";
 import type { PveMascotCard } from "@/lib/pve-challenge/service";
-import { EGG_COLOR, eggLabel, Pager, Pill, StatMini, type ModeTheme } from "./pve-ui";
+import { ModeIcon, EGG_COLOR, eggLabel, Pager, Pill, StatMini, type ModeTheme } from "./pve-ui";
 
 const PAGE_SIZE = 12;
 const MAX = 6;
@@ -165,7 +165,7 @@ export function TeamBuilder({
       <aside className="lg:sticky lg:top-4 lg:self-start">
         <div className={`space-y-3 rounded-2xl border ${theme.border} bg-gradient-to-b ${theme.grad} p-3`}>
           <div className="flex items-center justify-between">
-            <p className={`text-xs font-black uppercase tracking-widest ${theme.text}`}>{theme.emoji} Sua equipe</p>
+            <p className={`flex items-center gap-2 text-xs font-black uppercase tracking-widest ${theme.text}`}><ModeIcon theme={theme} px={28} /> Sua equipe</p>
             <span className="text-xs font-bold text-slate-300">{team.length}/{MAX}</span>
           </div>
           <div className="space-y-2">

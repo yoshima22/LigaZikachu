@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { useMemo, useState, useTransition } from "react";
 import { Film, Flag, Swords } from "lucide-react";
 import { ModernReplayModal } from "@/components/replay/modern-replay-modal";
@@ -8,7 +9,7 @@ import { getCombatRoleLabel, normalizeCombatRole } from "@/lib/combat-roles";
 import { PVE_CONFIG } from "@/lib/pve-challenge/config";
 import type { FightView, PveMascotCard, getPveState } from "@/lib/pve-challenge/service";
 import { pveFightAction, pveQuitAction } from "../actions";
-import { Bar, Panel, Pill, type ModeTheme } from "./pve-ui";
+import { Bar, ModeIcon, Panel, Pill, type ModeTheme } from "./pve-ui";
 
 type State = Awaited<ReturnType<typeof getPveState>>;
 
@@ -69,13 +70,13 @@ export function RunStage({
     <div className="space-y-4">
       <Panel className={`overflow-hidden border ${theme.border} bg-gradient-to-br ${theme.grad}`}>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-3xl" style={{ animation: "pveFloat 3s ease-in-out infinite" }}>{theme.emoji}</span>
+          <ModeIcon theme={theme} size="big" px={64} float />
           <div className="min-w-0 flex-1">
             <h2 className="text-xl font-black text-white">{theme.title}</h2>
             <p className="text-xs text-slate-300">Batalha {run.battles + 1} · {run.battles} vitória{run.battles === 1 ? "" : "s"}</p>
           </div>
           {run.debug && <Pill className="border-sky-400/50 bg-sky-400/15 text-sky-200">DEBUG</Pill>}
-          {state.nextIsDoppel && !fight && <Pill className="border-fuchsia-400/60 bg-fuchsia-500/20 text-fuchsia-100" title="Próxima luta é contra uma réplica"><span style={{ animation: "pveGlow 1.6s infinite", ["--glow" as string]: theme.glow }}>🪞 Próxima: réplica!</span></Pill>}
+          {state.nextIsDoppel && !fight && <Pill className="border-fuchsia-400/60 bg-fuchsia-500/20 text-fuchsia-100" title="Próxima luta é contra um clone"><span style={{ animation: "pveGlow 1.6s infinite", ["--glow" as string]: theme.glow }}>🪞 Próxima: clone!</span></Pill>}
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <div>
@@ -150,13 +151,15 @@ export function RunStage({
         </div>
       )}
 
-      {replayOpen && replay && fight && (
+      {/* Portal: o modal é fixed e os painéis animados (transform) o encolhiam para dentro do card. */}
+      {replayOpen && replay && fight && typeof document !== "undefined" && createPortal(
         <ModernReplayModal
           data={replay}
           title={`Batalha ${fight.number} — ${fight.botName}`}
-          subtitle={`${theme.title}${fight.doppel ? " · réplica" : ""}`}
+          subtitle={`${theme.title}${fight.doppel ? " · clone" : ""}`}
           onClose={() => setReplayOpen(false)}
-        />
+        />,
+        document.body,
       )}
     </div>
   );

@@ -13,7 +13,7 @@ Origem: "Proposta Desafios PVE.pdf" (sugestão dos jogadores). Rota: `/combates/
 | Tabelas | `pve_challenge_accounts`, `pve_challenge_runs`, `pve_challenge_snapshots` (`prisma/migrations-manual/20261205_pve_challenges.sql`, aplicada à mão) |
 | Mudança em código existente | `arena-z.ts`: `toArenaMascot` agora é `export`; novo `buildPveChallengeOpponent`. Arena Z não mudou de comportamento. |
 
-Implementado: **Desafio de Resistência**, **Desafio Doppelgänger**, **Loja PvE** (moeda exclusiva, saldo persistente), **Itens de EXP I–IV**, caixas (tabelas de Johto: comum e rara).
+Implementado: **Desafio de Resistência**, **Desafio Clones (ex-Doppelgänger)**, **Loja PvE** (moeda exclusiva, saldo persistente), **Itens de EXP I–IV**, caixas (tabelas de Johto: comum e rara).
 **Não implementado:** Expedição de Combate (proposta 3). Plano: resolver ao coletar (timer on-access), simulação com `runArenaCombat` + seed, igual ao Rei do Rio.
 
 ## Decisões que cobrem lacunas do PDF
@@ -22,8 +22,8 @@ Implementado: **Desafio de Resistência**, **Desafio Doppelgänger**, **Loja PvE
 2. **Curva do inimigo:** +1 nível a cada 2 vitórias (teto +30) além do debuff do jogador (−2% a cada 3, teto −30%). Teto de 60 batalhas; ao chegar lá encerra sem taxa (`MAX`).
 3. **Desistir também custa:** 10% do banco (derrota: 50% + equipe ao SUS).
 4. **Economia:** saldo persistente + limite diário de moeda (1500). Item de EXP garantido ao encerrar, por faixa do banco final. Itens de EXP dão % do EXP do próximo nível (`expToNextLevel`).
-5. **Doppelgänger:** réplicas vêm das equipes escaladas por outros jogadores na **Liga Semanal** (`weekly_mascot_league_daily_teams`, últimos 7 dias, com as posturas salvas). Escolhida na faixa 0,6×–1,25× do poder do jogador, nunca a própria equipe. O nome do mascote aparece ("Réplica de <apelido>"); o dono só aparece no painel de debug. Sem equipe na faixa → bot reforçado ("reserva"), a run não trava. A tabela de snapshots foi removida.
-6. **Debug (admin):** checkbox ao iniciar; ignora limite diário, não manda ao SUS, não paga moeda/item e mostra debuff, níveis extras, origem da réplica e níveis das duas equipes. Dá para começar na vitória N (ex.: 4 → próxima é Doppelgänger).
+5. **Clones (ex-Doppelgänger):** réplicas vêm das equipes escaladas por outros jogadores na **Liga Semanal** (`weekly_mascot_league_daily_teams`, últimos 7 dias, com as posturas salvas). Escolhida na faixa 0,6×–1,25× do poder do jogador, nunca a própria equipe. O nome do mascote aparece ("Réplica de <apelido>"); o dono só aparece no painel de debug. Sem equipe na faixa → bot reforçado ("reserva"), a run não trava. A tabela de snapshots foi removida.
+6. **Debug (admin):** checkbox ao iniciar; ignora limite diário, não manda ao SUS, não paga moeda/item e mostra debuff, níveis extras, origem da réplica e níveis das duas equipes. Dá para começar na vitória N (ex.: 4 → próxima é Clones (ex-Doppelgänger)).
 7. **Loja só fora da run.** Compra de caixa roda dentro da transação: se um item não existir, a moeda volta.
 
 ## Pontos em aberto / como testar
@@ -36,7 +36,7 @@ Implementado: **Desafio de Resistência**, **Desafio Doppelgänger**, **Loja PvE
 
 ## Atualização — UI nova (2026-12-05)
 
-- Página reorganizada em abas (Desafios / Loja PvE / Histórico / Regras), com os dois modos em cartões separados e tema próprio (laranja = Resistência, fúcsia = Doppelgänger). Transições por keyframes CSS em `pve-ui.tsx` (respeitam `prefers-reduced-motion`).
+- Página reorganizada em abas (Desafios / Loja PvE / Histórico / Regras), com os dois modos em cartões separados e tema próprio (laranja = Resistência, fúcsia = Clones (ex-Doppelgänger)). Transições por keyframes CSS em `pve-ui.tsx` (respeitam `prefers-reduced-motion`).
 - Escolha de equipe (`team-builder.tsx`): busca, ordenação, filtro por tipo e origem do ovo, paginação (12 por página), card com sprite (imagem customizada/shiny via `sprite.ts`), ovo, personalidade, tipos, atributos, postura, habilidade e bloqueio. Postura por mascote (`roles` na run), ordem = slot, ajuda de postura e análise de equipe reaproveitadas da Arena.
 - Luta (`run-stage.tsx`): replay moderno padrão (`ModernReplayModal` + `buildModernReplay`), igual Arena/Liga, com sprites customizados no canvas. O resultado e o banco só aparecem depois que o replay fecha (anti-spoiler); botão "Rever replay".
 - `MascotInfoTrigger` ganhou prop opcional `spriteUrl` (compatível com o uso antigo).

@@ -15,9 +15,20 @@ export function PveStyles() {
       @keyframes pveShine { from { background-position: -200% 0 } to { background-position: 200% 0 } }
       @keyframes pveGlow { 0%,100% { box-shadow: 0 0 0 0 var(--glow, rgba(255,203,5,.0)) } 50% { box-shadow: 0 0 28px 2px var(--glow, rgba(255,203,5,.35)) } }
       @keyframes pveSlideIn { from { opacity: 0; transform: translateX(-16px) } to { opacity: 1; transform: none } }
+      @keyframes pveGrow { from { transform: scaleY(0) } to { transform: scaleY(1) } }
       @keyframes pveCount { from { opacity: 0; transform: translateY(8px) scale(.9) } to { opacity: 1; transform: none } }
       @media (prefers-reduced-motion: reduce) { .pve-anim, .pve-anim * { animation: none !important; transition: none !important } }
     `}</style>
+  );
+}
+
+const ASSET = (p: string) => `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/assets/${p}`;
+
+/** Ícone do modo (imagem do storage), com flutuação opcional. */
+export function ModeIcon({ theme, size = "small", px = 40, float = false, className = "" }: { theme: ModeTheme; size?: "small" | "big"; px?: number; float?: boolean; className?: string }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={theme[size]} alt={theme.title} width={px} height={px} className={`shrink-0 object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,.5)] ${className}`} style={{ width: px, height: px, ...(float ? { animation: "pveFloat 3s ease-in-out infinite" } : {}) }} />
   );
 }
 
@@ -26,6 +37,9 @@ export type ModeTheme = {
   title: string;
   tagline: string;
   emoji: string;
+  /** Ícones no storage (webp): pequeno p/ listas, grande p/ destaque. */
+  small: string;
+  big: string;
   bullets: string[];
   /** Classes completas (Tailwind precisa vê-las inteiras). */
   grad: string;
@@ -43,6 +57,8 @@ export const MODES: Record<PveKind, ModeTheme> = {
     title: "Desafio de Resistência",
     tagline: "Quanto você aguenta? Batalhas seguidas, sem descanso.",
     emoji: "🛡️",
+    small: ASSET("pve/resistencia-small.webp"),
+    big: ASSET("pve/resistencia-big.webp"),
     bullets: ["Sem cooldown entre combates", "A cada 3 vitórias: −2% de atributos", "O adversário sobe de nível aos poucos", "Retire quando quiser (taxa de 10%)"],
     grad: "from-orange-600/40 via-red-700/25 to-slate-950",
     border: "border-orange-400/40",
@@ -54,10 +70,12 @@ export const MODES: Record<PveKind, ModeTheme> = {
   },
   DOPPELGANGER: {
     key: "DOPPELGANGER",
-    title: "Desafio Doppelgänger",
-    tagline: "Enfrente réplicas de equipes reais da Liga Semanal.",
+    title: "Desafio dos Clones",
+    tagline: "Enfrente clones de equipes reais da Liga Semanal.",
     emoji: "🪞",
-    bullets: ["Tudo da Resistência, mais…", "A cada 5 batalhas surge uma réplica", "Réplicas vêm das equipes dos jogadores", "Vitória contra réplica paga bônus"],
+    small: ASSET("pve/clones-small.webp"),
+    big: ASSET("pve/clones-big.webp"),
+    bullets: ["Tudo da Resistência, mais…", "A cada 5 batalhas surge um clone", "Clones vêm das equipes dos jogadores", "Vitória contra um clone paga bônus"],
     grad: "from-fuchsia-600/40 via-violet-700/25 to-slate-950",
     border: "border-fuchsia-400/40",
     text: "text-fuchsia-300",
