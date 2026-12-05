@@ -1,0 +1,143 @@
+/**
+ * Desafios PvE (Resistência + Doppelgänger) — regras puras, sem banco.
+ * Tudo que o balanceamento precisa mexer fica aqui, em um único objeto.
+ */
+import { JOHTO_BOXES, type JohtoBoxTier } from "@/lib/johto-reward-boxes";
+
+export const PVE_CONFIG = {
+  /** Participações por dia (BRT). Admin pode liberar mais pelo botão de teste. */
+  dailyRuns: 1,
+  /** Teto de batalhas: sem ele uma equipe forte acumularia banco sem fim. */
+  maxBattles: 60,
+  /** Debuff cumulativo na equipe do jogador: 2% a cada 3 batalhas, com teto. */
+  debuffEveryBattles: 3,
+  debuffStepPct: 0.02,
+  debuffCapPct: 0.3,
+  /** O adversário também escala: +1 nível a cada 2 batalhas (curva explícita). */
+  enemyLevelEveryBattles: 2,
+  enemyLevelCap: 30,
+  /** Taxa ao desistir (a "penalidade" não pode ser só para quem perde). */
+  quitFeePct: 0.1,
+  /** Perda do banco ao ser derrotado. */
+  defeatLossPct: 0.5,
+  /** Doppelgänger: a cada N batalhas vencidas aparece uma réplica. */
+  doppelEvery: 5,
+  /** Réplicas vêm das equipes escaladas na Liga Semanal nos últimos N dias (BRT). */
+  doppelWindowDays: 7,
+  /** Faixa de poder aceita ao escolher a réplica (relativa ao poder do jogador). */
+  doppelPowerBand: [0.6, 1.25] as const,
+  /** Moeda exclusiva: máximo que se pode ganhar por dia (saldo é persistente). */
+  dailyCoinCap: 1500,
+  /** Recompensas */
+  coinsPerWinBase: 6,
+  coinsPerWinGrowth: 1.5,
+  doppelCoinBonus: 40,
+} as const;
+
+export type PveKind = "RESISTENCIA" | "DOPPELGANGER";
+
+export const PVE_KIND_LABEL: Record<PveKind, string> = {
+  RESISTENCIA: "Desafio de Resistência",
+  DOPPELGANGER: "Desafio Doppelgänger",
+};
+
+/** Debuff (0..cap) aplicado nos stats da equipe do jogador. `battles` = batalhas já vencidas. */
+export function debuffPct(battles: number): number {
+  const steps = Math.floor(Math.max(0, battles) / PVE_CONFIG.debuffEveryBattles);
+  return Math.min(PVE_CONFIG.debuffCapPct, steps * PVE_CONFIG.debuffStepPct);
+}
+
+/** Níveis extras do adversário para a próxima batalha (a de número `battles + 1`). */
+export function enemyExtraLevels(battles: number): number {
+  return Math.min(PVE_CONFIG.enemyLevelCap, Math.floor(Math.max(0, battles) / PVE_CONFIG.enemyLevelEveryBattles));
+}
+
+/** A próxima batalha é uma réplica? (modo Doppelgänger, nas batalhas 5, 10, 15…) */
+export function isDoppelBattle(kind: PveKind, nextBattleNumber: number): boolean {
+  return kind === "DOPPELGANGER" && nextBattleNumber > 0 && nextBattleNumber % PVE_CONFIG.doppelEvery === 0;
+}
+
+/** Moedas da vitória de número `battleNumber` (1-based). */
+export function coinsForWin(battleNumber: number, doppel: boolean): number {
+  const base = Math.round(PVE_CONFIG.coinsPerWinBase + battleNumber * PVE_CONFIG.coinsPerWinGrowth);
+  return base + (doppel ? PVE_CONFIG.doppelCoinBonus : 0);
+}
+
+/** Resultado do banco ao encerrar: `kind` define a fração mantida. */
+export function settleBank(bank: number, how: "QUIT" | "DEFEAT"): { kept: number; lost: number } {
+  const pct = how === "QUIT" ? PVE_CONFIG.quitFeePct : PVE_CONFIG.defeatLossPct;
+  const lost = Math.floor(Math.max(0, bank) * pct);
+  return { kept: Math.max(0, bank) - lost, lost };
+}
+
+/** Corta o ganho para respeitar o limite diário de moeda. */
+export function applyDailyCap(alreadyEarnedToday: number, gain: number): { granted: number; capped: boolean } {
+  const room = Math.max(0, PVE_CONFIG.dailyCoinCap - Math.max(0, alreadyEarnedToday));
+  const granted = Math.min(Math.max(0, gain), room);
+  return { granted, capped: granted < gain };
+}
+
+/** Faixa de poder aceitável para uma réplica, dado o poder da equipe do jogador. */
+export function doppelPowerRange(playerPower: number): { min: number; max: number } {
+  return {
+    min: Math.floor(playerPower * PVE_CONFIG.doppelPowerBand[0]),
+    max: Math.ceil(playerPower * PVE_CONFIG.doppelPowerBand[1]),
+  };
+}
+
+// ── Itens de experiência (% do EXP necessário para o próximo nível) ─────────────
+
+export const EXP_ITEMS = [
+  { tier: 1, name: "Item de Experiência I", pct: 0.25, cost: 40 },
+  { tier: 2, name: "Item de Experiência II", pct: 0.6, cost: 90 },
+  { tier: 3, name: "Item de Experiência III", pct: 1.5, cost: 200 },
+  { tier: 4, name: "Item de Experiência IV", pct: 4, cost: 420 },
+] as const;
+export type ExpTier = (typeof EXP_ITEMS)[number]["tier"];
+
+export function expItem(tier: number) {
+  return EXP_ITEMS.find((i) => i.tier === tier) ?? null;
+}
+
+/** EXP concedido: % do que falta para o próximo nível (referência: expToNextLevel). */
+export function expItemAmount(tier: number, expToNext: number): number {
+  const item = expItem(tier);
+  return item ? Math.max(1, Math.round(expToNext * item.pct)) : 0;
+}
+
+/** Item de EXP garantido ao encerrar, proporcional ao banco final. */
+export function guaranteedExpTier(finalBank: number): ExpTier | null {
+  if (finalBank >= 600) return 4;
+  if (finalBank >= 300) return 3;
+  if (finalBank >= 120) return 2;
+  if (finalBank >= 40) return 1;
+  return null;
+}
+
+// ── Caixas da loja (reaproveitam as tabelas de drop das caixas de Johto) ───────
+
+export const PVE_BOXES: { id: string; tier: JohtoBoxTier; cost: number; name: string }[] = [
+  { id: "common", tier: "common", cost: 250, name: JOHTO_BOXES.common.name },
+  { id: "rare", tier: "rare", cost: 700, name: JOHTO_BOXES.rare.name },
+];
+
+export function pveBox(id: string) {
+  return PVE_BOXES.find((b) => b.id === id) ?? null;
+}
+
+/** Fallback de poder quando precisamos comparar equipes (soma dos stats principais + nível). */
+export function teamPower(members: { level: number; force: number; agility: number; instinct: number; vitality: number }[]): number {
+  return Math.round(members.reduce((s, m) => s + m.level * 4 + m.force + m.agility + m.instinct + m.vitality, 0));
+}
+
+/** Escolhe a réplica mais próxima do poder do jogador dentro da faixa; null = usar bot de reserva. */
+export function pickDoppel<T extends { power: number; playerId: string }>(
+  pool: T[],
+  playerId: string,
+  playerPower: number,
+  random: () => number = Math.random,
+): T | null {
+  const { min, max } = doppelPowerRange(playerPower);
+  const fits = pool.filter((s) => s.playerId !== playerId && s.power >= min && s.power <= max);
+  return fits.length ? fits[Math.floor(random() * fits.length)] : null;
+}

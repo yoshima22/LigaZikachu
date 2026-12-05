@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  applyDailyCap,
+  coinsForWin,
+  debuffPct,
+  enemyExtraLevels,
+  guaranteedExpTier,
+  isDoppelBattle,
+  pickDoppel,
+  PVE_CONFIG,
+  settleBank,
+} from "./config";
+
+test("debuff: 2% a cada 3 batalhas, com teto", () => {
+  assert.equal(debuffPct(0), 0);
+  assert.equal(debuffPct(2), 0);
+  assert.equal(debuffPct(3), 0.02);
+  assert.equal(debuffPct(30), 0.2);
+  assert.equal(debuffPct(500), PVE_CONFIG.debuffCapPct);
+});
+
+test("adversario escala e tem teto", () => {
+  assert.equal(enemyExtraLevels(0), 0);
+  assert.equal(enemyExtraLevels(10), 5);
+  assert.equal(enemyExtraLevels(9999), PVE_CONFIG.enemyLevelCap);
+});
+
+test("doppelganger so no modo certo e nos marcos", () => {
+  assert.equal(isDoppelBattle("RESISTENCIA", 5), false);
+  assert.equal(isDoppelBattle("DOPPELGANGER", 5), true);
+  assert.equal(isDoppelBattle("DOPPELGANGER", 6), false);
+  assert.equal(isDoppelBattle("DOPPELGANGER", 0), false);
+});
+
+test("desistir tambem tem taxa, derrota custa mais", () => {
+  const quit = settleBank(1000, "QUIT");
+  const defeat = settleBank(1000, "DEFEAT");
+  assert.equal(quit.kept + quit.lost, 1000);
+  assert.ok(quit.lost > 0 && defeat.lost > quit.lost);
+});
+
+test("limite diario corta o ganho", () => {
+  assert.deepEqual(applyDailyCap(0, 100), { granted: 100, capped: false });
+  const r = applyDailyCap(PVE_CONFIG.dailyCoinCap - 10, 100);
+  assert.equal(r.granted, 10);
+  assert.equal(r.capped, true);
+  assert.equal(applyDailyCap(PVE_CONFIG.dailyCoinCap + 5, 50).granted, 0);
+});
+
+test("moedas crescem e doppel paga bonus", () => {
+  assert.ok(coinsForWin(10, false) > coinsForWin(1, false));
+  assert.equal(coinsForWin(5, true) - coinsForWin(5, false), PVE_CONFIG.doppelCoinBonus);
+});
+
+test("item de exp garantido proporcional ao banco", () => {
+  assert.equal(guaranteedExpTier(10), null);
+  assert.equal(guaranteedExpTier(40), 1);
+  assert.equal(guaranteedExpTier(9999), 4);
+});
+
+test("pickDoppel respeita faixa e ignora o proprio jogador", () => {
+  const pool = [
+    { power: 1000, playerId: "a" },
+    { power: 100, playerId: "b" },
+    { power: 900, playerId: "me" },
+    { power: 5000, playerId: "c" },
+  ];
+  assert.equal(pickDoppel(pool, "me", 1000, () => 0)?.playerId, "a");
+  assert.equal(pickDoppel([{ power: 5000, playerId: "c" }], "me", 1000), null);
+  assert.equal(pickDoppel([], "me", 1000), null);
+});

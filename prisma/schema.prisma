@@ -5906,3 +5906,42 @@ model BlackFridayDraw {
 
   @@map("black_friday_draws")
 }
+
+// ── Desafios PvE (Resistência / Doppelgänger) — protótipo admin-only ──────────
+// Sem relações Prisma com Player (FK com cascade só no SQL) para não tocar no model Player.
+model PveChallengeAccount {
+  playerId     String   @id
+  coins        Int      @default(0) // moeda exclusiva, saldo persistente
+  earnedDay    String? // dia BRT (YYYY-MM-DD) do contador abaixo
+  earnedToday  Int      @default(0)
+  expItem1     Int      @default(0)
+  expItem2     Int      @default(0)
+  expItem3     Int      @default(0)
+  expItem4     Int      @default(0)
+  updatedAt    DateTime @updatedAt
+
+  @@map("pve_challenge_accounts")
+}
+
+model PveChallengeRun {
+  id            String    @id @default(cuid())
+  playerId      String
+  kind          String // RESISTENCIA | DOPPELGANGER
+  status        String    @default("ACTIVE") // ACTIVE | ENDED
+  outcome       String? // QUIT | DEFEAT | MAX
+  dayKey        String
+  countsDaily   Boolean   @default(true)
+  debug         Boolean   @default(false) // teste admin: sem SUS, sem moeda, sem limite diário
+  mascotIds     Json
+  battles       Int       @default(0) // vitórias
+  doppelWins    Int       @default(0)
+  bank          Int       @default(0)
+  settledCoins  Int       @default(0)
+  lastFight     Json?
+  createdAt     DateTime  @default(now())
+  endedAt       DateTime?
+
+  @@index([playerId, status])
+  @@index([playerId, dayKey])
+  @@map("pve_challenge_runs")
+}

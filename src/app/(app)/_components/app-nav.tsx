@@ -132,6 +132,14 @@ const combatLinks = [
     beta: true,
   },
   {
+    href: "/combates/desafios-pve",
+    label: "Desafios PvE",
+    icon: Swords,
+    adminOnly: true,
+    platformAdminOnly: true, // protótipo: só ADMIN, nunca GM
+    beta: true,
+  },
+  {
     href: "/combates/torre-dos-rebeldes",
     label: "Torre dos Rebeldes",
     icon: Swords,

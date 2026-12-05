@@ -470,7 +470,7 @@ function levelBand(level: number) {
   return { min, max: min + 4 };
 }
 
-function toArenaMascot(
+export function toArenaMascot(
   m: {
     id: string;
     playerId: string;
@@ -1688,6 +1688,17 @@ function buildBotOpponent(
     defenders,
     rewardRange: getBotRewardRange(band.max, diff.rewardMult),
     difficulty,
+  };
+}
+
+/** Desafios PvE: bot da equipe com níveis extras (curva de dificuldade própria), sem mexer na Arena Z. */
+export function buildPveChallengeOpponent(attackers: ArenaMascot[], extraLevels: number, tough = false) {
+  const base = getEffectiveTeamLevel(attackers) + Math.max(0, extraLevels) + (tough ? 4 : 0);
+  const band = levelBand(Math.max(1, base));
+  const size = Math.min(6, Math.max(1, attackers.length));
+  return {
+    botName: BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)],
+    defenders: Array.from({ length: size }, (_, i) => makeBotMascot(i + 1, band.min, band.max)),
   };
 }
 
