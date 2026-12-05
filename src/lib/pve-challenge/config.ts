@@ -138,8 +138,8 @@ export function guaranteedExpTier(finalBank: number): ExpTier | null {
 // ── Caixas da loja (reaproveitam as tabelas de drop das caixas de Johto) ───────
 
 export const PVE_BOXES: { id: string; tier: JohtoBoxTier; cost: number; name: string }[] = [
-  { id: "common", tier: "common", cost: 250, name: JOHTO_BOXES.common.name },
-  { id: "rare", tier: "rare", cost: 700, name: JOHTO_BOXES.rare.name },
+  { id: "common", tier: "common", cost: 1500, name: JOHTO_BOXES.common.name },
+  { id: "rare", tier: "rare", cost: 4000, name: JOHTO_BOXES.rare.name },
 ];
 
 export function pveBox(id: string) {
