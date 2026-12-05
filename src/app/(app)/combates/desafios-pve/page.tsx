@@ -17,14 +17,7 @@ export default async function DesafiosPvePage() {
   const state = await getPveState(player.id);
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-4 py-8">
-      <header className="space-y-1">
-        <p className="text-[11px] font-black uppercase tracking-widest text-amber-300">Protótipo · só admin</p>
-        <h1 className="text-3xl font-black text-white">Desafios PvE</h1>
-        <p className="text-sm text-slate-400">
-          Resistência e Doppelgänger usam o autobattle da Arena Z, sem cooldown. Uma participação por dia; desistir custa {PVE_CONFIG.quitFeePct * 100}% do banco e perder custa {PVE_CONFIG.defeatLossPct * 100}% (equipe vai ao SUS).
-        </p>
-      </header>
+    <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
       <PveClient initial={JSON.parse(JSON.stringify(state))} boxes={PVE_BOXES.map((b) => ({ id: b.id, name: b.name, cost: b.cost }))} />
       <Link href="/combates" className="text-xs font-bold text-[#FFCB05] hover:underline">← Voltar aos Combates</Link>
     </main>

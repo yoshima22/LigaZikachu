@@ -8,8 +8,8 @@ import { TypeChip, strongAgainst, weakAgainst } from "@/components/mascot/type-b
 
 const uniq = (list: string[]) => [...new Set(list)];
 
-function MascotInfoModal({ pokemonId, displayName, level, types, onClose }: {
-  pokemonId: number; displayName?: string; level?: number; types?: string[]; onClose: () => void;
+function MascotInfoModal({ pokemonId, displayName, level, types, spriteUrl, onClose }: {
+  pokemonId: number; displayName?: string; level?: number; types?: string[]; spriteUrl?: string; onClose: () => void;
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -29,7 +29,7 @@ function MascotInfoModal({ pokemonId, displayName, level, types, onClose }: {
       <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-slate-950 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-3 border-b border-white/10 p-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={getStaticSpriteUrl(pokemonId)} alt="" className="h-14 w-14 shrink-0 object-contain" style={{ imageRendering: "pixelated" }} />
+          <img src={spriteUrl || getStaticSpriteUrl(pokemonId)} alt="" className="h-14 w-14 shrink-0 object-contain" style={{ imageRendering: "pixelated" }} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-black text-white">{original}{level ? ` · Nv.${level}` : ""}</p>
             {showNickname && <p className="truncate text-[11px] text-slate-400">Apelido: “{displayName}”</p>}
@@ -56,8 +56,8 @@ function MascotInfoModal({ pokemonId, displayName, level, types, onClose }: {
 }
 
 /** Envolve qualquer trecho de replay: ao clicar abre nome original + vantagens/fraquezas de tipo. */
-export function MascotInfoTrigger({ pokemonId, displayName, level, types, className = "", children }: {
-  pokemonId?: number | null; displayName?: string; level?: number; types?: string[]; className?: string; children: ReactNode;
+export function MascotInfoTrigger({ pokemonId, displayName, level, types, spriteUrl, className = "", children }: {
+  pokemonId?: number | null; displayName?: string; level?: number; types?: string[]; spriteUrl?: string; className?: string; children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   if (!pokemonId) return <div className={className}>{children}</div>;
@@ -73,7 +73,7 @@ export function MascotInfoTrigger({ pokemonId, displayName, level, types, classN
       >
         {children}
       </div>
-      {open && <MascotInfoModal pokemonId={pokemonId} displayName={displayName} level={level} types={types} onClose={() => setOpen(false)} />}
+      {open && <MascotInfoModal pokemonId={pokemonId} displayName={displayName} level={level} types={types} spriteUrl={spriteUrl} onClose={() => setOpen(false)} />}
     </>
   );
 }

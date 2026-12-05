@@ -40,11 +40,11 @@ export async function pveStateAction() {
   return wrap(async () => getPveState((await adminPlayer()).id));
 }
 
-export async function pveStartAction(kind: PveKind, mascotIds: string[], opts: { debug?: boolean; startAt?: number } = {}) {
+export async function pveStartAction(kind: PveKind, mascotIds: string[], opts: { debug?: boolean; startAt?: number; roles?: Record<string, string> } = {}) {
   return wrap(async () => {
     const p = await adminPlayer();
     if (kind !== "RESISTENCIA" && kind !== "DOPPELGANGER") throw new Error("Modo inválido.");
-    await startRun(p.id, kind, mascotIds, { debug: !!opts.debug, startAt: Number(opts.startAt) || 0 });
+    await startRun(p.id, kind, mascotIds, { debug: !!opts.debug, startAt: Number(opts.startAt) || 0, roles: opts.roles });
     revalidatePath(PATH);
   });
 }

@@ -5933,6 +5933,7 @@ model PveChallengeRun {
   countsDaily   Boolean   @default(true)
   debug         Boolean   @default(false) // teste admin: sem SUS, sem moeda, sem limite diário
   mascotIds     Json
+  roles         Json? // mascotId -> postura
   battles       Int       @default(0) // vitórias
   doppelWins    Int       @default(0)
   bank          Int       @default(0)

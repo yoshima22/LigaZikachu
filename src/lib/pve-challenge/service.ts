@@ -16,7 +16,11 @@ import {
 } from "@/lib/arena-z";
 import { buildTrainingAbilityPlan } from "@/lib/arena-z-training-abilities";
 import { addExp } from "@/lib/mascot";
-import { expToNextLevel, getPokemonName } from "@/lib/mascot-data";
+import { expToNextLevel, getPokemonName, mascotTypes, PERSONALITY_LABEL } from "@/lib/mascot-data";
+import { getAbilityInfo, resolveAbilitySlug } from "@/lib/abilities";
+import { getStanceUnlockMap } from "@/lib/stance-unlocks";
+import { mascotStaticSprite, mascotSprite } from "./sprite";
+import type { ReplayLineMon, ReplayLogEntry } from "@/lib/replay-modern";
 import { rollJohtoBox, type JohtoReward } from "@/lib/johto-reward-boxes";
 import { grantJohtoRewards } from "@/lib/johto-reward-grant";
 import type { AbilityLineup } from "@/lib/abilities/combat";
@@ -41,16 +45,43 @@ import {
 type Tx = Prisma.TransactionClient;
 const lock = (tx: Tx, playerId: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"pve:" + playerId}))`;
 
-export type FightFrame = { t: number; a: string; actor: string; target: string; dmg: number; mine: boolean; adv: boolean };
+export type PveMascotCard = {
+  id: string;
+  pokemonId: number;
+  name: string;
+  species: string;
+  level: number;
+  sprite: string;
+  shiny: boolean;
+  eggType: string | null;
+  labStars: number;
+  personality: string;
+  personalityLabel: string;
+  types: string[];
+  stats: { force: number; agility: number; vitality: number; instinct: number; charisma: number };
+  preferredRole: string | null;
+  unlockedStances: string[];
+  ability: string | null;
+  /** Motivo de não poder entrar em desafio de verdade (o debug ignora). */
+  block: string | null;
+};
+
 export type FightView = {
   won: boolean;
   number: number;
   doppel: boolean;
   botName: string;
   coins: number;
-  frames: FightFrame[];
-  mine: { pokemonId: number; name: string; hp: number }[];
-  theirs: { pokemonId: number; name: string; hp: number }[];
+  replay: {
+    lineA: ReplayLineMon[];
+    lineB: ReplayLineMon[];
+    log: ReplayLogEntry[];
+    sprites: Record<string, string>;
+    sideA: string;
+    sideB: string;
+  };
+  mine: { pokemonId: number; name: string; level: number; hp: number }[];
+  theirs: { pokemonId: number; name: string; level: number; hp: number }[];
   /** Só em run de debug: números por trás da luta. */
   debug?: { debuffPct: number; enemyExtraLevels: number; source: string; enemyLevels: number[]; myLevels: number[] };
   ended: null | { outcome: string; kept: number; lost: number; granted: number; capped: boolean; expTier: number | null };
@@ -65,17 +96,18 @@ async function ensureAccount(tx: Tx | typeof prisma, playerId: string) {
 export async function getPveState(playerId: string) {
   const today = brtDayKey();
   const since = brtDayKey(new Date(Date.now() - PVE_CONFIG.doppelWindowDays * 86_400_000));
-  const [account, active, todayRuns, pool, mascots] = await Promise.all([
+  const [account, active, todayRuns, pool, mascots, stanceMap, history] = await Promise.all([
     ensureAccount(prisma, playerId),
     prisma.pveChallengeRun.findFirst({ where: { playerId, status: "ACTIVE" } }),
     prisma.pveChallengeRun.count({ where: { playerId, dayKey: today, countsDaily: true } }),
     prisma.weeklyMascotLeagueDailyTeam.count({ where: { battleDate: { gte: since }, playerId: { not: playerId } } }),
     prisma.mascot.findMany({
-      where: { playerId, arenaState: "FREE", bazarListed: false },
+      where: { playerId, bazarListed: false },
       orderBy: [{ level: "desc" }],
-      take: 120,
-      select: { id: true, pokemonId: true, nickname: true, level: true, restingUntil: true },
+      take: 600,
     }),
+    getStanceUnlockMap(playerId),
+    prisma.pveChallengeRun.findMany({ where: { playerId, status: "ENDED" }, orderBy: { endedAt: "desc" }, take: 10, select: { id: true, kind: true, outcome: true, battles: true, doppelWins: true, bank: true, settledCoins: true, debug: true, endedAt: true } }),
   ]);
   const earnedToday = account.earnedDay === today ? account.earnedToday : 0;
   const run = active
@@ -93,13 +125,40 @@ export async function getPveState(playerId: string) {
     nextDebuffPct: run ? debuffPct(run.battles) : 0,
     nextIsDoppel: run ? isDoppelBattle(run.kind, run.battles + 1) : false,
     maxBattles: PVE_CONFIG.maxBattles,
-    mascots: mascots
-      .filter((m) => !m.restingUntil || m.restingUntil <= new Date())
-      .map((m) => ({ id: m.id, pokemonId: m.pokemonId, name: m.nickname ?? getPokemonName(m.pokemonId), level: m.level })),
+    history: history.map((h) => ({ ...h, kind: h.kind as PveKind, endedAt: h.endedAt?.toISOString() ?? null })),
+    mascots: mascots.map((m): PveMascotCard => {
+      const now = new Date();
+      const slug = resolveAbilitySlug({ pokemonId: m.pokemonId, choice: m.abilityChoice, hiddenUnlocked: Boolean(m.hiddenAbilityUnlocked), mode: "REAL" });
+      const block =
+        m.arenaState === "INJURED" ? "Ferido — precisa de SUS"
+        : m.arenaState === "ARENA" ? "Em equipe da Arena"
+        : m.arenaState === "TRACE_HIDING" || m.arenaState === "TRACE_HUNTING" ? "Em Caçada de Rastros"
+        : m.restingUntil && m.restingUntil > now ? "Em repouso"
+        : null;
+      return {
+        id: m.id,
+        pokemonId: m.pokemonId,
+        name: m.nickname ?? m.speciesNameOverride ?? getPokemonName(m.pokemonId),
+        species: m.speciesNameOverride ?? getPokemonName(m.pokemonId),
+        level: m.level,
+        sprite: mascotSprite(m),
+        shiny: m.isShiny,
+        eggType: m.hatchedFromEggType ?? null,
+        labStars: m.labStars,
+        personality: m.personality,
+        personalityLabel: PERSONALITY_LABEL[m.personality] ?? m.personality,
+        types: mascotTypes(m),
+        stats: { force: m.statForce, agility: m.statAgility, vitality: m.statVitality, instinct: m.statInstinct, charisma: m.statCharisma ?? 10 },
+        preferredRole: m.preferredCombatRole,
+        unlockedStances: stanceMap[m.id] ?? [],
+        ability: slug ? (getAbilityInfo(slug)?.name ?? null) : null,
+        block,
+      };
+    }),
   };
 }
 
-export async function startRun(playerId: string, kind: PveKind, mascotIds: string[], opts: { debug?: boolean; startAt?: number } = {}) {
+export async function startRun(playerId: string, kind: PveKind, mascotIds: string[], opts: { debug?: boolean; startAt?: number; roles?: Record<string, string> } = {}) {
   const ids = [...new Set(mascotIds)];
   const debug = !!opts.debug;
   // Debug (admin): só confere a posse, sem exigir mascotes livres/descansados.
@@ -121,7 +180,7 @@ export async function startRun(playerId: string, kind: PveKind, mascotIds: strin
       if (used >= PVE_CONFIG.dailyRuns) throw new Error("Você já usou a participação de hoje.");
     }
     await ensureAccount(tx, playerId);
-    await tx.pveChallengeRun.create({ data: { playerId, kind, dayKey: today, mascotIds: ids, debug, countsDaily: !debug, battles: startAt } });
+    await tx.pveChallengeRun.create({ data: { playerId, kind, dayKey: today, mascotIds: ids, roles: Object.fromEntries(ids.map((id) => [id, normalizeCombatRole(opts.roles?.[id])])), debug, countsDaily: !debug, battles: startAt } });
   });
 }
 
@@ -190,14 +249,18 @@ export async function fightNext(playerId: string, runId: string): Promise<FightV
   const run0 = await prisma.pveChallengeRun.findUnique({ where: { id: runId } });
   if (!run0 || run0.playerId !== playerId || run0.status !== "ACTIVE") throw new Error("Desafio não encontrado.");
   const ids = run0.mascotIds as string[];
-  const mascots = await prisma.mascot.findMany({ where: { id: { in: ids }, playerId } });
+  const rows = await prisma.mascot.findMany({ where: { id: { in: ids }, playerId } });
+  const byRowId = new Map(rows.map((m) => [m.id, m]));
+  // Ordem de escolha = slot (define também a prioridade das habilidades).
+  const mascots = ids.map((id) => byRowId.get(id)).filter((m): m is NonNullable<typeof m> => !!m);
+  const roleMap = (run0.roles as Record<string, string> | null) ?? {};
   if (mascots.length !== ids.length) throw new Error("Algum mascote da equipe não está mais disponível.");
 
   const kind = run0.kind as PveKind;
   const number = run0.battles + 1;
   const doppel = isDoppelBattle(kind, number);
   const deb = debuffPct(run0.battles);
-  const attackers = mascots.map((m) => toArenaMascot({ ...m, combatRole: m.preferredCombatRole }, deb));
+  const attackers = mascots.map((m) => toArenaMascot({ ...m, combatRole: roleMap[m.id] ?? m.preferredCombatRole }, deb));
   const plan = buildTrainingAbilityPlan(mascots);
   let lineup: AbilityLineup = { ...plan.lineup };
 
@@ -205,6 +268,8 @@ export async function fightNext(playerId: string, runId: string): Promise<FightV
   let botName: string;
   let replica = false;
   let source = "bot";
+  const sprites: Record<string, string> = Object.fromEntries(mascots.map((m) => [m.id, mascotStaticSprite(m)]));
+  let abilityStatesB: Record<string, ReturnType<typeof buildTrainingAbilityPlan>["states"][string]> = {};
   if (doppel) {
     const pick = await pickLeagueReplica(playerId, teamPower(attackers));
     if (pick) {
@@ -215,6 +280,8 @@ export async function fightNext(playerId: string, runId: string): Promise<FightV
         const base = toArenaMascot({ ...m, combatRole: pick.roles[m.id] ?? m.preferredCombatRole });
         const id = `dop-${i}`;
         if (plan2.lineup[m.id]) lineup = { ...lineup, [id]: plan2.lineup[m.id] };
+        if (plan2.states[m.id]) abilityStatesB[id] = plan2.states[m.id];
+        sprites[id] = mascotStaticSprite(m);
         return { ...base, id, ownerId: null, name: `Réplica de ${base.name}` };
       });
       botName = "Doppelgänger";
@@ -234,9 +301,19 @@ export async function fightNext(playerId: string, runId: string): Promise<FightV
   const combat = runArenaCombat(attackers, defenders, { abilities: lineup });
   const won = combat.result === "ATTACKER_WIN";
   const coins = won ? coinsForWin(number, doppel) : 0;
-  const frames: FightFrame[] = combat.log
-    .filter((t) => t.action === "ATTACK" || t.action === "DEFEND" || t.action === "HEAL")
-    .map((t) => ({ t: t.turn, a: t.action, actor: t.actorName, target: t.targetName ?? "", dmg: t.damage ?? 0, mine: t.actorOwnerId !== null && t.actorOwnerId !== undefined, adv: !!t.advantageApplied }));
+  const log: ReplayLogEntry[] = combat.log
+    .filter((t) => t.action === "ATTACK" || t.action === "DEFEND" || t.action === "HEAL" || t.action === "ABILITY")
+    .map((t) => ({
+      turn: t.turn, actorId: t.actorId, targetId: t.targetId, action: t.action, attackerType: t.attackerType, damage: t.damage,
+      advantageApplied: t.advantageApplied, typeStep: t.typeStep, typeDelta: t.typeDelta, critical: t.critical, transform: t.transform ?? null,
+      multiplier: t.multiplier, actorRole: t.actorRole, targetRole: t.targetRole, effect: t.effect, targetHpAfter: t.targetHpAfter,
+      guardianIntercept: (t as { guardianIntercept?: { mascotId: string; damage: number } | null }).guardianIntercept ?? null,
+      debuffEvents: (t as { debuffEvents?: unknown[] | null }).debuffEvents ?? null,
+    }));
+  const line = (m: ArenaMascot, st?: { slug: string; state: string; factor: number; reason: string | null }, slot?: number): ReplayLineMon => ({
+    id: m.id, name: m.name, pokemonId: m.pokemonId, maxHp: m.hp, role: m.combatRole,
+    ability: st && st.state !== "NONE" ? { slug: st.slug, state: st.state, factor: st.factor, reason: st.reason, slot } : null,
+  });
 
   return prisma.$transaction(async (tx) => {
     await lock(tx, playerId);
@@ -261,10 +338,15 @@ export async function fightNext(playerId: string, runId: string): Promise<FightV
       }
     }
     const view: FightView = {
-      won, number, doppel: replica || doppel, botName, coins, frames, ended,
+      won, number, doppel: replica || doppel, botName, coins, ended,
+      replay: {
+        lineA: attackers.map((m, i) => line(m, plan.states[m.id], i + 1)),
+        lineB: defenders.map((m, i) => line(m, abilityStatesB[m.id], i + 1)),
+        log, sprites, sideA: "Sua equipe", sideB: botName,
+      },
       ...(run.debug ? { debug: { debuffPct: deb, enemyExtraLevels: enemyExtraLevels(run0.battles), source, enemyLevels: defenders.map((d) => d.level), myLevels: attackers.map((a) => a.level) } } : {}),
-      mine: attackers.map((m) => ({ pokemonId: m.pokemonId, name: m.name, hp: m.hp })),
-      theirs: defenders.map((m) => ({ pokemonId: m.pokemonId, name: m.name, hp: m.hp })),
+      mine: attackers.map((m) => ({ pokemonId: m.pokemonId, name: m.name, level: m.level, hp: m.hp })),
+      theirs: defenders.map((m) => ({ pokemonId: m.pokemonId, name: m.name, level: m.level, hp: m.hp })),
     };
     await tx.pveChallengeRun.update({ where: { id: runId }, data: { lastFight: { won, number, botName } } });
     return view;

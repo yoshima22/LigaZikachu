@@ -33,3 +33,12 @@ Implementado: **Desafio de Resistência**, **Desafio Doppelgänger**, **Loja PvE
 - Botão "Liberar nova participação (teste)" marca as runs de hoje como `countsDaily=false`.
 - Para abrir ao público: trocar o gate das actions/página, remover `adminOnly` do menu, avaliar o impacto na economia (ovos/caixas) e na carga de CPU/IO.
 - Pendente de verificação manual: jogar uma run completa no navegador (admin) e conferir SUS ao perder.
+
+## Atualização — UI nova (2026-12-05)
+
+- Página reorganizada em abas (Desafios / Loja PvE / Histórico / Regras), com os dois modos em cartões separados e tema próprio (laranja = Resistência, fúcsia = Doppelgänger). Transições por keyframes CSS em `pve-ui.tsx` (respeitam `prefers-reduced-motion`).
+- Escolha de equipe (`team-builder.tsx`): busca, ordenação, filtro por tipo e origem do ovo, paginação (12 por página), card com sprite (imagem customizada/shiny via `sprite.ts`), ovo, personalidade, tipos, atributos, postura, habilidade e bloqueio. Postura por mascote (`roles` na run), ordem = slot, ajuda de postura e análise de equipe reaproveitadas da Arena.
+- Luta (`run-stage.tsx`): replay moderno padrão (`ModernReplayModal` + `buildModernReplay`), igual Arena/Liga, com sprites customizados no canvas. O resultado e o banco só aparecem depois que o replay fecha (anti-spoiler); botão "Rever replay".
+- `MascotInfoTrigger` ganhou prop opcional `spriteUrl` (compatível com o uso antigo).
+- Migração extra: `20261205c_pve_roles.sql` (coluna `roles`).
+- Não há replay "clássico": só o moderno.

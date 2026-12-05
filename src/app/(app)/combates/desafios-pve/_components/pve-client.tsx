@@ -1,238 +1,231 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
-import {
-  pveBuyBoxAction,
-  pveBuyExpAction,
-  pveFightAction,
-  pveQuitAction,
-  pveResetTodayAction,
-  pveStartAction,
-  pveStateAction,
-  pveUseExpAction,
-} from "../actions";
-import type { FightView, getPveState } from "@/lib/pve-challenge/service";
+import { useState, useTransition } from "react";
+import { PVE_CONFIG, EXP_ITEMS } from "@/lib/pve-challenge/config";
 import type { PveKind } from "@/lib/pve-challenge/config";
+import type { getPveState } from "@/lib/pve-challenge/service";
+import { pveResetTodayAction, pveStartAction, pveStateAction } from "../actions";
+import { Bar, MODES, Panel, Pill, PveStyles, type ModeTheme } from "./pve-ui";
+import { RunStage } from "./run-stage";
+import { ShopPanel } from "./shop-panel";
+import { TeamBuilder } from "./team-builder";
 
 type State = Awaited<ReturnType<typeof getPveState>>;
-const sprite = (id: number) => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
-const FRAME_MS = 650;
+type Tab = "play" | "shop" | "history" | "rules";
+const TABS: { id: Tab; label: string; icon: string }[] = [
+  { id: "play", label: "Desafios", icon: "⚔️" },
+  { id: "shop", label: "Loja PvE", icon: "🛒" },
+  { id: "history", label: "Histórico", icon: "📜" },
+  { id: "rules", label: "Regras", icon: "📖" },
+];
+const OUTCOME: Record<string, { label: string; cls: string }> = {
+  QUIT: { label: "Desistiu", cls: "border-slate-500/50 text-slate-200" },
+  DEFEAT: { label: "Derrota", cls: "border-rose-400/50 bg-rose-400/10 text-rose-200" },
+  MAX: { label: "Completou!", cls: "border-emerald-400/50 bg-emerald-400/10 text-emerald-200" },
+};
 
 export function PveClient({ initial, boxes }: { initial: State; boxes: { id: string; name: string; cost: number }[] }) {
   const [s, setS] = useState<State>(initial);
-  const [kind, setKind] = useState<PveKind>("RESISTENCIA");
-  const [picked, setPicked] = useState<string[]>([]);
+  const [tab, setTab] = useState<Tab>("play");
+  const [building, setBuilding] = useState<PveKind | null>(null);
   const [debug, setDebug] = useState(false);
   const [startAt, setStartAt] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
-  const [fight, setFight] = useState<FightView | null>(null);
-  const [shown, setShown] = useState(0);
   const [busy, start] = useTransition();
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const playing = fight !== null && shown < fight.frames.length;
-  const revealed = fight && !playing; // resultado só aparece depois da animação
-
-  useEffect(() => {
-    if (!fight) return;
-    timer.current = setInterval(() => setShown((n) => n + 1), FRAME_MS);
-    return () => { if (timer.current) clearInterval(timer.current); };
-  }, [fight]);
-  useEffect(() => {
-    if (fight && shown >= fight.frames.length && timer.current) clearInterval(timer.current);
-  }, [fight, shown]);
 
   async function refresh() {
     const r = await pveStateAction();
     if (r.ok) setS(JSON.parse(JSON.stringify(r.data)));
   }
-  const run = (fn: () => Promise<void>) => start(async () => { setMsg(null); try { await fn(); } catch { setMsg("Erro inesperado."); } });
 
-  const onStart = () => run(async () => {
-    const r = await pveStartAction(kind, picked, { debug, startAt });
+  const onStart = (kind: PveKind, ids: string[], roles: Record<string, string>) => start(async () => {
+    setMsg(null);
+    const r = await pveStartAction(kind, ids, { debug, startAt, roles });
     if (!r.ok) return setMsg(r.error);
-    setPicked([]); setFight(null); await refresh();
+    setBuilding(null);
+    await refresh();
   });
-  const onFight = () => run(async () => {
-    if (!s.run) return;
-    const r = await pveFightAction(s.run.id);
-    if (!r.ok) return setMsg(r.error);
-    setShown(0); setFight(r.data);
-  });
-  const onNext = () => run(async () => { setFight(null); await refresh(); });
-  const onQuit = () => run(async () => {
-    if (!s.run || !confirm("Desistir agora? Uma parte do banco fica como taxa.")) return;
-    const r = await pveQuitAction(s.run.id);
-    if (!r.ok) return setMsg(r.error);
-    setMsg(`Encerrado: +${r.data.granted} moedas${r.data.capped ? " (limite diário atingido)" : ""}${r.data.expTier ? ` e Item de EXP ${r.data.expTier}` : ""}.`);
-    setFight(null); await refresh();
-  });
+
+  const runTheme = s.run ? MODES[s.run.kind] : null;
+  const usedUp = s.runsToday >= s.dailyRuns && !debug;
 
   return (
-    <div className="space-y-6">
-      <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-800 bg-slate-950/70 p-4 text-sm">
-        <span className="font-black text-amber-300">🪙 {s.coins} moedas PvE</span>
-        <span className="text-slate-400">Ganhas hoje: {s.earnedToday}/{s.dailyCap}</span>
-        <span className="text-slate-400">Participações hoje: {s.runsToday}/{s.dailyRuns}</span>
-        <span className="text-slate-400">Equipes da Liga Semanal (7 dias): {s.replicaPool}</span>
-        <button className="ml-auto rounded-lg border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:bg-slate-800" disabled={busy}
-          onClick={() => run(async () => { await pveResetTodayAction(); await refresh(); })}>Liberar nova participação (teste)</button>
-      </section>
-      {msg && <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">{msg}</p>}
+    <div className="pve-anim space-y-5">
+      <PveStyles />
 
-      {!s.run && (
-        <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
-          <div className="flex gap-2">
-            {(["RESISTENCIA", "DOPPELGANGER"] as const).map((k) => (
-              <button key={k} onClick={() => setKind(k)}
-                className={`rounded-lg px-3 py-2 text-sm font-bold ${kind === k ? "bg-amber-400 text-black" : "bg-slate-800 text-slate-300"}`}>
-                {k === "RESISTENCIA" ? "Resistência" : "Doppelgänger"}
-              </button>
-            ))}
+      {/* Hero + carteira */}
+      <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-indigo-900/60 via-slate-900 to-slate-950 p-5">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-56 w-56 rounded-full bg-amber-400/10 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-16 left-10 h-48 w-48 rounded-full bg-fuchsia-500/10 blur-3xl" />
+        <div className="relative flex flex-wrap items-center gap-4">
+          <div className="min-w-[220px] flex-1">
+            <Pill className="border-amber-400/50 bg-amber-400/10 text-amber-200">PROTÓTIPO · SÓ ADMIN</Pill>
+            <h1 className="mt-2 bg-gradient-to-r from-amber-200 via-white to-fuchsia-200 bg-clip-text text-3xl font-black text-transparent sm:text-4xl">Desafios PvE</h1>
+            <p className="mt-1 max-w-xl text-sm text-slate-300">Monte sua melhor equipe, aguente o máximo de batalhas e troque o banco por EXP e caixas. Qualidade da equipe vale mais que tempo online.</p>
           </div>
-          <p className="text-xs text-slate-400">
-            {kind === "RESISTENCIA" ? "Sobreviva a batalhas seguidas. A cada 3 vitórias a equipe perde 2% de atributos e o adversário sobe de nível." : "Igual à Resistência, mas a cada 5 batalhas surge a réplica de uma equipe escalada por outro jogador na Liga Semanal (sem equipe na sua faixa de poder, entra um bot reforçado)."}
-          </p>
-          <p className="text-xs font-bold text-slate-300">Escolha de 1 a 6 mascotes ({picked.length}/6) — a equipe fica travada até o fim.</p>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-            {s.mascots.map((m) => {
-              const on = picked.includes(m.id);
-              return (
-                <button key={m.id} onClick={() => setPicked((p) => (on ? p.filter((x) => x !== m.id) : p.length < 6 ? [...p, m.id] : p))}
-                  className={`rounded-xl border p-2 text-center text-[11px] ${on ? "border-amber-400 bg-amber-400/10" : "border-slate-800 bg-black/30"}`}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={sprite(m.pokemonId)} alt="" className="mx-auto h-12 w-12 object-contain" />
-                  <div className="truncate font-bold text-white">{m.name}</div>
-                  <div className="text-slate-400">Nv {m.level}</div>
-                </button>
-              );
-            })}
-          </div>
-          <label className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
-            <input type="checkbox" checked={debug} onChange={(e) => setDebug(e.target.checked)} />
-            Modo debug (sem limite diário, sem SUS e sem moedas; mostra os números de cada luta)
-            {debug && (
-              <span className="flex items-center gap-1">
-                começar na vitória
-                <input type="number" min={0} max={59} value={startAt} onChange={(e) => setStartAt(Number(e.target.value))} className="w-16 rounded border border-slate-700 bg-black/40 px-1 py-0.5" />
-                <span className="text-slate-500">(ex.: 4 → a próxima é Doppelgänger)</span>
-              </span>
-            )}
-          </label>
-          <button disabled={busy || picked.length === 0} onClick={onStart}
-            className="rounded-xl bg-amber-400 px-4 py-2 text-sm font-black text-black disabled:opacity-40">Iniciar desafio</button>
-        </section>
-      )}
-
-      {s.run && (
-        <section className="space-y-4 rounded-2xl border border-amber-400/30 bg-slate-950/70 p-4">
-          <div className="flex flex-wrap items-center gap-4 text-sm">
-            <span className="font-black text-white">{s.run.kind === "RESISTENCIA" ? "Resistência" : "Doppelgänger"}</span>
-            {s.run.debug && <span className="rounded bg-sky-500/20 px-2 py-0.5 text-xs font-bold text-sky-200">DEBUG</span>}
-            <span className="text-slate-300">Vitórias: {s.run.battles}/{s.maxBattles}</span>
-            <span className="text-amber-300">Banco: {s.run.bank} 🪙</span>
-            <span className="text-rose-300">Debuff atual: −{Math.round(s.nextDebuffPct * 100)}%</span>
-            {s.nextIsDoppel && !fight && <span className="rounded bg-fuchsia-500/20 px-2 py-0.5 text-xs font-bold text-fuchsia-200">Próxima: Doppelgänger</span>}
-          </div>
-
-          {fight && (
-            <div className="space-y-2 rounded-xl border border-slate-800 bg-black/30 p-3">
-              <p className="text-xs font-bold text-slate-300">Batalha {fight.number} vs {fight.botName}</p>
-              <div className="flex flex-wrap gap-1">
-                {fight.mine.map((m, i) => (<Unit key={i} m={m} />))}
-                <span className="self-center px-2 text-slate-500">vs</span>
-                {fight.theirs.map((m, i) => (<Unit key={i} m={m} />))}
-              </div>
-              {fight.debug && (
-                <p className="rounded bg-sky-500/10 p-2 text-[11px] text-sky-200">
-                  debug · debuff −{Math.round(fight.debug.debuffPct * 100)}% · inimigo +{fight.debug.enemyExtraLevels} níveis · origem: {fight.debug.source} · seus níveis [{fight.debug.myLevels.join(", ")}] vs [{fight.debug.enemyLevels.join(", ")}]
-                </p>
-              )}
-              <ul className="max-h-48 space-y-0.5 overflow-y-auto text-xs">
-                {fight.frames.slice(0, shown).map((f, i) => (
-                  <li key={i} className={f.mine ? "text-emerald-300" : "text-rose-300"}>
-                    T{f.t}: {f.actor} {f.a === "DEFEND" ? "defendeu" : f.a === "HEAL" ? `curou ${f.target}` : `atacou ${f.target} (−${f.dmg})`}{f.adv ? " ⚡" : ""}
-                  </li>
-                ))}
-              </ul>
-              {playing && <button className="text-xs text-slate-400 underline" onClick={() => setShown(fight.frames.length)}>Pular animação</button>}
-              {revealed && (
-                <div className={`rounded-lg p-3 text-sm font-black ${fight.won ? "bg-emerald-500/15 text-emerald-200" : "bg-rose-500/15 text-rose-200"}`}>
-                  {fight.won ? `Vitória! +${fight.coins} 🪙 no banco` : "Derrota — a equipe foi para o SUS."}
-                  {fight.ended && (
-                    <p className="mt-1 text-xs font-normal">
-                      Encerrado: banco {fight.ended.kept + fight.ended.lost} → +{fight.ended.granted} moedas (perdeu {fight.ended.lost}){fight.ended.capped ? " · limite diário atingido" : ""}{fight.ended.expTier ? ` · Item de EXP ${fight.ended.expTier}` : ""}
-                    </p>
-                  )}
-                </div>
-              )}
+          <div className="grid min-w-[220px] gap-2 text-sm">
+            <div className="flex items-center justify-between gap-6 rounded-2xl border border-amber-400/30 bg-black/40 px-4 py-2">
+              <span className="text-xs font-bold text-slate-300">Moedas PvE</span>
+              <span key={s.coins} className="text-xl font-black text-amber-300" style={{ animation: "pveCount .5s ease-out both" }}>🪙 {s.coins}</span>
             </div>
-          )}
-
-          <div className="flex gap-2">
-            {!fight && <button disabled={busy} onClick={onFight} className="rounded-xl bg-emerald-400 px-4 py-2 text-sm font-black text-black disabled:opacity-40">Lutar</button>}
-            {revealed && <button disabled={busy} onClick={onNext} className="rounded-xl bg-emerald-400 px-4 py-2 text-sm font-black text-black">Continuar</button>}
-            {!fight && <button disabled={busy} onClick={onQuit} className="rounded-xl border border-slate-600 px-4 py-2 text-sm font-bold text-slate-200">Desistir e resgatar</button>}
+            <div className="rounded-2xl border border-white/10 bg-black/30 px-4 py-2">
+              <p className="mb-1 flex justify-between text-[11px] font-bold text-slate-300"><span>Ganho de hoje</span><span>{s.earnedToday}/{s.dailyCap}</span></p>
+              <Bar value={s.earnedToday} max={s.dailyCap} label="Ganho diário" />
+            </div>
           </div>
-        </section>
-      )}
-
-      <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
-        <h2 className="text-lg font-black text-white">Loja PvE</h2>
-        {s.run && <p className="text-xs text-slate-500">A loja só abre depois que o desafio termina.</p>}
-        <div className="grid gap-2 sm:grid-cols-2">
-          {s.expItems.map((i) => (
-            <div key={i.tier} className="flex items-center gap-2 rounded-xl border border-slate-800 bg-black/30 p-3 text-sm">
-              <div className="flex-1">
-                <p className="font-bold text-white">{i.name}</p>
-                <p className="text-xs text-slate-400">{Math.round(i.pct * 100)}% do EXP do próximo nível · você tem {i.qty}</p>
-              </div>
-              <button disabled={busy || !!s.run} onClick={() => run(async () => { const r = await pveBuyExpAction(i.tier); if (!r.ok) setMsg(r.error); await refresh(); })}
-                className="rounded-lg bg-amber-400 px-3 py-1 text-xs font-black text-black disabled:opacity-40">{i.cost} 🪙</button>
-            </div>
-          ))}
-          {boxes.map((b) => (
-            <div key={b.id} className="flex items-center gap-2 rounded-xl border border-slate-800 bg-black/30 p-3 text-sm">
-              <div className="flex-1"><p className="font-bold text-white">{b.name}</p><p className="text-xs text-slate-400">Mesmas tabelas das caixas de Johto</p></div>
-              <button disabled={busy || !!s.run} onClick={() => run(async () => {
-                const r = await pveBuyBoxAction(b.id);
-                setMsg(r.ok ? `Caixa aberta: ${r.data.map((x) => `${x.quantity}× ${x.label}`).join(", ") || "vazia"}` : r.error);
-                await refresh();
-              })} className="rounded-lg bg-amber-400 px-3 py-1 text-xs font-black text-black disabled:opacity-40">{b.cost} 🪙</button>
-            </div>
-          ))}
         </div>
-        {s.expItems.some((i) => i.qty > 0) && (
-          <details className="text-xs text-slate-300">
-            <summary className="cursor-pointer font-bold">Usar item de EXP em um mascote</summary>
-            <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-6">
-              {s.mascots.slice(0, 24).map((m) => (
-                <div key={m.id} className="rounded-lg border border-slate-800 p-2 text-center">
-                  <div className="truncate font-bold text-white">{m.name}</div>
-                  <div className="mt-1 flex justify-center gap-1">
-                    {s.expItems.filter((i) => i.qty > 0).map((i) => (
-                      <button key={i.tier} disabled={busy} onClick={() => run(async () => {
-                        const r = await pveUseExpAction(i.tier, m.id);
-                        setMsg(r.ok ? `+${r.data} EXP em ${m.name}.` : r.error); await refresh();
-                      })} className="rounded bg-slate-700 px-1.5 py-0.5">I{i.tier}</button>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </details>
+      </div>
+
+      {/* Abas */}
+      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-white/10 bg-slate-950/70 p-1.5" role="tablist">
+        {TABS.map((t) => (
+          <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => { setTab(t.id); setMsg(null); }}
+            className={`flex-1 rounded-xl px-3 py-2 text-sm font-bold transition ${tab === t.id ? "bg-amber-400 text-black shadow" : "text-slate-300 hover:bg-white/5"}`}>
+            <span className="mr-1">{t.icon}</span>{t.label}
+          </button>
+        ))}
+      </div>
+
+      {msg && <p role="status" className="pve-anim rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100" style={{ animation: "pvePop .35s ease-out both" }}>{msg}</p>}
+
+      <div key={`${tab}-${building ?? ""}-${s.run?.id ?? ""}`} className="pve-anim" style={{ animation: "pveFadeUp .45s ease-out both" }}>
+        {tab === "play" && (
+          s.run && runTheme ? (
+            <RunStage state={s} theme={runTheme} onRefresh={refresh} notify={setMsg} />
+          ) : building ? (
+            <TeamBuilder mascots={s.mascots} theme={MODES[building]} debug={debug} busy={busy} onStart={(ids, roles) => onStart(building, ids, roles)} onBack={() => setBuilding(null)} />
+          ) : (
+            <ModeSelect state={s} debug={debug} usedUp={usedUp} onPick={setBuilding} />
+          )
         )}
-      </section>
+        {tab === "shop" && <ShopPanel state={s} boxes={boxes} onRefresh={refresh} notify={setMsg} />}
+        {tab === "history" && <History state={s} />}
+        {tab === "rules" && <Rules />}
+      </div>
+
+      {/* Ferramentas de admin */}
+      <details className="rounded-2xl border border-sky-400/20 bg-sky-400/5 p-3 text-sm text-slate-300">
+        <summary className="cursor-pointer text-xs font-black uppercase tracking-widest text-sky-300">🛠️ Ferramentas de admin / debug</summary>
+        <div className="mt-3 flex flex-wrap items-center gap-4">
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={debug} onChange={(e) => setDebug(e.target.checked)} />
+            Modo debug na próxima run (sem limite diário, sem SUS e sem moedas; mostra os números da luta)
+          </label>
+          {debug && (
+            <label className="flex items-center gap-1.5 text-xs">
+              começar na vitória
+              <input type="number" min={0} max={59} value={startAt} onChange={(e) => setStartAt(Number(e.target.value))} className="w-16 rounded border border-slate-700 bg-black/40 px-1 py-0.5" />
+              <span className="text-slate-500">(4 → próxima é réplica)</span>
+            </label>
+          )}
+          <button disabled={busy} className="rounded-lg border border-slate-600 px-3 py-1.5 text-xs font-bold hover:bg-slate-800"
+            onClick={() => start(async () => { await pveResetTodayAction(); await refresh(); setMsg("Participação de hoje liberada."); })}>
+            Liberar nova participação
+          </button>
+        </div>
+      </details>
     </div>
   );
 }
 
-function Unit({ m }: { m: { pokemonId: number; name: string } }) {
+function ModeSelect({ state, debug, usedUp, onPick }: { state: State; debug: boolean; usedUp: boolean; onPick: (k: PveKind) => void }) {
   return (
-    <div className="w-16 text-center">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={sprite(m.pokemonId)} alt={m.name} className="mx-auto h-10 w-10 object-contain" />
-      <div className="truncate text-[10px] text-slate-300" title={m.name}>{m.name}</div>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+        <Pill className="border-white/15 bg-white/5">Participações hoje {state.runsToday}/{state.dailyRuns}</Pill>
+        <Pill className="border-white/15 bg-white/5">Equipes da Liga Semanal (7 dias): {state.replicaPool}</Pill>
+        {debug && <Pill className="border-sky-400/50 bg-sky-400/15 text-sky-200">Debug ligado</Pill>}
+      </div>
+      {usedUp && <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">Você já usou a participação de hoje. Volte amanhã (ou libere uma nova nas ferramentas de admin).</p>}
+      <div className="grid gap-4 md:grid-cols-2">
+        {(Object.values(MODES) as ModeTheme[]).map((m, i) => (
+          <div key={m.key} className={`pve-anim group relative overflow-hidden rounded-3xl border ${m.border} bg-gradient-to-br ${m.grad} p-5 transition hover:-translate-y-1`} style={{ animation: `pveFadeUp .5s ease-out ${i * 120}ms both` }}>
+            <div className="pointer-events-none absolute -right-6 -top-6 select-none text-[9rem] leading-none opacity-10 transition group-hover:scale-110 group-hover:opacity-20">{m.emoji}</div>
+            <div className="relative space-y-3">
+              <p className="text-4xl" style={{ animation: "pveFloat 3s ease-in-out infinite" }}>{m.emoji}</p>
+              <h2 className="text-2xl font-black text-white">{m.title}</h2>
+              <p className={`text-sm font-semibold ${m.text}`}>{m.tagline}</p>
+              <ul className="space-y-1 text-sm text-slate-200">
+                {m.bullets.map((b) => <li key={b} className="flex gap-2"><span className={m.text}>▸</span>{b}</li>)}
+              </ul>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                <Pill className="border-white/15 bg-black/30 text-slate-200">até {PVE_CONFIG.maxBattles} batalhas</Pill>
+                <Pill className="border-white/15 bg-black/30 text-slate-200">1 a 6 mascotes</Pill>
+                {m.key === "DOPPELGANGER" && <Pill className="border-white/15 bg-black/30 text-slate-200">réplica a cada {PVE_CONFIG.doppelEvery}</Pill>}
+              </div>
+              <button disabled={usedUp} onClick={() => onPick(m.key)} className={`mt-2 w-full rounded-xl px-4 py-3 text-sm font-black transition disabled:opacity-40 ${m.solid}`}>
+                Escolher equipe →
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function History({ state }: { state: State }) {
+  if (state.history.length === 0) return <Panel><p className="py-8 text-center text-sm text-slate-500">Nenhum desafio concluído ainda.</p></Panel>;
+  return (
+    <div className="space-y-2">
+      {state.history.map((h, i) => {
+        const t = MODES[h.kind];
+        const o = OUTCOME[h.outcome ?? "QUIT"] ?? OUTCOME.QUIT;
+        return (
+          <div key={h.id} className="pve-anim flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-slate-950/70 p-3" style={{ animation: `pveSlideIn .35s ease-out ${i * 40}ms both` }}>
+            <span className="text-2xl">{t.emoji}</span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-black text-white">{t.title}{h.debug ? " · debug" : ""}</p>
+              <p className="text-[11px] text-slate-400">{h.endedAt ? new Date(h.endedAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : ""}</p>
+            </div>
+            <Pill className={o.cls}>{o.label}</Pill>
+            <span className="text-xs text-slate-300">{h.battles} vitórias{h.kind === "DOPPELGANGER" ? ` · ${h.doppelWins} réplicas` : ""}</span>
+            <span className="text-xs font-black text-amber-300">+{h.settledCoins} 🪙</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Rules() {
+  const rows = [3, 9, 15, 30].map((n) => `${n} vitórias → −${Math.round(Math.min(PVE_CONFIG.debuffCapPct, Math.floor(n / PVE_CONFIG.debuffEveryBattles) * PVE_CONFIG.debuffStepPct) * 100)}%`);
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <Panel>
+        <h3 className="mb-2 font-black text-white">Como funciona</h3>
+        <ul className="space-y-1.5 text-sm text-slate-300">
+          <li>• Uma participação por dia, com a equipe escolhida de 1 a 6 mascotes.</li>
+          <li>• Luta a luta, sem cooldown. Cada vitória soma moedas ao banco.</li>
+          <li>• O adversário sobe +1 nível a cada {PVE_CONFIG.enemyLevelEveryBattles} vitórias.</li>
+          <li>• Sua equipe perde {Math.round(PVE_CONFIG.debuffStepPct * 100)}% de atributos a cada {PVE_CONFIG.debuffEveryBattles} vitórias (máx. {Math.round(PVE_CONFIG.debuffCapPct * 100)}%).</li>
+          <li>• Máximo de {PVE_CONFIG.maxBattles} batalhas; completar não tem taxa.</li>
+        </ul>
+        <p className="mt-3 text-[11px] text-slate-500">Exemplos de debuff: {rows.join(" · ")}</p>
+      </Panel>
+      <Panel delay={80}>
+        <h3 className="mb-2 font-black text-white">Terminando o desafio</h3>
+        <ul className="space-y-1.5 text-sm text-slate-300">
+          <li>• <b>Desistir:</b> {Math.round(PVE_CONFIG.quitFeePct * 100)}% do banco fica como taxa.</li>
+          <li>• <b>Derrota:</b> perde {Math.round(PVE_CONFIG.defeatLossPct * 100)}% do banco e a equipe vai ao SUS.</li>
+          <li>• O restante vira Moedas PvE (limite de {PVE_CONFIG.dailyCoinCap} por dia) e ainda rende 1 Item de EXP conforme o tamanho do banco.</li>
+        </ul>
+      </Panel>
+      <Panel delay={160}>
+        <h3 className="mb-2 font-black text-fuchsia-200">🪞 Doppelgänger</h3>
+        <ul className="space-y-1.5 text-sm text-slate-300">
+          <li>• A cada {PVE_CONFIG.doppelEvery} batalhas surge a réplica de uma equipe escalada por outro jogador na Liga Semanal (últimos {PVE_CONFIG.doppelWindowDays} dias).</li>
+          <li>• A réplica tem espécies, níveis, atributos, habilidades e posturas do time original.</li>
+          <li>• Vencer a réplica paga +{PVE_CONFIG.doppelCoinBonus} moedas. Sem equipe na sua faixa de poder, entra um bot reforçado.</li>
+        </ul>
+      </Panel>
+      <Panel delay={240}>
+        <h3 className="mb-2 font-black text-white">🛒 Loja PvE</h3>
+        <ul className="space-y-1.5 text-sm text-slate-300">
+          <li>• Só abre fora de um desafio. O saldo é persistente.</li>
+          {EXP_ITEMS.map((i) => <li key={i.tier}>• {i.name}: {Math.round(i.pct * 100)}% do EXP do próximo nível — {i.cost} 🪙</li>)}
+        </ul>
+      </Panel>
     </div>
   );
 }

@@ -1,0 +1,163 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import { Film, Flag, Swords } from "lucide-react";
+import { ModernReplayModal } from "@/components/replay/modern-replay-modal";
+import { buildModernReplay } from "@/lib/replay-modern";
+import { getCombatRoleLabel, normalizeCombatRole } from "@/lib/combat-roles";
+import { PVE_CONFIG } from "@/lib/pve-challenge/config";
+import type { FightView, PveMascotCard, getPveState } from "@/lib/pve-challenge/service";
+import { pveFightAction, pveQuitAction } from "../actions";
+import { Bar, Panel, Pill, type ModeTheme } from "./pve-ui";
+
+type State = Awaited<ReturnType<typeof getPveState>>;
+
+export function RunStage({
+  state, theme, onRefresh, notify,
+}: {
+  state: State;
+  theme: ModeTheme;
+  onRefresh: () => Promise<void>;
+  notify: (m: string | null) => void;
+}) {
+  const run = state.run!;
+  const [fight, setFight] = useState<FightView | null>(null);
+  const [replayOpen, setReplayOpen] = useState(false);
+  const [busy, start] = useTransition();
+  const [fighting, setFighting] = useState(false);
+
+  const team = useMemo(() => {
+    const byId = new Map(state.mascots.map((m) => [m.id, m]));
+    return run.mascotIds.map((id) => byId.get(id)).filter((m): m is PveMascotCard => !!m);
+  }, [state.mascots, run.mascotIds]);
+
+  const replay = useMemo(() => {
+    if (!fight) return null;
+    const r = fight.replay;
+    const data = buildModernReplay(r.lineA, r.lineB, r.log, {
+      winnerName: fight.won ? r.sideA : r.sideB,
+      sideNames: { A: r.sideA, B: r.sideB },
+    });
+    // Imagens customizadas (e shiny) entram no canvas no lugar do sprite padrão.
+    data.teams = data.teams.map((c) => (r.sprites[c.id] ? { ...c, sprite: r.sprites[c.id] } : c));
+    return data;
+  }, [fight]);
+
+  const onFight = () => start(async () => {
+    notify(null);
+    setFighting(true);
+    const r = await pveFightAction(run.id);
+    setFighting(false);
+    if (!r.ok) return notify(r.error);
+    setFight(r.data);
+    setReplayOpen(true); // o resultado só aparece depois que o replay fecha
+  });
+  const onContinue = () => start(async () => { setFight(null); await onRefresh(); });
+  const onQuit = () => start(async () => {
+    if (!confirm(`Desistir agora? ${PVE_CONFIG.quitFeePct * 100}% do banco fica como taxa.`)) return;
+    const r = await pveQuitAction(run.id);
+    if (!r.ok) return notify(r.error);
+    const e = r.data;
+    notify(e.granted > 0 || e.expTier ? `Encerrado: +${e.granted} moedas${e.capped ? " (limite diário)" : ""}${e.expTier ? ` e 1 Item de EXP ${e.expTier}` : ""}.` : "Desafio encerrado.");
+    await onRefresh();
+  });
+
+  const showResult = fight && !replayOpen;
+  const debuff = Math.round(state.nextDebuffPct * 100);
+
+  return (
+    <div className="space-y-4">
+      <Panel className={`overflow-hidden border ${theme.border} bg-gradient-to-br ${theme.grad}`}>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-3xl" style={{ animation: "pveFloat 3s ease-in-out infinite" }}>{theme.emoji}</span>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-xl font-black text-white">{theme.title}</h2>
+            <p className="text-xs text-slate-300">Batalha {run.battles + 1} · {run.battles} vitória{run.battles === 1 ? "" : "s"}</p>
+          </div>
+          {run.debug && <Pill className="border-sky-400/50 bg-sky-400/15 text-sky-200">DEBUG</Pill>}
+          {state.nextIsDoppel && !fight && <Pill className="border-fuchsia-400/60 bg-fuchsia-500/20 text-fuchsia-100" title="Próxima luta é contra uma réplica"><span style={{ animation: "pveGlow 1.6s infinite", ["--glow" as string]: theme.glow }}>🪞 Próxima: réplica!</span></Pill>}
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div>
+            <p className="mb-1 flex justify-between text-[11px] font-bold text-slate-300"><span>Progresso</span><span>{run.battles}/{state.maxBattles}</span></p>
+            <Bar value={run.battles} max={state.maxBattles} className="bg-emerald-400" label="Progresso" />
+          </div>
+          <div>
+            <p className="mb-1 flex justify-between text-[11px] font-bold text-slate-300"><span>Debuff nos atributos</span><span className="text-rose-300">−{debuff}%</span></p>
+            <Bar value={debuff} max={Math.round(PVE_CONFIG.debuffCapPct * 100)} className="bg-rose-400" label="Debuff" />
+          </div>
+          <div className="text-right">
+            <p className="text-[11px] font-bold text-slate-300">Banco de recompensas</p>
+            <p key={run.bank} className="text-2xl font-black text-amber-300" style={{ animation: "pveCount .5s ease-out both" }}>🪙 {run.bank}</p>
+          </div>
+        </div>
+      </Panel>
+
+      <Panel delay={80}>
+        <p className="mb-2 text-[11px] font-black uppercase tracking-widest text-slate-400">Equipe em campo</p>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          {team.map((m, i) => (
+            <div key={m.id} className="pve-anim rounded-xl border border-white/10 bg-black/30 p-2 text-center" style={{ animation: `pveFadeUp .4s ease-out ${i * 60}ms both` }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={m.sprite} alt={m.name} className="mx-auto h-14 w-14 object-contain" style={{ imageRendering: "pixelated", animation: `pveFloat ${3 + (i % 3) * 0.5}s ease-in-out infinite` }} />
+              <p className="truncate text-xs font-bold text-white">{m.name}</p>
+              <p className="text-[10px] text-slate-400">Nv. {m.level} · {getCombatRoleLabel(normalizeCombatRole(m.preferredRole))}</p>
+            </div>
+          ))}
+        </div>
+      </Panel>
+
+      {showResult && (
+        <Panel className={`border ${fight.won ? "border-emerald-400/40 bg-emerald-500/10" : "border-rose-400/40 bg-rose-500/10"}`} >
+          <div style={{ animation: "pvePop .5s ease-out both" }}>
+            <p className={`text-2xl font-black ${fight.won ? "text-emerald-300" : "text-rose-300"}`}>{fight.won ? "🏆 Vitória!" : "💀 Derrota"}</p>
+            <p className="text-sm text-slate-300">
+              Batalha {fight.number} contra {fight.botName}.{fight.won ? ` +${fight.coins} 🪙 no banco.` : " A equipe foi encaminhada ao SUS."}
+            </p>
+            {fight.ended && (
+              <div className="mt-3 grid gap-2 rounded-xl border border-white/10 bg-black/30 p-3 text-xs text-slate-200 sm:grid-cols-4">
+                <div><p className="text-slate-500">Banco final</p><p className="font-black">{fight.ended.kept + fight.ended.lost}</p></div>
+                <div><p className="text-slate-500">Perdido</p><p className="font-black text-rose-300">−{fight.ended.lost}</p></div>
+                <div><p className="text-slate-500">Moedas recebidas</p><p className="font-black text-amber-300">+{fight.ended.granted}{fight.ended.capped ? " (limite)" : ""}</p></div>
+                <div><p className="text-slate-500">Item de EXP</p><p className="font-black">{fight.ended.expTier ? `Nível ${fight.ended.expTier}` : "—"}</p></div>
+              </div>
+            )}
+            {fight.debug && (
+              <p className="mt-3 rounded-lg bg-sky-500/10 p-2 text-[11px] text-sky-200">
+                debug · debuff −{Math.round(fight.debug.debuffPct * 100)}% · inimigo +{fight.debug.enemyExtraLevels} níveis · origem: {fight.debug.source} · níveis {fight.debug.myLevels.join("/")} vs {fight.debug.enemyLevels.join("/")}
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button onClick={() => setReplayOpen(true)} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-600 px-4 py-2 text-sm font-bold text-slate-200 hover:bg-slate-800"><Film size={14} /> Rever replay</button>
+              <button disabled={busy} onClick={onContinue} className={`rounded-xl px-5 py-2 text-sm font-black ${theme.solid}`}>{fight.ended ? "Concluir" : "Próxima batalha →"}</button>
+            </div>
+          </div>
+        </Panel>
+      )}
+
+      {!fight && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            disabled={busy}
+            onClick={onFight}
+            className={`pve-anim inline-flex items-center gap-2 rounded-2xl px-8 py-4 text-lg font-black shadow-lg transition hover:scale-[1.03] disabled:opacity-60 ${theme.solid}`}
+            style={{ animation: "pveGlow 2.4s infinite", ["--glow" as string]: theme.glow }}
+          >
+            <Swords size={20} /> {fighting ? "Preparando a batalha…" : "Lutar"}
+          </button>
+          <button disabled={busy} onClick={onQuit} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-600 px-4 py-3 text-sm font-bold text-slate-200 hover:bg-slate-800"><Flag size={14} /> Desistir e resgatar</button>
+          <p className="text-[11px] text-slate-500">Derrota: perde {PVE_CONFIG.defeatLossPct * 100}% do banco e a equipe vai ao SUS.</p>
+        </div>
+      )}
+
+      {replayOpen && replay && fight && (
+        <ModernReplayModal
+          data={replay}
+          title={`Batalha ${fight.number} — ${fight.botName}`}
+          subtitle={`${theme.title}${fight.doppel ? " · réplica" : ""}`}
+          onClose={() => setReplayOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
