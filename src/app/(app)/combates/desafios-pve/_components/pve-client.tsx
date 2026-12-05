@@ -133,8 +133,8 @@ function ModeSelect({ state, debug, usedUp, onPick }: { state: State; debug: boo
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
-        <Pill className="border-white/15 bg-white/5">Participações hoje {state.runsToday}/{state.dailyRuns}</Pill>
-        <Pill className="border-white/15 bg-white/5">Equipes da Liga Semanal (7 dias): {state.replicaPool}</Pill>
+        <div className={`flex items-center gap-3 rounded-2xl border px-4 py-2 ${state.runsToday >= state.dailyRuns ? "border-rose-400/50 bg-rose-500/15" : "border-emerald-400/50 bg-emerald-500/15"}`}><span className="text-3xl font-black text-white">{Math.max(0, state.dailyRuns - state.runsToday)}<span className="text-lg text-slate-300">/{state.dailyRuns}</span></span><span className="text-xs font-bold leading-tight text-slate-200">participação(ões)<br />restante(s) hoje<br /><span className="font-normal text-slate-400">renova à meia-noite (BRT)</span></span></div>
+        <Pill className="border-white/15 bg-white/5">Equipes da Liga Semanal disponíveis: {state.replicaPool}</Pill>
         {debug && <Pill className="border-sky-400/50 bg-sky-400/15 text-sky-200">Debug ligado</Pill>}
       </div>
       {usedUp && <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">Você já usou a participação de hoje. Volte amanhã (ou libere uma nova nas ferramentas de admin).</p>}
@@ -202,6 +202,7 @@ function Rules() {
           <li>• O adversário sobe +1 nível a cada {PVE_CONFIG.enemyLevelEveryBattles} vitórias.</li>
           <li>• Sua equipe perde {Math.round(PVE_CONFIG.debuffStepPct * 100)}% de atributos a cada {PVE_CONFIG.debuffEveryBattles} vitórias (máx. {Math.round(PVE_CONFIG.debuffCapPct * 100)}%).</li>
           <li>• Máximo de {PVE_CONFIG.maxBattles} batalhas; completar não tem taxa.</li>
+          <li>• <b>Virou a meia-noite?</b> O desafio em andamento continua valendo e não expira. Ele conta como participação do dia em que começou, então a de hoje já renova; o limite diário de moedas vale pelo dia em que você encerrar.</li>
         </ul>
         <p className="mt-3 text-[11px] text-slate-500">Exemplos de debuff: {rows.join(" · ")}</p>
       </Panel>
@@ -216,7 +217,8 @@ function Rules() {
       <Panel delay={160}>
         <h3 className="mb-2 flex items-center gap-2 font-black text-fuchsia-200"><ModeIcon theme={MODES.DOPPELGANGER} px={28} /> Desafio dos Clones</h3>
         <ul className="space-y-1.5 text-sm text-slate-300">
-          <li>• A cada {PVE_CONFIG.doppelEvery} batalhas surge o clone de uma equipe escalada por outro jogador na Liga Semanal (últimos {PVE_CONFIG.doppelWindowDays} dias).</li>
+          <li>• A cada {PVE_CONFIG.doppelEvery} batalhas surge o clone de uma equipe escalada por outro jogador em qualquer Liga Semanal, atual ou passada.</li>
+          <li>• O clone pode vir de qualquer Liga Semanal já realizada, com as posturas que o jogador usou (mesmo as que você ainda não liberou). O resto do desafio segue igual: debuffs em você e inimigos crescendo.</li>
           <li>• O clone tem espécies, níveis, atributos, habilidades e posturas do time original.</li>
           <li>• Vencer o clone paga +{PVE_CONFIG.doppelCoinBonus} moedas. Sem equipe na sua faixa de poder, entra um bot reforçado.</li>
         </ul>

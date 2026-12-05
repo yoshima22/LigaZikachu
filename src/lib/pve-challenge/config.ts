@@ -23,7 +23,6 @@ export const PVE_CONFIG = {
   /** Doppelgänger: a cada N batalhas vencidas aparece uma réplica. */
   doppelEvery: 5,
   /** Réplicas vêm das equipes escaladas na Liga Semanal nos últimos N dias (BRT). */
-  doppelWindowDays: 7,
   /** Faixa de poder aceita ao escolher a réplica (relativa ao poder do jogador). */
   doppelPowerBand: [0.6, 1.25] as const,
   /** Moeda exclusiva: máximo que se pode ganhar por dia (saldo é persistente). */

@@ -95,12 +95,11 @@ async function ensureAccount(tx: Tx | typeof prisma, playerId: string) {
 
 export async function getPveState(playerId: string) {
   const today = brtDayKey();
-  const since = brtDayKey(new Date(Date.now() - PVE_CONFIG.doppelWindowDays * 86_400_000));
   const [account, active, todayRuns, pool, mascots, stanceMap, history] = await Promise.all([
     ensureAccount(prisma, playerId),
     prisma.pveChallengeRun.findFirst({ where: { playerId, status: "ACTIVE" } }),
     prisma.pveChallengeRun.count({ where: { playerId, dayKey: today, countsDaily: true } }),
-    prisma.weeklyMascotLeagueDailyTeam.count({ where: { battleDate: { gte: since }, playerId: { not: playerId } } }),
+    prisma.weeklyMascotLeagueDailyTeam.count({ where: { playerId: { not: playerId } } }),
     prisma.mascot.findMany({
       where: { playerId, bazarListed: false },
       orderBy: [{ level: "desc" }],
@@ -220,11 +219,11 @@ export async function quitRun(playerId: string, runId: string) {
 
 /** Equipe real escalada na Liga Semanal (últimos dias), de outro jogador, na faixa de poder do jogador. */
 async function pickLeagueReplica(playerId: string, playerPower: number) {
-  const since = brtDayKey(new Date(Date.now() - PVE_CONFIG.doppelWindowDays * 86_400_000));
+  // Todo o histórico da Liga Semanal (não só a semana atual); a amostra mais recente de 1500 equipes.
   const teams = await prisma.weeklyMascotLeagueDailyTeam.findMany({
-    where: { battleDate: { gte: since }, playerId: { not: playerId } },
+    where: { playerId: { not: playerId } },
     orderBy: { battleDate: "desc" },
-    take: 400,
+    take: 1500,
     select: { playerId: true, mascotIdsJson: true, rolesJson: true },
   });
   const allIds = [...new Set(teams.flatMap((t) => (Array.isArray(t.mascotIdsJson) ? (t.mascotIdsJson as string[]) : [])))];
