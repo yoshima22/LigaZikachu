@@ -5931,6 +5931,7 @@ model PveChallengeRun {
   outcome       String? // QUIT | DEFEAT | MAX
   dayKey        String
   countsDaily   Boolean   @default(true)
+  practice      Boolean   @default(false) // treino: após a participação do dia, sem recompensas
   debug         Boolean   @default(false) // teste admin: sem SUS, sem moeda, sem limite diário
   mascotIds     Json
   roles         Json? // mascotId -> postura

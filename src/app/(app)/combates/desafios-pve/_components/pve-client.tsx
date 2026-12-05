@@ -142,7 +142,7 @@ function ModeSelect({ state, debug, usedUp, onPick, onRefresh, notify }: { state
       </div>
       <PendingExp state={state} onRefresh={onRefresh} notify={notify} />
       <SusPanel state={state} onRefresh={onRefresh} notify={notify} />
-      {usedUp && <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">Você já usou a participação de hoje. Volte amanhã (ou libere uma nova nas ferramentas de admin).</p>}
+      {usedUp && <p className="rounded-xl border border-rose-400/40 bg-rose-500/10 p-3 text-sm text-rose-100">⚠️ <b>Participação de hoje já usada.</b> Você ainda pode jogar em <b>modo treino</b>: <b>nenhuma recompensa</b> (moedas ou EXP) e, se perder, os mascotes caem no SUS como numa run normal. Volte amanhã para uma participação com recompensas.</p>}
       <div className="grid gap-4 md:grid-cols-2">
         {(Object.values(MODES) as ModeTheme[]).map((m, i) => (
           <div key={m.key} className={`pve-anim group relative overflow-hidden rounded-3xl border ${m.border} bg-gradient-to-br ${m.grad} p-5 transition hover:-translate-y-1`} style={{ animation: `pveFadeUp .5s ease-out ${i * 120}ms both` }}>
@@ -159,8 +159,8 @@ function ModeSelect({ state, debug, usedUp, onPick, onRefresh, notify }: { state
                 <Pill className="border-white/15 bg-black/30 text-slate-200">1 a 6 mascotes</Pill>
                 {m.key === "DOPPELGANGER" && <Pill className="border-white/15 bg-black/30 text-slate-200">clone a cada {PVE_CONFIG.doppelEvery}</Pill>}
               </div>
-              <button disabled={usedUp || state.pendingExp > 0} onClick={() => onPick(m.key)} className={`mt-2 w-full rounded-xl px-4 py-3 text-sm font-black transition disabled:opacity-40 ${m.solid}`}>
-                {state.pendingExp > 0 ? "Distribua o EXP pendente" : "Escolher equipe →"}
+              <button disabled={state.pendingExp > 0} onClick={() => onPick(m.key)} className={`mt-2 w-full rounded-xl px-4 py-3 text-sm font-black transition disabled:opacity-40 ${m.solid}`}>
+                {state.pendingExp > 0 ? "Distribua o EXP pendente" : usedUp ? "Escolher equipe (treino) →" : "Escolher equipe →"}
               </button>
             </div>
           </div>
@@ -174,7 +174,7 @@ function ModeSelect({ state, debug, usedUp, onPick, onRefresh, notify }: { state
 function History({ state }: { state: State }) {
   const [open, setOpen] = useState<string | null>(null);
   if (state.history.length === 0) return <Panel><p className="py-8 text-center text-sm text-slate-500">Nenhum desafio concluído ainda.</p></Panel>;
-  const real = state.history.filter((h) => !h.debug);
+  const real = state.history.filter((h) => !h.debug && !h.practice);
   const best = real.reduce((m, h) => Math.max(m, h.battles), 0);
   const totalCoins = real.reduce((sum, h) => sum + h.settledCoins, 0);
   const totalClones = real.reduce((sum, h) => sum + h.doppelWins, 0);
@@ -196,7 +196,7 @@ function History({ state }: { state: State }) {
             <button onClick={() => setOpen(isOpen ? null : h.id)} aria-expanded={isOpen} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 p-3 text-left">
               <ModeIcon theme={t} px={40} />
               <div className="min-w-0 flex-1 basis-40">
-                <p className="text-sm font-black text-white">{t.title}{h.debug ? " · debug" : ""}</p>
+                <p className="text-sm font-black text-white">{t.title}{h.debug ? " · debug" : ""}{h.practice ? " · treino" : ""}</p>
                 <p className="text-[11px] text-slate-400">{h.endedAt ? new Date(h.endedAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : ""}{mins ? ` · ${mins} min` : ""}</p>
               </div>
               <Pill className={o.cls}>{o.label}</Pill>

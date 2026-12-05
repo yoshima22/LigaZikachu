@@ -127,17 +127,17 @@ export async function getPveState(playerId: string) {
       take: 600,
     }),
     getStanceUnlockMap(playerId),
-    prisma.pveChallengeRun.findMany({ where: { playerId, status: "ENDED" }, orderBy: { endedAt: "desc" }, take: 15, select: { id: true, kind: true, outcome: true, battles: true, doppelWins: true, bank: true, settledCoins: true, debug: true, endedAt: true, createdAt: true, mascotIds: true, fightLog: true, endSummary: true } }),
+    prisma.pveChallengeRun.findMany({ where: { playerId, status: "ENDED" }, orderBy: { endedAt: "desc" }, take: 15, select: { id: true, kind: true, outcome: true, battles: true, doppelWins: true, bank: true, settledCoins: true, debug: true, practice: true, endedAt: true, createdAt: true, mascotIds: true, fightLog: true, endSummary: true } }),
   ]);
   const earnedToday = account.earnedDay === today ? account.earnedToday : 0;
   const run = active
-    ? { id: active.id, debug: active.debug, kind: active.kind as PveKind, battles: active.battles, bank: active.bank, doppelWins: active.doppelWins, mascotIds: active.mascotIds as string[], fightLog: ((active.fightLog as FightLogEntry[] | null) ?? []) }
+    ? { id: active.id, debug: active.debug, kind: active.kind as PveKind, battles: active.battles, bank: active.bank, doppelWins: active.doppelWins, mascotIds: active.mascotIds as string[], practice: active.practice, fightLog: ((active.fightLog as FightLogEntry[] | null) ?? []) }
     : null;
   const nextNumber = run ? run.battles + 1 : 0;
   const nextIsDoppel = run ? isDoppelBattle(run.kind, nextNumber) : false;
   const nextIsElite = run ? isEliteBattle(run.kind, nextNumber) : false;
   const scout = active && nextIsDoppel ? await ensureScout(active, nextIsElite) : null;
-  const nextReward = run ? rewardBreakdown(nextNumber, nextIsDoppel, nextIsElite, run.doppelWins) : null;
+  const nextReward = run ? (run.practice ? { base: 0, mult: 1, bonus: 0, total: 0 } : rewardBreakdown(nextNumber, nextIsDoppel, nextIsElite, run.doppelWins)) : null;
   return {
     coins: account.coins,
     earnedToday,
@@ -203,23 +203,25 @@ export async function startRun(playerId: string, kind: PveKind, mascotIds: strin
   const today = brtDayKey();
   const startAt = debug ? Math.min(PVE_CONFIG.maxBattles - 1, Math.max(0, Math.floor(opts.startAt ?? 0))) : 0;
 
+  let practice = false;
   await prisma.$transaction(async (tx) => {
     await lock(tx, playerId);
     if (await tx.pveChallengeRun.findFirst({ where: { playerId, status: "ACTIVE" }, select: { id: true } })) throw new Error("Você já tem um desafio em andamento.");
     if (!debug) {
       const used = await tx.pveChallengeRun.count({ where: { playerId, dayKey: today, countsDaily: true, status: "ENDED" } });
-      if (used >= PVE_CONFIG.dailyRuns) throw new Error("Você já usou a participação de hoje.");
+      // Participação do dia esgotada: continua jogável como TREINO (sem recompensas; derrota fere os mascotes).
+      practice = used >= PVE_CONFIG.dailyRuns;
       const acc = await tx.pveChallengeAccount.findUnique({ where: { playerId } });
       if (acc && acc.expItem1 + acc.expItem2 + acc.expItem3 + acc.expItem4 > 0) throw new Error("Distribua o EXP pendente antes de começar outro desafio.");
     }
     await ensureAccount(tx, playerId);
-    await tx.pveChallengeRun.create({ data: { playerId, kind, dayKey: today, mascotIds: ids, roles: Object.fromEntries(ids.map((id) => [id, normalizeCombatRole(opts.roles?.[id])])), debug, countsDaily: !debug, battles: startAt } });
+    await tx.pveChallengeRun.create({ data: { playerId, kind, dayKey: today, mascotIds: ids, roles: Object.fromEntries(ids.map((id) => [id, normalizeCombatRole(opts.roles?.[id])])), debug, practice, countsDaily: !debug && !practice, battles: startAt } });
   });
 }
 
-async function settle(tx: Tx, run: { id: string; playerId: string; bank: number; debug: boolean }, outcome: "QUIT" | "DEFEAT" | "MAX") {
-  if (run.debug) {
-    // Debug não paga nada: só fecha a run.
+async function settle(tx: Tx, run: { id: string; playerId: string; bank: number; debug: boolean; practice?: boolean }, outcome: "QUIT" | "DEFEAT" | "MAX") {
+  if (run.debug || run.practice) {
+    // Debug e treino não pagam nada: só fecha a run.
     const sum = { outcome, kept: 0, lost: 0, granted: 0, capped: false, expTier: null };
     await tx.pveChallengeRun.update({ where: { id: run.id }, data: { status: "ENDED", outcome, endedAt: new Date(), dayKey: brtDayKey(), endSummary: sum } });
     return sum;
@@ -372,7 +374,7 @@ export async function fightNext(playerId: string, runId: string): Promise<FightV
 
   const combat = runArenaCombat(attackers, defenders, { abilities: lineup });
   const won = combat.result === "ATTACKER_WIN";
-  const coins = won ? coinsForWin(number, doppel, elite, run0.doppelWins) : 0;
+  const coins = won && !run0.practice ? coinsForWin(number, doppel, elite, run0.doppelWins) : 0;
   const log: ReplayLogEntry[] = combat.log
     .filter((t) => t.action === "ATTACK" || t.action === "DEFEND" || t.action === "HEAL" || t.action === "ABILITY")
     .map((t) => ({
@@ -502,5 +504,5 @@ export async function useExpItem(playerId: string, tier: number, mascotId: strin
 
 /** Admin: devolve a participação de hoje para poder testar de novo. */
 export async function adminResetToday(playerId: string) {
-  await prisma.pveChallengeRun.updateMany({ where: { playerId, dayKey: brtDayKey() }, data: { countsDaily: false } });
+  await prisma.pveChallengeRun.updateMany({ where: { playerId, dayKey: brtDayKey(), status: "ENDED", practice: false }, data: { countsDaily: false } });
 }

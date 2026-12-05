@@ -76,6 +76,7 @@ export function RunStage({
             <h2 className="text-xl font-black text-white">{theme.title}</h2>
             <p className="text-xs text-slate-300">Batalha {run.battles + 1} · {run.battles} vitória{run.battles === 1 ? "" : "s"}</p>
           </div>
+          {run.practice && <Pill className="border-rose-400/50 bg-rose-400/15 text-rose-200">TREINO · SEM RECOMPENSAS</Pill>}
           {run.debug && <Pill className="border-sky-400/50 bg-sky-400/15 text-sky-200">DEBUG</Pill>}
           {state.nextIsDoppel && !fight && <Pill className="border-fuchsia-400/60 bg-fuchsia-500/20 text-fuchsia-100" title="Próxima luta é contra um clone"><span style={{ animation: "pveGlow 1.6s infinite", ["--glow" as string]: theme.glow }}>🪞 Próxima: clone!</span></Pill>}
         </div>
@@ -94,6 +95,8 @@ export function RunStage({
           </div>
         </div>
       </Panel>
+
+      {run.practice && <p className="rounded-xl border border-rose-400/40 bg-rose-500/10 p-3 text-sm text-rose-100">⚠️ <b>Modo treino:</b> a participação de hoje já foi usada. Esta run <b>não rende moedas nem EXP</b>, mas uma derrota ainda manda a equipe para o SUS.</p>}
 
       <Panel delay={80}>
         <p className="mb-2 text-[11px] font-black uppercase tracking-widest text-slate-400">Equipe em campo</p>
@@ -160,7 +163,7 @@ export function RunStage({
             <Swords size={20} /> {fighting ? "Preparando a batalha…" : "Lutar"}
           </button>
           <button disabled={busy} onClick={onQuit} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-600 px-4 py-3 text-sm font-bold text-slate-200 hover:bg-slate-800"><Flag size={14} /> Desistir e resgatar</button>
-          <p className="text-[11px] text-slate-500">Derrota: perde {PVE_CONFIG.defeatLossPct * 100}% do banco e a equipe vai ao SUS.</p>
+          <p className="text-[11px] text-slate-500">{run.practice ? "Treino: derrota manda a equipe ao SUS. " : ""}Derrota: perde {PVE_CONFIG.defeatLossPct * 100}% do banco e a equipe vai ao SUS.</p>
         </div>
       )}
 
