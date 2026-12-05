@@ -21,11 +21,13 @@ import { getAbilityInfo, resolveAbilitySlug } from "@/lib/abilities";
 import { getStanceUnlockMap } from "@/lib/stance-unlocks";
 import { mascotStaticSprite, mascotSprite } from "./sprite";
 import type { ReplayLineMon, ReplayLogEntry } from "@/lib/replay-modern";
+import { ARENA_Z_CONFIG } from "@/lib/arena-z";
 import { rollJohtoBox, type JohtoReward } from "@/lib/johto-reward-boxes";
 import { grantJohtoRewards } from "@/lib/johto-reward-grant";
 import type { AbilityLineup } from "@/lib/abilities/combat";
 import {
   applyDailyCap,
+  coinMultiplier,
   coinsForWin,
   debuffPct,
   enemyExtraLevels,
@@ -34,9 +36,11 @@ import {
   expItemAmount,
   guaranteedExpTier,
   isDoppelBattle,
+  isEliteBattle,
   pickDoppel,
   pveBox,
   PVE_CONFIG,
+  rewardBreakdown,
   settleBank,
   teamPower,
   type PveKind,
@@ -70,6 +74,8 @@ export type FightView = {
   won: boolean;
   number: number;
   doppel: boolean;
+  elite: boolean;
+  entry: FightLogEntry;
   botName: string;
   coins: number;
   replay: {
@@ -87,6 +93,21 @@ export type FightView = {
   ended: null | { outcome: string; kept: number; lost: number; granted: number; capped: boolean; expTier: number | null };
 };
 
+/** Uma luta no relatório da run. */
+export type FightLogEntry = {
+  n: number; won: boolean; name: string; clone: boolean; elite: boolean; coins: number;
+  debuffPct: number; extraLevels: number; myLevels: number[]; enemyLevels: number[];
+  turns: number; dealt: number; received: number; kos: number;
+  per: Record<string, { name: string; pokemonId: number; dealt: number; received: number; kos: number }>;
+};
+export type EndSummary = { outcome: string; kept: number; lost: number; granted: number; capped: boolean; expTier: number | null };
+/** Prévia do próximo clone (reconhecimento antes de lutar). */
+export type CloneScout = {
+  elite: boolean; fallback: boolean; powerPct: number;
+  team: { pokemonId: number; name: string; level: number; sprite: string; types: string[]; role: string | null }[];
+};
+type CloneNext = { fallback?: boolean; elite: boolean; mascotIds?: string[]; roles?: Record<string, string>; ownerName?: string; powerPct?: number };
+
 const FIELDS = ["expItem1", "expItem2", "expItem3", "expItem4"] as const;
 
 async function ensureAccount(tx: Tx | typeof prisma, playerId: string) {
@@ -95,23 +116,28 @@ async function ensureAccount(tx: Tx | typeof prisma, playerId: string) {
 
 export async function getPveState(playerId: string) {
   const today = brtDayKey();
-  const [account, active, todayRuns, pool, mascots, stanceMap, history] = await Promise.all([
+  const [account, active, todayRuns, mascots, stanceMap, history] = await Promise.all([
     ensureAccount(prisma, playerId),
     prisma.pveChallengeRun.findFirst({ where: { playerId, status: "ACTIVE" } }),
-    prisma.pveChallengeRun.count({ where: { playerId, dayKey: today, countsDaily: true } }),
-    prisma.weeklyMascotLeagueDailyTeam.count({ where: { playerId: { not: playerId } } }),
+    // A tentativa só é consumida ao ENCERRAR (conta no dia em que terminou).
+    prisma.pveChallengeRun.count({ where: { playerId, dayKey: today, countsDaily: true, status: "ENDED" } }),
     prisma.mascot.findMany({
       where: { playerId, bazarListed: false },
       orderBy: [{ level: "desc" }],
       take: 600,
     }),
     getStanceUnlockMap(playerId),
-    prisma.pveChallengeRun.findMany({ where: { playerId, status: "ENDED" }, orderBy: { endedAt: "desc" }, take: 10, select: { id: true, kind: true, outcome: true, battles: true, doppelWins: true, bank: true, settledCoins: true, debug: true, endedAt: true } }),
+    prisma.pveChallengeRun.findMany({ where: { playerId, status: "ENDED" }, orderBy: { endedAt: "desc" }, take: 15, select: { id: true, kind: true, outcome: true, battles: true, doppelWins: true, bank: true, settledCoins: true, debug: true, endedAt: true, createdAt: true, mascotIds: true, fightLog: true, endSummary: true } }),
   ]);
   const earnedToday = account.earnedDay === today ? account.earnedToday : 0;
   const run = active
-    ? { id: active.id, debug: active.debug, kind: active.kind as PveKind, battles: active.battles, bank: active.bank, doppelWins: active.doppelWins, mascotIds: active.mascotIds as string[] }
+    ? { id: active.id, debug: active.debug, kind: active.kind as PveKind, battles: active.battles, bank: active.bank, doppelWins: active.doppelWins, mascotIds: active.mascotIds as string[], fightLog: ((active.fightLog as FightLogEntry[] | null) ?? []) }
     : null;
+  const nextNumber = run ? run.battles + 1 : 0;
+  const nextIsDoppel = run ? isDoppelBattle(run.kind, nextNumber) : false;
+  const nextIsElite = run ? isEliteBattle(run.kind, nextNumber) : false;
+  const scout = active && nextIsDoppel ? await ensureScout(active, nextIsElite) : null;
+  const nextReward = run ? rewardBreakdown(nextNumber, nextIsDoppel, nextIsElite, run.doppelWins) : null;
   return {
     coins: account.coins,
     earnedToday,
@@ -119,12 +145,18 @@ export async function getPveState(playerId: string) {
     expItems: EXP_ITEMS.map((i, idx) => ({ tier: i.tier, name: i.name, cost: i.cost, pct: i.pct, qty: account[FIELDS[idx]] })),
     runsToday: todayRuns,
     dailyRuns: PVE_CONFIG.dailyRuns,
-    replicaPool: pool,
+    susCost: ARENA_Z_CONFIG.susCost,
+    pendingExp: account.expItem1 + account.expItem2 + account.expItem3 + account.expItem4,
+    scout,
+    nextReward,
+    nextIsElite,
+    nextEnemyExtra: run ? enemyExtraLevels(run.battles) : 0,
+    coinMult: run ? coinMultiplier(run.doppelWins) : 1,
     run,
     nextDebuffPct: run ? debuffPct(run.battles) : 0,
-    nextIsDoppel: run ? isDoppelBattle(run.kind, run.battles + 1) : false,
+    nextIsDoppel,
     maxBattles: PVE_CONFIG.maxBattles,
-    history: history.map((h) => ({ ...h, kind: h.kind as PveKind, endedAt: h.endedAt?.toISOString() ?? null })),
+    history: history.map((h) => ({ ...h, kind: h.kind as PveKind, endedAt: h.endedAt?.toISOString() ?? null, createdAt: h.createdAt.toISOString(), mascotIds: h.mascotIds as string[], fightLog: (h.fightLog as FightLogEntry[] | null) ?? [], endSummary: (h.endSummary as EndSummary | null) ?? null })),
     mascots: mascots.map((m): PveMascotCard => {
       const now = new Date();
       const slug = resolveAbilitySlug({ pokemonId: m.pokemonId, choice: m.abilityChoice, hiddenUnlocked: Boolean(m.hiddenAbilityUnlocked), mode: "REAL" });
@@ -175,8 +207,10 @@ export async function startRun(playerId: string, kind: PveKind, mascotIds: strin
     await lock(tx, playerId);
     if (await tx.pveChallengeRun.findFirst({ where: { playerId, status: "ACTIVE" }, select: { id: true } })) throw new Error("Você já tem um desafio em andamento.");
     if (!debug) {
-      const used = await tx.pveChallengeRun.count({ where: { playerId, dayKey: today, countsDaily: true } });
+      const used = await tx.pveChallengeRun.count({ where: { playerId, dayKey: today, countsDaily: true, status: "ENDED" } });
       if (used >= PVE_CONFIG.dailyRuns) throw new Error("Você já usou a participação de hoje.");
+      const acc = await tx.pveChallengeAccount.findUnique({ where: { playerId } });
+      if (acc && acc.expItem1 + acc.expItem2 + acc.expItem3 + acc.expItem4 > 0) throw new Error("Distribua o EXP pendente antes de começar outro desafio.");
     }
     await ensureAccount(tx, playerId);
     await tx.pveChallengeRun.create({ data: { playerId, kind, dayKey: today, mascotIds: ids, roles: Object.fromEntries(ids.map((id) => [id, normalizeCombatRole(opts.roles?.[id])])), debug, countsDaily: !debug, battles: startAt } });
@@ -186,8 +220,9 @@ export async function startRun(playerId: string, kind: PveKind, mascotIds: strin
 async function settle(tx: Tx, run: { id: string; playerId: string; bank: number; debug: boolean }, outcome: "QUIT" | "DEFEAT" | "MAX") {
   if (run.debug) {
     // Debug não paga nada: só fecha a run.
-    await tx.pveChallengeRun.update({ where: { id: run.id }, data: { status: "ENDED", outcome, endedAt: new Date() } });
-    return { outcome, kept: 0, lost: 0, granted: 0, capped: false, expTier: null };
+    const sum = { outcome, kept: 0, lost: 0, granted: 0, capped: false, expTier: null };
+    await tx.pveChallengeRun.update({ where: { id: run.id }, data: { status: "ENDED", outcome, endedAt: new Date(), dayKey: brtDayKey(), endSummary: sum } });
+    return sum;
   }
   const { kept, lost } = outcome === "MAX" ? { kept: run.bank, lost: 0 } : settleBank(run.bank, outcome);
   const today = brtDayKey();
@@ -204,8 +239,10 @@ async function settle(tx: Tx, run: { id: string; playerId: string; bank: number;
       ...(tier ? { [FIELDS[tier - 1]]: { increment: 1 } } : {}),
     },
   });
-  await tx.pveChallengeRun.update({ where: { id: run.id }, data: { status: "ENDED", outcome, endedAt: new Date(), settledCoins: granted } });
-  return { outcome, kept, lost, granted, capped, expTier: tier };
+  const sum = { outcome, kept, lost, granted, capped, expTier: tier };
+  // dayKey passa a ser o dia do ENCERRAMENTO: é nele que a tentativa é consumida.
+  await tx.pveChallengeRun.update({ where: { id: run.id }, data: { status: "ENDED", outcome, endedAt: new Date(), settledCoins: granted, dayKey: today, endSummary: sum } });
+  return sum;
 }
 
 export async function quitRun(playerId: string, runId: string) {
@@ -218,7 +255,7 @@ export async function quitRun(playerId: string, runId: string) {
 }
 
 /** Equipe real escalada na Liga Semanal (últimos dias), de outro jogador, na faixa de poder do jogador. */
-async function pickLeagueReplica(playerId: string, playerPower: number) {
+async function pickLeagueReplica(playerId: string, playerPower: number, elite = false) {
   // Todo o histórico da Liga Semanal (não só a semana atual); a amostra mais recente de 1500 equipes.
   const teams = await prisma.weeklyMascotLeagueDailyTeam.findMany({
     where: { playerId: { not: playerId } },
@@ -237,10 +274,36 @@ async function pickLeagueReplica(playerId: string, playerPower: number) {
     const power = teamPower(mascots.map((m) => ({ level: m.level, force: m.statForce, agility: m.statAgility, instinct: m.statInstinct, vitality: m.statVitality })));
     return [{ power, playerId: t.playerId, mascots, roles }];
   });
-  const pick = pickDoppel(candidates, playerId, playerPower);
+  const pick = pickDoppel(candidates, playerId, playerPower, Math.random, elite);
   if (!pick) return null;
   const owner = await prisma.player.findUnique({ where: { id: pick.playerId }, select: { displayName: true } });
   return { ...pick, ownerName: owner?.displayName ?? "?" };
+}
+
+/** Sorteia (uma vez) o próximo clone e devolve a prévia: dá para recuar antes de lutar. */
+async function ensureScout(run: { id: string; playerId: string; mascotIds: unknown; cloneNext: unknown }, elite: boolean): Promise<CloneScout> {
+  let next = run.cloneNext as CloneNext | null;
+  const mine = await prisma.mascot.findMany({ where: { id: { in: run.mascotIds as string[] }, playerId: run.playerId } });
+  const power = teamPower(mine.map((m) => ({ level: m.level, force: m.statForce, agility: m.statAgility, instinct: m.statInstinct, vitality: m.statVitality })));
+  if (!next) {
+    const pick = await pickLeagueReplica(run.playerId, power, elite);
+    next = pick
+      ? { elite, mascotIds: pick.mascots.map((m) => m.id), roles: pick.roles, ownerName: pick.ownerName, powerPct: Math.round((pick.power / Math.max(1, power)) * 100) }
+      : { elite, fallback: true };
+    const saved = await prisma.pveChallengeRun.updateMany({ where: { id: run.id, cloneNext: { equals: Prisma.DbNull } }, data: { cloneNext: next } });
+    if (saved.count !== 1) {
+      const fresh = await prisma.pveChallengeRun.findUnique({ where: { id: run.id }, select: { cloneNext: true } });
+      next = (fresh?.cloneNext as CloneNext | null) ?? next;
+    }
+  }
+  if (next.fallback || !next.mascotIds?.length) return { elite, fallback: true, powerPct: 0, team: [] };
+  const rows = await prisma.mascot.findMany({ where: { id: { in: next.mascotIds } } });
+  const byId = new Map(rows.map((m) => [m.id, m]));
+  const team = next.mascotIds.map((id) => byId.get(id)).filter((m): m is NonNullable<typeof m> => !!m).map((m) => ({
+    pokemonId: m.pokemonId, name: m.nickname ?? m.speciesNameOverride ?? getPokemonName(m.pokemonId), level: m.level,
+    sprite: mascotStaticSprite(m), types: mascotTypes(m), role: next!.roles?.[m.id] ?? m.preferredCombatRole ?? null,
+  }));
+  return { elite, fallback: false, powerPct: next.powerPct ?? 0, team };
 }
 
 export async function fightNext(playerId: string, runId: string): Promise<FightView> {
@@ -258,6 +321,7 @@ export async function fightNext(playerId: string, runId: string): Promise<FightV
   const kind = run0.kind as PveKind;
   const number = run0.battles + 1;
   const doppel = isDoppelBattle(kind, number);
+  const elite = isEliteBattle(kind, number);
   const deb = debuffPct(run0.battles);
   const attackers = mascots.map((m) => toArenaMascot({ ...m, combatRole: roleMap[m.id] ?? m.preferredCombatRole }, deb));
   const plan = buildTrainingAbilityPlan(mascots);
@@ -270,7 +334,16 @@ export async function fightNext(playerId: string, runId: string): Promise<FightV
   const sprites: Record<string, string> = Object.fromEntries(mascots.map((m) => [m.id, mascotStaticSprite(m)]));
   let abilityStatesB: Record<string, ReturnType<typeof buildTrainingAbilityPlan>["states"][string]> = {};
   if (doppel) {
-    const pick = await pickLeagueReplica(playerId, teamPower(attackers));
+    // Usa o clone já mostrado na prévia; se sumiu (mascote apagado), sorteia outro.
+    const scouted = run0.cloneNext as CloneNext | null;
+    let pick: Awaited<ReturnType<typeof pickLeagueReplica>> = null;
+    if (scouted && !scouted.fallback && scouted.mascotIds?.length) {
+      const rows = await prisma.mascot.findMany({ where: { id: { in: scouted.mascotIds } } });
+      const byId = new Map(rows.map((m) => [m.id, m]));
+      const ms = scouted.mascotIds.map((id) => byId.get(id)).filter((m): m is NonNullable<typeof m> => !!m);
+      if (ms.length === scouted.mascotIds.length) pick = { power: 0, playerId: "", mascots: ms, roles: Object.fromEntries(Object.entries(scouted.roles ?? {}).map(([k, v]) => [k, normalizeCombatRole(v)])), ownerName: scouted.ownerName ?? "?" };
+    }
+    if (!pick && !scouted?.fallback) pick = await pickLeagueReplica(playerId, teamPower(attackers), elite);
     if (pick) {
       replica = true;
       source = `Liga Semanal — ${pick.ownerName}`;
@@ -283,12 +356,12 @@ export async function fightNext(playerId: string, runId: string): Promise<FightV
         sprites[id] = mascotStaticSprite(m);
         return { ...base, id, ownerId: null, name: `Clone de ${base.name}` };
       });
-      botName = "Clone";
+      botName = elite ? "Clone de elite" : "Clone";
     } else {
       // Sem equipe da liga na faixa de poder: bot reforçado em vez de travar o desafio.
       const bot = buildPveChallengeOpponent(attackers, enemyExtraLevels(run0.battles), true);
       defenders = bot.defenders;
-      botName = "Clone (reserva)";
+      botName = elite ? "Clone de elite (reserva)" : "Clone (reserva)";
       source = "bot reforçado (sem equipe da liga na faixa)";
     }
   } else {
@@ -299,7 +372,7 @@ export async function fightNext(playerId: string, runId: string): Promise<FightV
 
   const combat = runArenaCombat(attackers, defenders, { abilities: lineup });
   const won = combat.result === "ATTACKER_WIN";
-  const coins = won ? coinsForWin(number, doppel) : 0;
+  const coins = won ? coinsForWin(number, doppel, elite, run0.doppelWins) : 0;
   const log: ReplayLogEntry[] = combat.log
     .filter((t) => t.action === "ATTACK" || t.action === "DEFEND" || t.action === "HEAL" || t.action === "ABILITY")
     .map((t) => ({
@@ -309,6 +382,19 @@ export async function fightNext(playerId: string, runId: string): Promise<FightV
       guardianIntercept: (t as { guardianIntercept?: { mascotId: string; damage: number } | null }).guardianIntercept ?? null,
       debuffEvents: (t as { debuffEvents?: unknown[] | null }).debuffEvents ?? null,
     }));
+  const mineIds = new Set(attackers.map((m) => m.id));
+  const per: FightLogEntry["per"] = Object.fromEntries(attackers.map((m) => [m.id, { name: m.name, pokemonId: m.pokemonId, dealt: 0, received: 0, kos: 0 }]));
+  let dealt = 0, received = 0, kos = 0;
+  for (const t of log) {
+    if ((t.action !== "ATTACK" && t.action !== "ABILITY") || !(t.damage > 0)) continue;
+    if (mineIds.has(t.actorId)) { dealt += t.damage; per[t.actorId].dealt += t.damage; if (t.targetHpAfter === 0 && !mineIds.has(t.targetId)) { kos++; per[t.actorId].kos++; } }
+    if (mineIds.has(t.targetId)) { received += t.damage; per[t.targetId].received += t.damage; }
+  }
+  const entry: FightLogEntry = {
+    n: number, won, name: botName, clone: replica || doppel, elite, coins, debuffPct: deb, extraLevels: enemyExtraLevels(run0.battles),
+    myLevels: attackers.map((a) => a.level), enemyLevels: defenders.map((d) => d.level),
+    turns: log.reduce((mx, t) => Math.max(mx, t.turn), 0), dealt, received, kos, per,
+  };
   const line = (m: ArenaMascot, st?: { slug: string; state: string; factor: number; reason: string | null }, slot?: number): ReplayLineMon => ({
     id: m.id, name: m.name, pokemonId: m.pokemonId, maxHp: m.hp, role: m.combatRole,
     ability: st && st.state !== "NONE" ? { slug: st.slug, state: st.state, factor: st.factor, reason: st.reason, slot } : null,
@@ -324,10 +410,11 @@ export async function fightNext(playerId: string, runId: string): Promise<FightV
     if (won) {
       const updated = await tx.pveChallengeRun.update({
         where: { id: runId },
-        data: { battles: { increment: 1 }, bank: { increment: coins }, ...(doppel ? { doppelWins: { increment: 1 } } : {}) },
+        data: { battles: { increment: 1 }, bank: { increment: coins }, fightLog: [...((run.fightLog as FightLogEntry[] | null) ?? []), entry], cloneNext: Prisma.DbNull, ...(doppel ? { doppelWins: { increment: 1 } } : {}) },
       });
       if (updated.battles >= PVE_CONFIG.maxBattles) ended = await settle(tx, updated, "MAX");
     } else {
+      await tx.pveChallengeRun.update({ where: { id: runId }, data: { fightLog: [...((run.fightLog as FightLogEntry[] | null) ?? []), entry], cloneNext: Prisma.DbNull } });
       ended = await settle(tx, run, "DEFEAT");
       if (!run.debug) {
         await tx.mascot.updateMany({
@@ -337,7 +424,7 @@ export async function fightNext(playerId: string, runId: string): Promise<FightV
       }
     }
     const view: FightView = {
-      won, number, doppel: replica || doppel, botName, coins, ended,
+      won, number, doppel: replica || doppel, elite, botName, coins, ended, entry,
       replay: {
         lineA: attackers.map((m, i) => line(m, plan.states[m.id], i + 1)),
         lineB: defenders.map((m, i) => line(m, abilityStatesB[m.id], i + 1)),
@@ -360,14 +447,26 @@ async function spend(tx: Tx, playerId: string, cost: number) {
   if (r.count !== 1) throw new Error("Moedas PvE insuficientes.");
 }
 
-export async function buyExpItem(playerId: string, tier: number) {
+/** Compra + uso no mesmo passo: não existe estoque de EXP para guardar. */
+export async function buyExpItem(playerId: string, tier: number, mascotId: string) {
   const item = expItem(tier);
   if (!item) throw new Error("Item inválido.");
+  const mascot = await prisma.mascot.findUnique({ where: { id: mascotId }, select: { playerId: true, level: true } });
+  if (!mascot || mascot.playerId !== playerId) throw new Error("Mascote não encontrado.");
+  if (await prisma.pveChallengeRun.findFirst({ where: { playerId, status: "ACTIVE" }, select: { id: true } })) throw new Error("A loja abre quando o desafio terminar.");
+  const amount = expItemAmount(tier, expToNextLevel(mascot.level));
   await prisma.$transaction(async (tx) => {
     await lock(tx, playerId);
     await spend(tx, playerId, item.cost);
-    await tx.pveChallengeAccount.update({ where: { playerId }, data: { [FIELDS[tier - 1]]: { increment: 1 } } });
+    await addExp(mascotId, amount); // se falhar, a transação desfaz o gasto
   });
+  return amount;
+}
+
+/** SUS igual ao da Arena Z (mesmo custo e tempo de repouso). */
+export async function susMascots(playerId: string, ids: string[]) {
+  const { healMascotsSus } = await import("@/lib/arena-z");
+  await healMascotsSus(playerId, ids);
 }
 
 export async function buyBox(playerId: string, boxId: string): Promise<JohtoReward[]> {

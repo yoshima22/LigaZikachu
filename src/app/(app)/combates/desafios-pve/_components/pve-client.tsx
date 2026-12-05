@@ -7,8 +7,12 @@ import type { getPveState } from "@/lib/pve-challenge/service";
 import { pveResetTodayAction, pveStartAction, pveStateAction } from "../actions";
 import { HowItWorks } from "./how-it-works";
 import { Bar, MODES, ModeIcon, Panel, Pill, PveStyles, type ModeTheme } from "./pve-ui";
+import { HowToButton } from "./how-to-modal";
+import { PendingExp } from "./pending-exp";
+import { RunReport, runScore } from "./report";
 import { RunStage } from "./run-stage";
-import { ShopPanel } from "./shop-panel";
+import { ShopPanel, type ShopBox } from "./shop-panel";
+import { SusPanel } from "./sus-panel";
 import { TeamBuilder } from "./team-builder";
 
 type State = Awaited<ReturnType<typeof getPveState>>;
@@ -25,7 +29,7 @@ const OUTCOME: Record<string, { label: string; cls: string }> = {
   MAX: { label: "Completou!", cls: "border-emerald-400/50 bg-emerald-400/10 text-emerald-200" },
 };
 
-export function PveClient({ initial, boxes }: { initial: State; boxes: { id: string; name: string; cost: number }[] }) {
+export function PveClient({ initial, boxes }: { initial: State; boxes: ShopBox[] }) {
   const [s, setS] = useState<State>(initial);
   const [tab, setTab] = useState<Tab>("play");
   const [building, setBuilding] = useState<PveKind | null>(null);
@@ -60,7 +64,7 @@ export function PveClient({ initial, boxes }: { initial: State; boxes: { id: str
         <div className="pointer-events-none absolute -bottom-16 left-10 h-48 w-48 rounded-full bg-fuchsia-500/10 blur-3xl" />
         <div className="relative flex flex-wrap items-center gap-4">
           <div className="min-w-[220px] flex-1">
-            <Pill className="border-amber-400/50 bg-amber-400/10 text-amber-200">PROTÓTIPO · SÓ ADMIN</Pill>
+            <div className="flex flex-wrap items-center gap-2"><Pill className="border-amber-400/50 bg-amber-400/10 text-amber-200">PROTÓTIPO · SÓ ADMIN</Pill><HowToButton /></div>
             <h1 className="mt-2 bg-gradient-to-r from-amber-200 via-white to-fuchsia-200 bg-clip-text text-3xl font-black text-transparent sm:text-4xl">Desafios PvE</h1>
             <p className="mt-1 max-w-xl text-sm text-slate-300">Monte sua melhor equipe, aguente o máximo de batalhas e troque o banco por EXP e caixas. Qualidade da equipe vale mais que tempo online.</p>
           </div>
@@ -78,11 +82,11 @@ export function PveClient({ initial, boxes }: { initial: State; boxes: { id: str
       </div>
 
       {/* Abas */}
-      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-white/10 bg-slate-950/70 p-1.5" role="tablist">
+      <div className="grid grid-cols-4 gap-1 rounded-2xl border border-white/10 bg-slate-950/70 p-1 sm:gap-1.5 sm:p-1.5" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => { setTab(t.id); setMsg(null); }}
-            className={`flex-1 rounded-xl px-3 py-2 text-sm font-bold transition ${tab === t.id ? "bg-amber-400 text-black shadow" : "text-slate-300 hover:bg-white/5"}`}>
-            <span className="mr-1">{t.icon}</span>{t.label}
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-[11px] font-bold transition sm:flex-row sm:gap-1 sm:px-3 sm:text-sm ${tab === t.id ? "bg-amber-400 text-black shadow" : "text-slate-300 hover:bg-white/5"}`}>
+            <span>{t.icon}</span>{t.label}
           </button>
         ))}
       </div>
@@ -96,7 +100,7 @@ export function PveClient({ initial, boxes }: { initial: State; boxes: { id: str
           ) : building ? (
             <TeamBuilder mascots={s.mascots} theme={MODES[building]} debug={debug} busy={busy} onStart={(ids, roles) => onStart(building, ids, roles)} onBack={() => setBuilding(null)} />
           ) : (
-            <ModeSelect state={s} debug={debug} usedUp={usedUp} onPick={setBuilding} />
+            <ModeSelect state={s} debug={debug} usedUp={usedUp} onPick={setBuilding} onRefresh={refresh} notify={setMsg} />
           )
         )}
         {tab === "shop" && <ShopPanel state={s} boxes={boxes} onRefresh={refresh} notify={setMsg} />}
@@ -129,14 +133,15 @@ export function PveClient({ initial, boxes }: { initial: State; boxes: { id: str
   );
 }
 
-function ModeSelect({ state, debug, usedUp, onPick }: { state: State; debug: boolean; usedUp: boolean; onPick: (k: PveKind) => void }) {
+function ModeSelect({ state, debug, usedUp, onPick, onRefresh, notify }: { state: State; debug: boolean; usedUp: boolean; onPick: (k: PveKind) => void; onRefresh: () => Promise<void>; notify: (m: string | null) => void }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
-        <div className={`flex items-center gap-3 rounded-2xl border px-4 py-2 ${state.runsToday >= state.dailyRuns ? "border-rose-400/50 bg-rose-500/15" : "border-emerald-400/50 bg-emerald-500/15"}`}><span className="text-3xl font-black text-white">{Math.max(0, state.dailyRuns - state.runsToday)}<span className="text-lg text-slate-300">/{state.dailyRuns}</span></span><span className="text-xs font-bold leading-tight text-slate-200">participação(ões)<br />restante(s) hoje<br /><span className="font-normal text-slate-400">renova à meia-noite (BRT)</span></span></div>
-        <Pill className="border-white/15 bg-white/5">Equipes da Liga Semanal disponíveis: {state.replicaPool}</Pill>
+        <div className={`flex items-center gap-3 rounded-2xl border px-4 py-2 ${state.runsToday >= state.dailyRuns ? "border-rose-400/50 bg-rose-500/15" : "border-emerald-400/50 bg-emerald-500/15"}`}><span className="text-3xl font-black text-white">{Math.max(0, state.dailyRuns - state.runsToday)}<span className="text-lg text-slate-300">/{state.dailyRuns}</span></span><span className="text-xs font-bold leading-tight text-slate-200">participação(ões)<br />restante(s) hoje<br /><span className="font-normal text-slate-400">gasta ao encerrar · renova à meia-noite (BRT)</span></span></div>
         {debug && <Pill className="border-sky-400/50 bg-sky-400/15 text-sky-200">Debug ligado</Pill>}
       </div>
+      <PendingExp state={state} onRefresh={onRefresh} notify={notify} />
+      <SusPanel state={state} onRefresh={onRefresh} notify={notify} />
       {usedUp && <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">Você já usou a participação de hoje. Volte amanhã (ou libere uma nova nas ferramentas de admin).</p>}
       <div className="grid gap-4 md:grid-cols-2">
         {(Object.values(MODES) as ModeTheme[]).map((m, i) => (
@@ -154,8 +159,8 @@ function ModeSelect({ state, debug, usedUp, onPick }: { state: State; debug: boo
                 <Pill className="border-white/15 bg-black/30 text-slate-200">1 a 6 mascotes</Pill>
                 {m.key === "DOPPELGANGER" && <Pill className="border-white/15 bg-black/30 text-slate-200">clone a cada {PVE_CONFIG.doppelEvery}</Pill>}
               </div>
-              <button disabled={usedUp} onClick={() => onPick(m.key)} className={`mt-2 w-full rounded-xl px-4 py-3 text-sm font-black transition disabled:opacity-40 ${m.solid}`}>
-                Escolher equipe →
+              <button disabled={usedUp || state.pendingExp > 0} onClick={() => onPick(m.key)} className={`mt-2 w-full rounded-xl px-4 py-3 text-sm font-black transition disabled:opacity-40 ${m.solid}`}>
+                {state.pendingExp > 0 ? "Distribua o EXP pendente" : "Escolher equipe →"}
               </button>
             </div>
           </div>
@@ -167,22 +172,51 @@ function ModeSelect({ state, debug, usedUp, onPick }: { state: State; debug: boo
 }
 
 function History({ state }: { state: State }) {
+  const [open, setOpen] = useState<string | null>(null);
   if (state.history.length === 0) return <Panel><p className="py-8 text-center text-sm text-slate-500">Nenhum desafio concluído ainda.</p></Panel>;
+  const real = state.history.filter((h) => !h.debug);
+  const best = real.reduce((m, h) => Math.max(m, h.battles), 0);
+  const totalCoins = real.reduce((sum, h) => sum + h.settledCoins, 0);
+  const totalClones = real.reduce((sum, h) => sum + h.doppelWins, 0);
+  const byId = new Map(state.mascots.map((m) => [m.id, m]));
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {[["Desafios", String(real.length)], ["Melhor sequência", `${best} vitórias`], ["Clones vencidos", String(totalClones)], ["Moedas ganhas", `🪙 ${totalCoins}`]].map(([l, v]) => (
+          <div key={l} className="rounded-2xl border border-white/10 bg-slate-950/70 p-3 text-center"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{l}</p><p className="text-lg font-black text-white">{v}</p></div>
+        ))}
+      </div>
       {state.history.map((h, i) => {
         const t = MODES[h.kind];
         const o = OUTCOME[h.outcome ?? "QUIT"] ?? OUTCOME.QUIT;
+        const isOpen = open === h.id;
+        const mins = h.endedAt ? Math.max(1, Math.round((new Date(h.endedAt).getTime() - new Date(h.createdAt).getTime()) / 60000)) : null;
         return (
-          <div key={h.id} className="pve-anim flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-slate-950/70 p-3" style={{ animation: `pveSlideIn .35s ease-out ${i * 40}ms both` }}>
-            <ModeIcon theme={t} px={40} />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-black text-white">{t.title}{h.debug ? " · debug" : ""}</p>
-              <p className="text-[11px] text-slate-400">{h.endedAt ? new Date(h.endedAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : ""}</p>
-            </div>
-            <Pill className={o.cls}>{o.label}</Pill>
-            <span className="text-xs text-slate-300">{h.battles} vitórias{h.kind === "DOPPELGANGER" ? ` · ${h.doppelWins} clones` : ""}</span>
-            <span className="text-xs font-black text-amber-300">+{h.settledCoins} 🪙</span>
+          <div key={h.id} className={`pve-anim overflow-hidden rounded-2xl border bg-slate-950/70 ${isOpen ? t.border : "border-white/10"}`} style={{ animation: `pveSlideIn .35s ease-out ${i * 40}ms both` }}>
+            <button onClick={() => setOpen(isOpen ? null : h.id)} aria-expanded={isOpen} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 p-3 text-left">
+              <ModeIcon theme={t} px={40} />
+              <div className="min-w-0 flex-1 basis-40">
+                <p className="text-sm font-black text-white">{t.title}{h.debug ? " · debug" : ""}</p>
+                <p className="text-[11px] text-slate-400">{h.endedAt ? new Date(h.endedAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : ""}{mins ? ` · ${mins} min` : ""}</p>
+              </div>
+              <Pill className={o.cls}>{o.label}</Pill>
+              <span className="text-xs text-slate-300">{h.battles} vitórias{h.kind === "DOPPELGANGER" ? ` · ${h.doppelWins} clones` : ""}</span>
+              <span className="text-xs font-black text-amber-300">+{h.settledCoins} 🪙</span>
+              <span className="text-xs text-slate-500">{isOpen ? "▲" : "▼ relatório"}</span>
+            </button>
+            {isOpen && (
+              <div className="space-y-3 border-t border-white/10 p-3" style={{ animation: "pveFadeUp .35s ease-out both" }}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-bold text-slate-400">Equipe:</span>
+                  {h.mascotIds.map((id) => { const m = byId.get(id); return m ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={id} src={m.sprite} alt={m.name} title={`${m.name} Nv. ${m.level}`} className="h-9 w-9 object-contain" style={{ imageRendering: "pixelated" }} />
+                  ) : <span key={id} className="text-[11px] text-slate-600">?</span>; })}
+                  {h.fightLog.length > 0 && <span className="ml-auto text-[11px] text-slate-400">Pontuação <b className="text-white">{runScore(h.fightLog).toLocaleString("pt-BR")}</b></span>}
+                </div>
+                <RunReport fights={h.fightLog} summary={h.endSummary} />
+              </div>
+            )}
           </div>
         );
       })}
@@ -197,12 +231,12 @@ function Rules() {
       <Panel>
         <h3 className="mb-2 font-black text-white">Como funciona</h3>
         <ul className="space-y-1.5 text-sm text-slate-300">
-          <li>• Uma participação por dia, com a equipe escolhida de 1 a 6 mascotes.</li>
+          <li>• Uma participação por dia, com a equipe escolhida de 1 a 6 mascotes. Ela só é gasta quando o desafio <b>termina</b> e não acumula para o dia seguinte.</li>
           <li>• Luta a luta, sem cooldown. Cada vitória soma moedas ao banco.</li>
           <li>• O adversário sobe +1 nível a cada {PVE_CONFIG.enemyLevelEveryBattles} vitórias.</li>
           <li>• Sua equipe perde {Math.round(PVE_CONFIG.debuffStepPct * 100)}% de atributos a cada {PVE_CONFIG.debuffEveryBattles} vitórias (máx. {Math.round(PVE_CONFIG.debuffCapPct * 100)}%).</li>
           <li>• Máximo de {PVE_CONFIG.maxBattles} batalhas; completar não tem taxa.</li>
-          <li>• <b>Virou a meia-noite?</b> O desafio em andamento continua valendo e não expira. Ele conta como participação do dia em que começou, então a de hoje já renova; o limite diário de moedas vale pelo dia em que você encerrar.</li>
+          <li>• <b>Virou a meia-noite?</b> O desafio em andamento continua valendo e não expira. Ele conta como a participação do dia em que for <b>encerrado</b>, e o limite diário de moedas também vale pelo dia do encerramento.</li>
         </ul>
         <p className="mt-3 text-[11px] text-slate-500">Exemplos de debuff: {rows.join(" · ")}</p>
       </Panel>
@@ -220,6 +254,9 @@ function Rules() {
           <li>• A cada {PVE_CONFIG.doppelEvery} batalhas surge o clone de uma equipe escalada por outro jogador em qualquer Liga Semanal, atual ou passada.</li>
           <li>• O clone pode vir de qualquer Liga Semanal já realizada, com as posturas que o jogador usou (mesmo as que você ainda não liberou). O resto do desafio segue igual: debuffs em você e inimigos crescendo.</li>
           <li>• O clone tem espécies, níveis, atributos, habilidades e posturas do time original.</li>
+          <li>• Antes de lutar você vê a <b>prévia</b> do clone (equipe, níveis e % do seu poder) e pode desistir.</li>
+          <li>• Cada clone vencido soma +{Math.round(PVE_CONFIG.cloneMultStep * 100)}% nas moedas das próximas vitórias (até +{Math.round(PVE_CONFIG.cloneMultCap * 100)}%).</li>
+          <li>• A cada {PVE_CONFIG.eliteEvery} batalhas o clone é de <b>elite</b>: equipe mais forte e +{PVE_CONFIG.eliteBonus} moedas extras.</li>
           <li>• Vencer o clone paga +{PVE_CONFIG.doppelCoinBonus} moedas. Sem equipe na sua faixa de poder, entra um bot reforçado.</li>
         </ul>
       </Panel>
@@ -227,7 +264,8 @@ function Rules() {
         <h3 className="mb-2 font-black text-white">🛒 Loja PvE</h3>
         <ul className="space-y-1.5 text-sm text-slate-300">
           <li>• Só abre fora de um desafio. O saldo é persistente.</li>
-          {EXP_ITEMS.map((i) => <li key={i.tier}>• {i.name}: {Math.round(i.pct * 100)}% do EXP do próximo nível — {i.cost} 🪙</li>)}
+          <li>• EXP é comprado e usado na hora, em qualquer mascote (não existe estoque).</li>
+          {EXP_ITEMS.map((i) => <li key={i.tier}>• {i.name}: {Math.round(i.pct * 100)}% do EXP que falta para o próximo nível — {i.cost} 🪙</li>)}
         </ul>
       </Panel>
     </div>

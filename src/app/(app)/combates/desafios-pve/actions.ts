@@ -12,6 +12,7 @@ import {
   getPveState,
   quitRun,
   startRun,
+  susMascots,
   useExpItem,
   type FightView,
 } from "@/lib/pve-challenge/service";
@@ -61,8 +62,15 @@ export async function pveQuitAction(runId: string) {
   });
 }
 
-export async function pveBuyExpAction(tier: number) {
-  return wrap(async () => buyExpItem((await adminPlayer()).id, tier));
+export async function pveBuyExpAction(tier: number, mascotId: string) {
+  return wrap(async () => buyExpItem((await adminPlayer()).id, tier, mascotId));
+}
+
+export async function pveSusAction(mascotIds: string[]) {
+  return wrap(async () => {
+    await susMascots((await adminPlayer()).id, mascotIds);
+    revalidatePath(PATH);
+  });
 }
 
 export async function pveBuyBoxAction(boxId: string): Promise<{ ok: true; data: JohtoReward[] } | { ok: false; error: string }> {

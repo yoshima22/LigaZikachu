@@ -5939,6 +5939,9 @@ model PveChallengeRun {
   bank          Int       @default(0)
   settledCoins  Int       @default(0)
   lastFight     Json?
+  fightLog      Json? // luta a luta (relatório)
+  endSummary    Json? // fechamento: mantido, perdido, moedas, item de EXP
+  cloneNext     Json? // prévia do próximo clone (equipe já sorteada)
   createdAt     DateTime  @default(now())
   endedAt       DateTime?
 

@@ -25,6 +25,13 @@ export const PVE_CONFIG = {
   /** Réplicas vêm das equipes escaladas na Liga Semanal nos últimos N dias (BRT). */
   /** Faixa de poder aceita ao escolher a réplica (relativa ao poder do jogador). */
   doppelPowerBand: [0.6, 1.25] as const,
+  /** Clone de elite: a cada N batalhas, equipe mais forte e prêmio dobrado. */
+  eliteEvery: 15,
+  elitePowerBand: [1.0, 1.6] as const,
+  eliteBonus: 100,
+  /** Cada clone vencido soma +X% nas moedas das vitórias seguintes (teto). */
+  cloneMultStep: 0.1,
+  cloneMultCap: 0.5,
   /** Moeda exclusiva: máximo que se pode ganhar por dia (saldo é persistente). */
   dailyCoinCap: 1500,
   /** Recompensas */
@@ -56,10 +63,27 @@ export function isDoppelBattle(kind: PveKind, nextBattleNumber: number): boolean
   return kind === "DOPPELGANGER" && nextBattleNumber > 0 && nextBattleNumber % PVE_CONFIG.doppelEvery === 0;
 }
 
-/** Moedas da vitória de número `battleNumber` (1-based). */
-export function coinsForWin(battleNumber: number, doppel: boolean): number {
+/** A próxima batalha é um clone de elite? */
+export function isEliteBattle(kind: PveKind, nextBattleNumber: number): boolean {
+  return isDoppelBattle(kind, nextBattleNumber) && nextBattleNumber % PVE_CONFIG.eliteEvery === 0;
+}
+
+/** Multiplicador das moedas (1 + bônus por clones já vencidos). */
+export function coinMultiplier(clonesDefeated: number): number {
+  return 1 + Math.min(PVE_CONFIG.cloneMultCap, Math.max(0, clonesDefeated) * PVE_CONFIG.cloneMultStep);
+}
+
+/** Detalhe do prêmio da vitória de número `battleNumber` (1-based). */
+export function rewardBreakdown(battleNumber: number, doppel: boolean, elite: boolean, clonesDefeated: number) {
   const base = Math.round(PVE_CONFIG.coinsPerWinBase + battleNumber * PVE_CONFIG.coinsPerWinGrowth);
-  return base + (doppel ? PVE_CONFIG.doppelCoinBonus : 0);
+  const mult = coinMultiplier(clonesDefeated);
+  const bonus = doppel ? PVE_CONFIG.doppelCoinBonus + (elite ? PVE_CONFIG.eliteBonus : 0) : 0;
+  return { base, mult, bonus, total: Math.round(base * mult) + bonus };
+}
+
+/** Moedas da vitória de número `battleNumber` (1-based). */
+export function coinsForWin(battleNumber: number, doppel: boolean, elite = false, clonesDefeated = 0): number {
+  return rewardBreakdown(battleNumber, doppel, elite, clonesDefeated).total;
 }
 
 /** Resultado do banco ao encerrar: `kind` define a fração mantida. */
@@ -77,11 +101,9 @@ export function applyDailyCap(alreadyEarnedToday: number, gain: number): { grant
 }
 
 /** Faixa de poder aceitável para uma réplica, dado o poder da equipe do jogador. */
-export function doppelPowerRange(playerPower: number): { min: number; max: number } {
-  return {
-    min: Math.floor(playerPower * PVE_CONFIG.doppelPowerBand[0]),
-    max: Math.ceil(playerPower * PVE_CONFIG.doppelPowerBand[1]),
-  };
+export function doppelPowerRange(playerPower: number, elite = false): { min: number; max: number } {
+  const band = elite ? PVE_CONFIG.elitePowerBand : PVE_CONFIG.doppelPowerBand;
+  return { min: Math.floor(playerPower * band[0]), max: Math.ceil(playerPower * band[1]) };
 }
 
 // ── Itens de experiência (% do EXP necessário para o próximo nível) ─────────────
@@ -135,8 +157,9 @@ export function pickDoppel<T extends { power: number; playerId: string }>(
   playerId: string,
   playerPower: number,
   random: () => number = Math.random,
+  elite = false,
 ): T | null {
-  const { min, max } = doppelPowerRange(playerPower);
+  const { min, max } = doppelPowerRange(playerPower, elite);
   const fits = pool.filter((s) => s.playerId !== playerId && s.power >= min && s.power <= max);
   return fits.length ? fits[Math.floor(random() * fits.length)] : null;
 }

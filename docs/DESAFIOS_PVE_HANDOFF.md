@@ -42,3 +42,10 @@ Implementado: **Desafio de Resistência**, **Desafio Clones (ex-Doppelgänger)**
 - `MascotInfoTrigger` ganhou prop opcional `spriteUrl` (compatível com o uso antigo).
 - Migração extra: `20261205c_pve_roles.sql` (coluna `roles`).
 - Não há replay "clássico": só o moderno.
+
+## Atualização 2026-12-06 (rodada de feedback)
+- **Tentativa só ao encerrar:** `startRun` conta runs `ENDED` do dia; `settle` grava `dayKey` = dia do encerramento. Run em andamento não consome nada e não acumula entre dias.
+- **EXP sem banco:** compra de EXP = comprar+usar no mesmo passo (`buyExpItem(tier, mascotId)`); o item garantido do fim da run fica pendente e **bloqueia nova run** até ser distribuído (`PendingExp`). Moedas ainda sobram entre dias (limite 1500/dia). Decisão em aberto: moeda guardada também vira EXP depois.
+- **Clones:** prévia do próximo clone (coluna `cloneNext`, sorteado uma vez), clone de elite a cada 15 (faixa de poder 1.0–1.6, +100 moedas), multiplicador +10%/clone vencido (teto +50%). Pool = todo o histórico da Liga Semanal (1500 equipes mais recentes).
+- **SUS** igual à Arena Z (`healMascotsSus`), painel na tela inicial. **Relatório** da run (`fightLog`, `endSummary`): pontuação, dano/K.O. por mascote, moedas por luta, fechamento; histórico expansível.
+- Migração: `prisma/migrations-manual/20261206_pve_report.sql` (aplicada). Botão "Como funciona?" (`how-to-modal.tsx`).

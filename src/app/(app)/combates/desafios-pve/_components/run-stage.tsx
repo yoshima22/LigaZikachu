@@ -10,6 +10,7 @@ import { PVE_CONFIG } from "@/lib/pve-challenge/config";
 import type { FightView, PveMascotCard, getPveState } from "@/lib/pve-challenge/service";
 import { pveFightAction, pveQuitAction } from "../actions";
 import { Bar, ModeIcon, Panel, Pill, type ModeTheme } from "./pve-ui";
+import { RunReport } from "./report";
 
 type State = Awaited<ReturnType<typeof getPveState>>;
 
@@ -123,6 +124,9 @@ export function RunStage({
                 <div><p className="text-slate-500">Item de EXP</p><p className="font-black">{fight.ended.expTier ? `Nível ${fight.ended.expTier}` : "—"}</p></div>
               </div>
             )}
+            {fight.ended && (
+              <div className="mt-4"><RunReport fights={[...run.fightLog, fight.entry]} summary={fight.ended} /></div>
+            )}
             {fight.debug && (
               <p className="mt-3 rounded-lg bg-sky-500/10 p-2 text-[11px] text-sky-200">
                 debug · debuff −{Math.round(fight.debug.debuffPct * 100)}% · inimigo +{fight.debug.enemyExtraLevels} níveis · origem: {fight.debug.source} · níveis {fight.debug.myLevels.join("/")} vs {fight.debug.enemyLevels.join("/")}
@@ -134,6 +138,15 @@ export function RunStage({
             </div>
           </div>
         </Panel>
+      )}
+
+      {!fight && <NextBattle state={state} theme={theme} />}
+
+      {!fight && run.fightLog.length > 0 && (
+        <details className="rounded-2xl border border-white/10 bg-slate-950/70 p-3">
+          <summary className="cursor-pointer text-xs font-black uppercase tracking-widest text-slate-300">📊 Relatório parcial ({run.fightLog.length} luta{run.fightLog.length === 1 ? "" : "s"})</summary>
+          <div className="mt-3"><RunReport fights={run.fightLog} summary={null} compact /></div>
+        </details>
       )}
 
       {!fight && (
@@ -162,5 +175,64 @@ export function RunStage({
         document.body,
       )}
     </div>
+  );
+}
+
+
+/** O que vem na próxima luta: debuff, nível do inimigo, prêmio com multiplicadores e, se houver, a prévia do clone. */
+function NextBattle({ state, theme }: { state: State; theme: ModeTheme }) {
+  const run = state.run!;
+  const rw = state.nextReward!;
+  const deb = Math.round(state.nextDebuffPct * 100);
+  const capPct = Math.round(PVE_CONFIG.debuffCapPct * 100);
+  const toNextDebuff = deb >= capPct ? null : PVE_CONFIG.debuffEveryBattles - (run.battles % PVE_CONFIG.debuffEveryBattles);
+  const toNextLevel = state.nextEnemyExtra >= PVE_CONFIG.enemyLevelCap ? null : PVE_CONFIG.enemyLevelEveryBattles - (run.battles % PVE_CONFIG.enemyLevelEveryBattles);
+  const sc = state.scout;
+  return (
+    <Panel delay={120} className={state.nextIsDoppel ? "border-fuchsia-400/40" : ""}>
+      <p className="mb-2 text-[11px] font-black uppercase tracking-widest text-slate-400">Próxima batalha · nº {run.battles + 1}</p>
+      <div className="grid gap-2 sm:grid-cols-3">
+        <div className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-3">
+          <p className="text-[11px] font-bold text-rose-200">Debuff nos seus atributos</p>
+          <p className="text-2xl font-black text-rose-300">−{deb}%</p>
+          <p className="text-[11px] text-slate-400">{toNextDebuff ? `sobe −${Math.round(PVE_CONFIG.debuffStepPct * 100)}% em ${toNextDebuff} vitória${toNextDebuff === 1 ? "" : "s"}` : "no teto: não piora mais"}</p>
+        </div>
+        <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 p-3">
+          <p className="text-[11px] font-bold text-sky-200">Nível do inimigo</p>
+          <p className="text-2xl font-black text-sky-300">+{state.nextEnemyExtra}</p>
+          <p className="text-[11px] text-slate-400">{state.nextIsDoppel ? "(clone usa o nível real da equipe dele)" : toNextLevel ? `+1 em ${toNextLevel} vitória${toNextLevel === 1 ? "" : "s"}` : "no teto"}</p>
+        </div>
+        <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3">
+          <p className="text-[11px] font-bold text-amber-200">Prêmio se vencer</p>
+          <p className="text-2xl font-black text-amber-300">+{rw.total} 🪙</p>
+          <p className="text-[11px] text-slate-400">base {rw.base}{rw.mult > 1 ? ` × ${rw.mult.toFixed(1)} (clones vencidos)` : ""}{rw.bonus ? ` + ${rw.bonus} (bônus do clone${state.nextIsElite ? " de elite" : ""})` : ""}</p>
+        </div>
+      </div>
+      {theme.key === "DOPPELGANGER" && (
+        <p className="mt-2 text-[11px] text-slate-400">Multiplicador de moedas por clones vencidos: <b className="text-fuchsia-200">×{state.coinMult.toFixed(1)}</b> (cada clone soma +{Math.round(PVE_CONFIG.cloneMultStep * 100)}%, até +{Math.round(PVE_CONFIG.cloneMultCap * 100)}%).</p>
+      )}
+      {state.nextIsDoppel && sc && (
+        <div className="mt-3 rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 p-3" style={{ animation: "pvePop .5s ease-out both" }}>
+          <p className="text-sm font-black text-fuchsia-100">🪞 {sc.elite ? "👑 Clone de ELITE à frente!" : "Clone à frente!"} <span className="text-[11px] font-normal text-fuchsia-200/80">reconhecimento antes da luta</span></p>
+          {sc.fallback ? (
+            <p className="mt-1 text-xs text-slate-300">Nenhuma equipe da Liga Semanal na sua faixa de poder: o desafio traz um bot reforçado no lugar.</p>
+          ) : (
+            <>
+              <p className="mt-1 text-xs text-slate-300">Equipe de outro jogador, com espécies, níveis, habilidades e posturas originais. Poder ≈ <b className="text-white">{sc.powerPct}%</b> do seu. Se achar arriscado, você ainda pode <b>desistir e resgatar</b> o banco (taxa de {Math.round(PVE_CONFIG.quitFeePct * 100)}%).</p>
+              <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-6">
+                {sc.team.map((m, i) => (
+                  <div key={i} className="rounded-lg border border-white/10 bg-black/30 p-1.5 text-center">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={m.sprite} alt={m.name} className="mx-auto h-12 w-12 object-contain" style={{ imageRendering: "pixelated" }} />
+                    <p className="truncate text-[10px] font-bold text-white">{m.name}</p>
+                    <p className="text-[9px] text-slate-400">Nv. {m.level}</p>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </Panel>
   );
 }

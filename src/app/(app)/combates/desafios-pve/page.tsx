@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { getSessionUser, isAdmin } from "@/lib/auth/permissions";
 import { getSessionPlayer } from "@/lib/session";
 import { getPveState } from "@/lib/pve-challenge/service";
-import { PVE_BOXES, PVE_CONFIG } from "@/lib/pve-challenge/config";
+import { PVE_BOXES } from "@/lib/pve-challenge/config";
+import { JOHTO_BOXES } from "@/lib/johto-reward-boxes";
 import { PveClient } from "./_components/pve-client";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,10 @@ export default async function DesafiosPvePage() {
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
-      <PveClient initial={JSON.parse(JSON.stringify(state))} boxes={PVE_BOXES.map((b) => ({ id: b.id, name: b.name, cost: b.cost }))} />
+      <PveClient initial={JSON.parse(JSON.stringify(state))} boxes={PVE_BOXES.map((b) => ({
+        id: b.id, name: b.name, subtitle: JOHTO_BOXES[b.tier].subtitle, cost: b.cost,
+        items: JOHTO_BOXES[b.tier].items.filter((i) => i.chance > 0 && i.max > 0).map((i) => ({ label: i.label, qty: i.min === i.max ? String(i.min) : `${i.min}–${i.max}`, chance: Math.round(i.chance * 100) })),
+      }))} />
       <Link href="/combates" className="text-xs font-bold text-[#FFCB05] hover:underline">← Voltar aos Combates</Link>
     </main>
   );

@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   applyDailyCap,
+  coinMultiplier,
   coinsForWin,
+  isEliteBattle,
+  rewardBreakdown,
   debuffPct,
   enemyExtraLevels,
   guaranteedExpTier,
@@ -69,4 +72,16 @@ test("pickDoppel respeita faixa e ignora o proprio jogador", () => {
   assert.equal(pickDoppel(pool, "me", 1000, () => 0)?.playerId, "a");
   assert.equal(pickDoppel([{ power: 5000, playerId: "c" }], "me", 1000), null);
   assert.equal(pickDoppel([], "me", 1000), null);
+});
+
+test("clones: multiplicador acumula com teto e elite tem bonus extra", () => {
+  assert.equal(coinMultiplier(0), 1);
+  assert.equal(coinMultiplier(2), 1.2);
+  assert.equal(coinMultiplier(99), 1 + PVE_CONFIG.cloneMultCap);
+  assert.equal(isEliteBattle("DOPPELGANGER", 15), true);
+  assert.equal(isEliteBattle("DOPPELGANGER", 5), false);
+  assert.equal(isEliteBattle("RESISTENCIA", 15), false);
+  const normal = rewardBreakdown(10, true, false, 0).total;
+  assert.equal(rewardBreakdown(10, true, true, 0).total - normal, PVE_CONFIG.eliteBonus);
+  assert.equal(coinsForWin(10, false, false, 5), Math.round(rewardBreakdown(10, false, false, 5).base * 1.5));
 });
