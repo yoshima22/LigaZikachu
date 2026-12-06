@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_SS_CONFIG as C, countCheckins, daysBetween, draw, drawAvoiding, earnedMimo, hashSeed, lastCheckinDay, levelFor, pickIndex } from "./core";
+import { DEFAULT_SS_CONFIG as C, countCheckins, daysBetween, draw, drawAvoiding, earnedMimo, fillOptions, hashSeed, lastCheckinDay, levelFor, pickIndex } from "./core";
 import { PACKAGES, defaultOptions, packagesForLevel, validateOptions } from "./catalog";
 import { validateCard } from "./cards";
 
@@ -52,6 +52,21 @@ test("catálogo e cartão", () => {
   assert.ok(!validateCard({ ...ok, background: "x" }).ok);
   assert.ok(validateCard({ ...ok, image: "noel-chamine", lines: ["f1", "f2"] }).ok);
   assert.ok(!validateCard({ ...ok, image: "nada" }).ok);
+});
+
+test("completar opções: sempre 3, mantém as escolhidas, sorteia da maior categoria liberada", () => {
+  const tier = (k: string) => PACKAGES.find((p) => p.key === k)!.tier;
+  const none = fillOptions([], 3, "s:1");
+  assert.equal(none.length, 3);
+  assert.ok(none.every((k) => tier(k) === 3));
+  assert.deepEqual(fillOptions([], 3, "s:1"), none);                                  // determinístico
+  assert.ok(new Set([0, 1, 2, 3, 4, 5].map((i) => fillOptions([], 4, `x${i}`).join())).size > 1); // varia com a seed
+  const part = fillOptions(["n1-lanchinho"], 3, "s:2");
+  assert.equal(part[0], "n1-lanchinho");
+  assert.equal(part.length, 3);
+  assert.ok(part.slice(1).every((k) => tier(k) === 3));
+  assert.deepEqual(fillOptions(["n1-lanchinho", "n1-ninho", "n1-ovo"], 4, "s:3"), ["n1-lanchinho", "n1-ninho", "n1-ovo"]);
+  assert.equal(new Set(fillOptions([], 0, "s:4")).size, 3);                           // nível 0 usa a categoria 1
 });
 
 test("sorteio entre as 3 opções e pares anteriores evitados", () => {

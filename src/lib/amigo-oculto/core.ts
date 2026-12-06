@@ -1,6 +1,6 @@
 // Núcleo puro do Amigo Oculto: sorteio, bengalas de açúcar da comunidade e categorias de presente. Sem banco, sem relógio.
 import { createHash } from "node:crypto";
-import type { PackageItem } from "./catalog";
+import { OPTIONS_PER_GIFT, PACKAGES, type PackageItem } from "./catalog";
 
 export type SsConfig = {
   levels: [number, number, number, number]; // bengalas de açúcar (total da comunidade) que liberam as categorias 1..4
@@ -65,6 +65,19 @@ export const lastCheckinDay = (deliverAt: Date) => brtDay(new Date(deliverAt.get
 
 // Sorteio entre as opções (determinístico por seed + participante, auditável depois).
 export const pickIndex = (seed: string, n: number) => Math.floor(rngFromSeed(seed)() * n);
+
+// Completa as escolhas do jogador até 3 kits, sorteando (determinístico pela seed) entre os kits da MAIOR categoria liberada.
+// Se essa categoria não tiver kits suficientes, desce para as de baixo. Quem escolheu 3 não muda.
+export function fillOptions(chosen: string[], level: number, seed: string): string[] {
+  const keys = [...new Set(chosen.filter((k) => PACKAGES.some((p) => p.key === k)))].slice(0, OPTIONS_PER_GIFT);
+  const rnd = rngFromSeed(seed);
+  for (let t = Math.max(1, level); t >= 1 && keys.length < OPTIONS_PER_GIFT; t--) {
+    const pool = PACKAGES.filter((p) => p.tier === t && !keys.includes(p.key)).map((p) => p.key);
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    keys.push(...pool.slice(0, OPTIONS_PER_GIFT - keys.length));
+  }
+  return keys;
+}
 
 // Sorteio que evita repetir pares de edições anteriores (best effort: tenta várias seeds).
 export function drawAvoiding(ids: string[], avoid: Set<string>, tries = 300): { seed: string; pairs: Map<string, string> } {

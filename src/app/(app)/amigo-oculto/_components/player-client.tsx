@@ -12,14 +12,15 @@ import { PackageCard, PackagePicker, ReceivedGift } from "./package-ui";
 import { CaneProgress, HowItWorks, MyDays, panel } from "./info-panels";
 import { GuideModal } from "./guide-modal";
 import { Cane } from "./candy-cane";
+import { Mural, RevealCeremony, type MuralItem } from "./reveal";
 
 type Person = { id: string; name: string; avatarUrl: string | null; checkins: number; checkedToday: boolean };
 type View = {
-  edition: { id: string; name: string; phase: string; startsOn: string; deliverAt: string; today: string; level: number; levels: number[]; mimoMinPct: number; goal: number; bonds: number; totalDays: number; elapsedDays: number; minParticipants: number };
+  edition: { id: string; name: string; phase: string; revealed: boolean; startsOn: string; deliverAt: string; today: string; level: number; levels: number[]; mimoMinPct: number; goal: number; bonds: number; totalDays: number; elapsedDays: number; minParticipants: number };
   participants: Person[];
   packages: ResolvedPackage[];
   me: { id: string; checkins: number; days: string[]; checkedToday: boolean; built: boolean; options: string[]; card: CardData | null; opened: boolean; recipient: { name: string; avatarUrl: string | null } | null } | null;
-  gallery: { from: string; to: string; card: CardData; packageKey: string | null; packageName: string }[];
+  gallery: MuralItem[];
 };
 
 const PHASE_LABEL: Record<string, string> = { REGISTRATION: "Inscrições abertas", COLLECTING: "Juntando bengalas", DELIVERED: "Entregue" };
@@ -43,11 +44,11 @@ function useCountdown(iso: string) {
     const tick = () => {
       const ms = new Date(iso).getTime() - Date.now();
       if (ms <= 0) return setLeft("");
-      const d = Math.floor(ms / 86_400_000), h = Math.floor((ms % 86_400_000) / 3_600_000), m = Math.floor((ms % 3_600_000) / 60_000);
-      setLeft(`${d}d ${h}h ${m}min`);
+      const d = Math.floor(ms / 86_400_000), h = Math.floor((ms % 86_400_000) / 3_600_000), m = Math.floor((ms % 3_600_000) / 60_000), s = Math.floor((ms % 60_000) / 1000);
+      setLeft(ms < 3_600_000 ? `${m}min ${s}s` : `${d}d ${h}h ${m}min`);
     };
     tick();
-    const t = setInterval(tick, 30_000);
+    const t = setInterval(tick, 1000); // 1s: a revelação dispara no segundo exato, com a página aberta
     return () => clearInterval(t);
   }, [iso]);
   return left;
@@ -61,7 +62,8 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const { edition: e, me } = view;
   const delivered = e.phase === "DELIVERED";
-  const [tab, setTab] = useState<"inicio" | "kits" | "cartao" | "galeria">("inicio");
+  const [tab, setTab] = useState<"inicio" | "kits" | "cartao" | "mural" | "galeria">("inicio");
+  const [ceremony, setCeremony] = useState(false);
   const [opts, setOpts] = useState<string[]>(me?.options ?? []);
   const [card, setCard] = useState<CardData>(me?.card ?? EMPTY);
   const [guide, setGuide] = useState(false);
@@ -76,8 +78,31 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
   const when = new Date(e.deliverAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "long", timeStyle: "short" });
   const canSave = Boolean(me) && !delivered && card.lines.length > 0 && opts.length <= 3;
   const tabs = [
-    ["inicio", "🏠 Início"], ["kits", "🎁 Kits"], ...(delivered ? [["galeria", "🖼️ Cartões da Liga"]] : [["cartao", "💌 Meu cartão"]]),
+    ["inicio", "🏠 Início"], ["kits", "🎁 Kits"], ...(e.revealed ? [["mural", "🎅 Mural"], ["galeria", "🖼️ Cartões da Liga"]] : delivered ? [] : [["cartao", "💌 Meu cartão"]]),
   ] as [typeof tab, string][];
+
+  // Na hora da revelação (00:00 BRT) com a página aberta: pede o estado novo ao servidor até a entrega acontecer.
+  useEffect(() => {
+    if (e.phase !== "COLLECTING" || left !== "") return;
+    router.refresh();
+    const t = setInterval(() => router.refresh(), 3000);
+    return () => clearInterval(t);
+  }, [e.phase, left, router]);
+
+  // Cerimônia: abre sozinha uma vez por jogador (marcada no navegador); dá para rever no mural.
+  const mine = me ? view.gallery.find((g) => g.toId === me.id) : undefined;
+  const people = new Map<string, { id: string; name: string; avatarUrl: string | null }>(view.participants.map((p) => [p.id, p]));
+  const giver = mine ? people.get(mine.fromId) : undefined;
+  const seenKey = `ss-reveal-${e.id}-${me?.id ?? ""}`;
+  useEffect(() => {
+    if (!e.revealed || !mine || !giver) return;
+    try { if (!localStorage.getItem(seenKey)) setCeremony(true); } catch { setCeremony(true); }
+  }, [e.revealed, mine, giver, seenKey]);
+  const closeCeremony = () => {
+    try { localStorage.setItem(seenKey, "1"); } catch { /* sem armazenamento: só não lembra */ }
+    setCeremony(false);
+    setTab("inicio");
+  };
 
   return (
     <div className="space-y-4 text-slate-100">
@@ -197,6 +222,9 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
           </div>
         </section>
       )}
+
+      {ceremony && mine && giver && <RevealCeremony giver={giver} mine={mine} packages={view.packages} onClose={closeCeremony} />}
+      {tab === "mural" && e.revealed && <Mural items={view.gallery} people={people} packages={view.packages} onReplay={mine && giver ? () => setCeremony(true) : undefined} />}
 
       {tab === "galeria" && delivered && view.gallery.length > 0 && <Gallery items={view.gallery} packages={view.packages} />}
       {tab === "galeria" && delivered && view.gallery.length === 0 && <section className={panel}><p className="text-sm text-slate-300">Nenhum cartão para mostrar.</p></section>}

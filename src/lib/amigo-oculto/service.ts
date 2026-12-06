@@ -3,8 +3,8 @@ import { Prisma } from "@prisma/client";
 import { getSessionUser, isAdmin } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/prisma";
 import { getSessionPlayer } from "@/lib/session";
-import { DEFAULT_SS_CONFIG, brtDay, countCheckins, daysBetween, drawAvoiding, earnedMimo, hashSeed, lastCheckinDay, levelFor, pickIndex, readConfig } from "./core";
-import { EGG_LABEL, FX_LABEL, MIMO_OPTIONS, PACKAGES, defaultOptions, packageByKey, validateOptions, type PackageItem } from "./catalog";
+import { DEFAULT_SS_CONFIG, brtDay, countCheckins, daysBetween, drawAvoiding, earnedMimo, fillOptions, hashSeed, lastCheckinDay, levelFor, pickIndex, readConfig } from "./core";
+import { EGG_LABEL, FX_LABEL, MIMO_OPTIONS, PACKAGES, packageByKey, validateOptions, type PackageItem } from "./catalog";
 import { giftPayload, loadPackages, resolveMimo } from "./catalog-db";
 import { validateCard, type CardData } from "./cards";
 
@@ -126,14 +126,16 @@ export async function saveBuild(participantId: string, optionKeys: string[], raw
 export async function deliver(editionId: string) {
   const e = await prisma.secretSantaEdition.findUnique({ where: { id: editionId }, include: { participants: true } });
   if (!e || e.phase !== "COLLECTING") return fail("A edição precisa estar em contagem de bengalas.");
+  // Edição real só revela na data e hora combinadas (nem o admin antecipa); teste pode entregar na hora.
+  if (!e.isTest && Date.now() < e.deliverAt.getTime()) return fail("A entrega só acontece na data e hora combinadas.");
   const level = collective(e, e.participants).level;
   const fallbackCard: CardData = { greeting: "g1", lines: ["l2"], closing: "c2", background: "noite", sticker: "🎄" };
   await prisma.$transaction(async (tx) => {
     const claim = await tx.secretSantaEdition.updateMany({ where: { id: editionId, phase: "COLLECTING" }, data: { phase: "DELIVERED", deliveredAt: new Date() } });
     if (claim.count !== 1) return;
     for (const p of e.participants) {
-      const saved = ((p.giftOptionsJson as string[]) ?? []).filter((k) => packageByKey(k));
-      const opts = saved.length > 0 ? saved : defaultOptions(level);
+      // Sempre 3 opções: o que o jogador marcou + o que faltar sorteado entre os kits da maior categoria liberada.
+      const opts = fillOptions((p.giftOptionsJson as string[]) ?? [], level, `${e.seed}:opts:${p.id}`);
       const giftKey = opts[pickIndex(`${e.seed}:${p.id}`, opts.length)];
       await tx.secretSantaParticipant.update({ where: { id: p.id }, data: { giftKey, giftOptionsJson: opts, cardJson: (p.cardJson ?? fallbackCard) as Prisma.InputJsonValue } });
     }
@@ -301,6 +303,8 @@ export async function playerView(editionId: string, playerId: string) {
   const col = collective(e, e.participants);
   const me = e.participants.find((p) => p.playerId === playerId) ?? null;
   const delivered = e.phase === "DELIVERED";
+  // Nada do mural/revelação sai do servidor antes da hora combinada.
+  const revealed = delivered && (e.isTest || Date.now() >= e.deliverAt.getTime());
   const nameOf = new Map(e.participants.map((p) => [p.id, p.displayName]));
   const realKeys = e.participants.map((p) => p.playerId).filter((x): x is string => Boolean(x));
   const av = realKeys.length ? await prisma.$queryRaw<{ id: string; url: string | null }[]>`SELECT "id", CASE WHEN "avatarUrl" LIKE 'http%' THEN "avatarUrl" END AS url FROM "players" WHERE "id" = ANY(${realKeys})` : [];
@@ -311,7 +315,7 @@ export async function playerView(editionId: string, playerId: string) {
   const byKey = new Map(packages.map((x) => [x.key, x]));
   const myRecipient = me?.recipientId ? e.participants.find((p) => p.id === me.recipientId) : null;
   return {
-    edition: { id: e.id, name: e.name, phase: e.phase, startsOn: e.startsOn, deliverAt: e.deliverAt.toISOString(), today, level: col.level, levels: col.cfg.levels, mimoMinPct: col.cfg.mimoMinPct, goal: col.goal, bonds: col.bonds, totalDays: col.totalDays, elapsedDays: col.elapsedDays, minParticipants: col.cfg.minParticipants },
+    edition: { id: e.id, name: e.name, phase: e.phase, revealed, startsOn: e.startsOn, deliverAt: e.deliverAt.toISOString(), today, level: col.level, levels: col.cfg.levels, mimoMinPct: col.cfg.mimoMinPct, goal: col.goal, bonds: col.bonds, totalDays: col.totalDays, elapsedDays: col.elapsedDays, minParticipants: col.cfg.minParticipants },
     participants: e.participants.map((p) => ({ id: p.id, name: p.displayName, avatarUrl: p.playerId ? avatar.get(p.playerId) ?? null : null, checkins: countCheckins(p.checkinsJson as string[], e.startsOn, lastCheckinDay(e.deliverAt)), checkedToday: (p.checkinsJson as string[]).includes(today) })),
     packages,
     me: me && {
@@ -319,8 +323,8 @@ export async function playerView(editionId: string, playerId: string) {
       options: ((me.giftOptionsJson as string[]) ?? []), card: (me.cardJson as CardData | null) ?? null, opened: delivered ? Boolean(e.participants.find((p) => p.recipientId === me.id)?.openedAt) : false,
       recipient: myRecipient ? { name: myRecipient.displayName, avatarUrl: myRecipient.playerId ? avatar.get(myRecipient.playerId) ?? null : null } : null,
     },
-    // Depois da entrega: todos os cartões (remetente oculto), com o pacote sorteado de cada um.
-    gallery: delivered ? e.participants.filter((p) => p.cardJson && p.recipientId).map((p) => ({ from: p.displayName, to: nameOf.get(p.recipientId!) ?? "?", card: p.cardJson as CardData, packageKey: p.giftKey, packageName: byKey.get(p.giftKey ?? "")?.name ?? packageByKey(p.giftKey)?.name ?? "" })) : [],
+    // Só na hora da revelação: mural (quem tirou quem, as 3 opções, o kit sorteado) e todos os cartões.
+    gallery: revealed ? e.participants.filter((p) => p.cardJson && p.recipientId).map((p) => ({ fromId: p.id, toId: p.recipientId!, from: p.displayName, to: nameOf.get(p.recipientId!) ?? "?", card: p.cardJson as CardData, packageKey: p.giftKey, options: ((p.giftOptionsJson as string[]) ?? []).slice(0, 3), packageName: byKey.get(p.giftKey ?? "")?.name ?? packageByKey(p.giftKey)?.name ?? "" })) : [],
   };
 }
 
