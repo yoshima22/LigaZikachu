@@ -85,16 +85,25 @@ export function ReiClient({ editions: initialEditions, banner = null, isAdmin = 
     return null;
   }, [ed]);
 
-  const saveRegistration = (f: Formation) => start(async () => {
-    const r = await registerAction(ed!.id, f);
-    flash(r.ok, r.ok ? "Inscrição confirmada! Sua formação original foi registrada." : r.error ?? "Não foi possível salvar.");
-    if (r.ok) void refresh();
-  });
-  const saveRest = (f: Formation) => start(async () => {
-    const r = await saveRestPlanAction(ed!.id, f);
-    flash(r.ok, r.ok ? `Formação de ${DAY_LABELS[ed!.restDay ?? 1]} salva. Vale a partir das 09h.` : r.error ?? "Não foi possível salvar.");
-    if (r.ok) void refresh();
-  });
+  const [regSaving, setRegSaving] = useState(false);
+  const [confirmBox, setConfirmBox] = useState<{ title: string; text: string } | null>(null);
+  // Devolve true se salvou (o montador usa isso para travar o botão enquanto nada mudar).
+  const saveRegistration = async (f: Formation): Promise<boolean> => {
+    setRegSaving(true);
+    const r = await registerAction(ed!.id, f).catch(() => null);
+    setRegSaving(false);
+    if (r?.ok) { setConfirmBox({ title: "Equipe enviada!", text: "Sua formação foi registrada para o Trono de Natal. Você pode ajustar até segunda às 21h; se nada mudar, não precisa enviar de novo." }); void refresh(); return true; }
+    flash(false, r && !r.ok ? r.error ?? "Não foi possível salvar." : "Não foi possível salvar.");
+    return false;
+  };
+  const saveRest = async (f: Formation): Promise<boolean> => {
+    setRegSaving(true);
+    const r = await saveRestPlanAction(ed!.id, f).catch(() => null);
+    setRegSaving(false);
+    if (r?.ok) { setConfirmBox({ title: "Formação salva!", text: `A formação de ${DAY_LABELS[ed!.restDay ?? 1]} foi salva e vale a partir das 09h.` }); void refresh(); return true; }
+    flash(false, r && !r.ok ? r.error ?? "Não foi possível salvar." : "Não foi possível salvar.");
+    return false;
+  };
 
   return (
     <div className="space-y-4">
@@ -120,6 +129,18 @@ export function ReiClient({ editions: initialEditions, banner = null, isAdmin = 
         <button onClick={() => setIntroKey((k) => k + 1)} className="ml-auto shrink-0 rounded-full border border-amber-300/40 bg-amber-300/10 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-300/20">📘 Como funciona</button>
         <button onClick={() => void refresh()} className="shrink-0 rounded-full border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300 hover:text-white" aria-label="Atualizar dados">↻</button>
       </nav>
+
+      {confirmBox && (
+        <div role="dialog" aria-modal="true" aria-label={confirmBox.title} className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="relative w-full max-w-sm rounded-3xl border-2 border-emerald-400/60 bg-gradient-to-b from-slate-900 to-slate-950 p-6 text-center shadow-[0_0_60px_rgba(52,211,153,.25)]">
+            <button type="button" onClick={() => setConfirmBox(null)} aria-label="Fechar" className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full bg-black/40 text-lg font-bold text-white/80 hover:bg-black/60">×</button>
+            <div aria-hidden className="text-5xl">✅</div>
+            <h2 className="mt-2 text-2xl font-black text-white">{confirmBox.title}</h2>
+            <p className="mt-2 text-sm text-slate-300">{confirmBox.text}</p>
+            <button type="button" onClick={() => setConfirmBox(null)} className="mt-4 w-full rounded-xl bg-emerald-500 py-2.5 text-sm font-black text-white shadow-lg hover:brightness-110">OK</button>
+          </div>
+        </div>
+      )}
 
       {toast && <div role="status" className={`rounded-xl border p-3 text-sm ${toast.ok ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-200" : "border-red-400/30 bg-red-500/10 text-red-200"}`}>{toast.text}</div>}
       {error && <div role="alert" className="rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-200">{error} <button className="underline" onClick={() => void refresh()}>Tentar de novo</button></div>}
@@ -184,7 +205,7 @@ export function ReiClient({ editions: initialEditions, banner = null, isAdmin = 
                     <Title sub={`Inscrições até segunda, ${dayDm(ed.mondayDate, 0)} às 21h. As lutas começam na terça, ${dayDm(ed.mondayDate, 1)}, às 09h.`}>👥 Inscritos aguardando o início ({view.standings.length})</Title>
                     {view.standings.length === 0 ? <p className="text-sm text-slate-400">Ninguém se inscreveu ainda. Seja o primeiro: aba “Minha equipe”.</p> : (
                       <ul className="flex flex-wrap gap-2">
-                        {view.standings.map((r) => <li key={r.pid} className="flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900/70 py-1 pl-1 pr-3 text-sm text-slate-200"><Avatar src={view.avatars[r.pid]} name={r.name} size={26} />{r.name}{r.pid === me?.participantId && <span className="text-[10px] font-bold text-emerald-300">você</span>}</li>)}
+                        {view.standings.map((r) => <li key={r.pid} className="flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900/70 py-1 pl-1 pr-3 text-sm text-slate-200"><Avatar src={view.avatars[r.pid]} name={r.name} size={26} />{r.name}{view.readyPids.includes(r.pid) && <span title="Time confirmado" className="rounded-full bg-emerald-400/20 px-1.5 py-px text-[10px] font-black text-emerald-300">✓ OK</span>}{r.pid === me?.participantId && <span className="text-[10px] font-bold text-emerald-300">você</span>}</li>)}
                       </ul>
                     )}
                   </Card>
@@ -221,7 +242,7 @@ export function ReiClient({ editions: initialEditions, banner = null, isAdmin = 
                     {!me && ed.registrationOpen && <button disabled={saving} onClick={join} className="mt-2 rounded-2xl bg-amber-400 px-6 py-2.5 text-sm font-black text-slate-900 hover:bg-amber-300 disabled:opacity-50">👑 Quero me inscrever</button>}
                     {!ed.registrationOpen && <p className="mt-2 text-sm text-amber-300">As inscrições estão fechadas pelo admin.</p>}
                   </Card>
-                  {me && buildOpen && ed.registrationOpen && <TeamBuilder key={`reg-${builderKey}-${me?.participantId ?? "new"}`} pool={view.pool} lockedIds={null} initial={me?.formationReady ? me.original : null} mode="register" hpMult={ed.cfg.hpMultiplier} onSave={saveRegistration} saving={saving} />}
+                  {me && buildOpen && ed.registrationOpen && <TeamBuilder key={`reg-${builderKey}-${me?.participantId ?? "new"}`} pool={view.pool} lockedIds={null} initial={me?.formationReady ? me.original : null} mode="register" hpMult={ed.cfg.hpMultiplier} onSave={saveRegistration} saving={saving || regSaving} />}
                 </>
               )}
               {ed.phase !== "PREPARATION" && !me && <Empty icon="🚪" title="Você não está nesta edição">A inscrição é voluntária e encerrou às 21h de segunda. Ainda dá para acompanhar tudo pelas outras abas.</Empty>}
@@ -241,7 +262,7 @@ export function ReiClient({ editions: initialEditions, banner = null, isAdmin = 
                   )}
                   {ed.phase === "REST" ? (
                     <TeamBuilder
-                      key={`rest-${builderKey}`} pool={me.roster} lockedIds={new Set(me.roster.map((m) => m.id))} initial={restInit ?? me.restPlan ?? me.original} mode="rest" hpMult={ed.cfg.hpMultiplier} onSave={saveRest} saving={saving}
+                      key={`rest-${builderKey}`} pool={me.roster} lockedIds={new Set(me.roster.map((m) => m.id))} initial={restInit ?? me.restPlan ?? me.original} mode="rest" hpMult={ed.cfg.hpMultiplier} onSave={saveRest} saving={saving || regSaving}
                       extraActions={<>
                         <button onClick={() => { setRestInit(me.original); setBuilderKey((k) => k + 1); }} className="rounded-xl border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300 hover:text-white">↺ Restaurar original de segunda</button>
                         {me.yesterday && <button onClick={() => { setRestInit(me.yesterday); setBuilderKey((k) => k + 1); }} className="rounded-xl border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300 hover:text-white">⟲ Reaproveitar a de ontem</button>}

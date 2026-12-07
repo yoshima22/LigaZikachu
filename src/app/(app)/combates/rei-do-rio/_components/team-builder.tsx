@@ -28,7 +28,8 @@ export function TeamBuilder({
   lockedIds: Set<string> | null;
   initial: Formation | null;
   mode: "register" | "rest";
-  onSave: (f: Formation) => void;
+  /** Devolve true quando salvou (trava o botão até haver alteração). */
+  onSave: (f: Formation) => Promise<boolean> | void;
   saving?: boolean;
   extraActions?: React.ReactNode;
   /** Multiplicador de HP do evento (mostrado nas fichas). */
@@ -122,12 +123,22 @@ export function TeamBuilder({
     if (!r.ok) { setAutoError([r.error, ...r.missing]); setNotes([]); return; }
     setAutoError(null); setF((prev) => ({ ...r.formation, abilities: prev.abilities })); setNotes(r.explanation); setSel(null);
   }
-  function save() {
-    // Só guarda a escolha de habilidade dos mascotes que estão na equipe.
-    const ids = new Set(f.slots.flatMap((s) => s.mascotIds));
-    const abilities = Object.fromEntries(Object.entries(f.abilities ?? {}).filter(([id]) => ids.has(id)));
-    const typeChoices = Object.fromEntries(Object.entries(f.typeChoices ?? {}).filter(([id]) => ids.has(id) && canChooseType(abilityOf({ abilities }, poolMap.get(id)!))));
-    onSave({ ...f, abilities, typeChoices, abilityOrder: undefined });
+  // O que seria enviado: só guarda habilidade/tipo dos mascotes que estão na equipe.
+  function payloadOf(src: Formation): Formation {
+    const ids = new Set(src.slots.flatMap((s) => s.mascotIds));
+    const abilities = Object.fromEntries(Object.entries(src.abilities ?? {}).filter(([id]) => ids.has(id)));
+    const typeChoices = Object.fromEntries(Object.entries(src.typeChoices ?? {}).filter(([id]) => ids.has(id) && poolMap.get(id) && canChooseType(abilityOf({ abilities }, poolMap.get(id)!))));
+    return { ...src, abilities, typeChoices, abilityOrder: undefined };
+  }
+  const payloadJson = JSON.stringify(payloadOf(f));
+  // Última formação enviada (ou a inicial, que já estava salva): enquanto nada mudar, não há o que reenviar.
+  const [savedJson, setSavedJson] = useState<string | null>(() => (initial ? JSON.stringify(payloadOf(initial)) : null));
+  const unchanged = savedJson === payloadJson;
+  async function save() {
+    if (unchanged) return;
+    const sent = payloadJson;
+    const r = await onSave(JSON.parse(sent) as Formation);
+    if (r === true) setSavedJson(sent);
   }
 
   return (
@@ -320,8 +331,8 @@ export function TeamBuilder({
               <div role="alert" className="mt-3"><p className="text-sm font-bold text-amber-200">Falta ajustar ({errors.length}):</p><ul className="mt-1 space-y-0.5 text-xs text-slate-300">{errors.slice(0, 6).map((e) => <li key={e}>• {e}</li>)}{errors.length > 6 && <li>…e mais {errors.length - 6}</li>}</ul></div>
             )}
             <div className="mt-3 flex flex-wrap gap-2">
-              <button disabled={errors.length > 0 || saving} onClick={save} className="flex-1 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-black text-white shadow-lg shadow-emerald-500/20 transition enabled:hover:brightness-110 enabled:active:scale-95 disabled:cursor-not-allowed disabled:opacity-40">
-                {saving ? "Salvando…" : mode === "register" ? "Confirmar inscrição" : "Salvar formação do próximo dia"}
+              <button disabled={errors.length > 0 || saving || unchanged} onClick={() => void save()} className="flex-1 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-black text-white shadow-lg shadow-emerald-500/20 transition enabled:hover:brightness-110 enabled:active:scale-95 disabled:cursor-not-allowed disabled:opacity-40">
+                {saving ? "Salvando…" : unchanged ? (mode === "register" ? "✓ Equipe já enviada" : "✓ Formação salva") : mode === "register" ? (savedJson ? "Atualizar equipe" : "Confirmar inscrição") : "Salvar formação do próximo dia"}
               </button>
               {mode === "register" && <button onClick={() => { setF(emptyFormation()); setNotes([]); }} className="rounded-xl border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300 hover:text-white">Limpar</button>}
             </div>

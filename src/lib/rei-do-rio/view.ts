@@ -12,6 +12,9 @@ import { effectiveFormation, loadPlayerPool } from "./service";
 import { pairRound, type StandRow } from "./standings";
 import type { DayState, Formation, MascotSnap } from "./team";
 
+/** Quantos mascotes a formação tem (18 = time completo). */
+export const formationCount = (json: unknown) => (((json as Formation | null)?.slots) ?? []).reduce((n, s) => n + s.mascotIds.filter(Boolean).length, 0);
+
 export type EditionSummary = { id: string; name: string; isTest: boolean; phase: string; mondayDate: string; participants: number; autoRun: boolean; createdAt: string };
 
 export async function listEditions(): Promise<EditionSummary[]> {
@@ -57,6 +60,8 @@ export type EditionView = {
   breakdown: Record<string, { points: Record<string, number>; fights: number }>;
   mascotRanking: { pid: string; owner: string; id: string; name: string; pokemonId: number; total: number; kos: number; assists: number; healing: number; mitigated: number; damageDealt: number; matches: number; wins: number; survivedBattles: number; points: MascotAgg["points"]; byRole: Record<string, number> }[];
   teams: TeamView[];
+  /** Participantes (ids) que já confirmaram o time de 18 mascotes (manual ou automático). */
+  readyPids: string[];
   me: null | {
     participantId: string; registered: boolean; /** o time (18 mascotes) já foi montado? */ formationReady: boolean; original: Formation | null; formation: Formation | null; state: DayState | null; day: number | null;
     roster: MascotSnap[]; restPlan: Formation | null; yesterday: Formation | null; stats: { total: number; wins: number; losses: number; draws: number; byes: number };
@@ -109,7 +114,7 @@ export async function getEditionView(editionId: string, playerId: string): Promi
     const prevDay = ed.phase === "REST" && day ? await prisma.reiRioDayState.findUnique({ where: { participantId_dayIndex: { participantId: mine.id, dayIndex: Math.max(1, day - 1) } } }) : null;
     const plans = (mine.dayPlansJson ?? {}) as Record<string, { formation: Formation }>;
     meView = {
-      participantId: mine.id, registered: true, formationReady: ((mine.originalJson as unknown as Formation).slots ?? []).reduce((n, s) => n + s.mascotIds.filter(Boolean).length, 0) >= 18, original: mine.originalJson as unknown as Formation,
+      participantId: mine.id, registered: true, formationReady: formationCount(mine.originalJson) >= 18, original: mine.originalJson as unknown as Formation,
       formation: ds ? (ds.formationJson as unknown as Formation) : (mine.originalJson as unknown as Formation),
       state: ds ? (ds.stateJson as unknown as DayState) : null, day,
       roster: (mine.rosterJson as MascotSnap[] | null) ?? [],
@@ -174,7 +179,7 @@ export async function getEditionView(editionId: string, playerId: string): Promi
     },
     avatars, highlights, today,
     rounds: ed.rounds.map((r) => ({ roundIndex: r.roundIndex, dayIndex: r.dayIndex, slotInDay: r.slotInDay, scheduledAt: r.scheduledAt.toISOString(), status: r.status, error: r.error })),
-    standings, breakdown, mascotRanking: ranking.slice(0, 120), teams, me: meView, pool, recent,
+    standings, breakdown, mascotRanking: ranking.slice(0, 120), teams, readyPids: parts.filter((p) => formationCount(p.originalJson) >= 18).map((p) => p.id), me: meView, pool, recent,
     adminParticipants: parts.map((p) => ({ id: p.id, name: p.displayName, isBot: p.isBot, locked: !!p.lockedAt, total: p.totalScore })),
   };
 }

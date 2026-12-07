@@ -41,3 +41,23 @@ export async function sendRegistrationInvite(editionId: string): Promise<{ ok: b
   }
   return { ok: true, message: `Convite enviado a ${r.users} jogadores (${r.sent} dispositivos).` };
 }
+
+/** Lembrete 1 hora antes do fechamento: só inscritos que ainda não confirmaram o time (manual ou automático). 1 vez por edição. */
+export async function notifyIncompleteTeams(editionId: string) {
+  try {
+    const ed = await prisma.reiRioEdition.findUnique({ where: { id: editionId }, select: { isTest: true, phase: true, registrationOpen: true } });
+    if (!ed || ed.isTest || ed.phase !== "PREPARATION" || !ed.registrationOpen) return;
+    if (!(await once(`rdr:${editionId}:remind1h`))) return;
+    const parts = await prisma.reiRioParticipant.findMany({ where: { editionId, isBot: false }, select: { playerKey: true, originalJson: true } });
+    const count = (json: unknown) => (((json as { slots?: { mascotIds?: unknown[] }[] } | null)?.slots) ?? []).reduce((n, s) => n + (s.mascotIds ?? []).filter(Boolean).length, 0);
+    const missing = parts.filter((p) => count(p.originalJson) < 18).map((p) => p.playerKey);
+    if (!missing.length) return;
+    await sendNotificationToPlayers(missing, {
+      title: "⏰ Rei do Rio: falta 1 hora!",
+      body: "Você ainda não confirmou seu time. Monte (ou use o montador automático) até as 21h; quem não montar recebe um time automático equilibrado.",
+      url: URL, category: "LIGA_SEMANAL", data: { eventKey: `rdr:${editionId}:remind1h` },
+    });
+  } catch (e) {
+    console.error("[ReiDoRio] lembrete falhou", e);
+  }
+}

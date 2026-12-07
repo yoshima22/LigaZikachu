@@ -9,7 +9,7 @@ import { getSessionPlayer } from "@/lib/session";
 import { COMPETITION_DAYS, REI_DO_RIO_PUBLIC, TOTAL_ROUNDS, mergeConfig, type ReiConfig } from "./config";
 import { SEASON_MONDAYS } from "./rewards";
 import { creditEditionPoints } from "./wallet";
-import { notifyParticipants } from "./notify";
+import { notifyIncompleteTeams, notifyParticipants } from "./notify";
 import { buildOpensAt, buildRoundPlan, canTransition, freezeAt, isLastRoundOfDay, lockAt, type Phase } from "./schedule";
 import { autoBuild, type Preset } from "./auto-build";
 import { initialStandings, runRound, type MatchSummary, type Runtime } from "./engine";
@@ -403,6 +403,12 @@ export async function tickAutoEditions(now = new Date()) {
   // Rede de segurança: edições finalizadas há pouco sem crédito (idempotente: 1 crédito por jogador/edição).
   const recent = await prisma.reiRioEdition.findMany({ where: { isTest: false, phase: "FINISHED", finishedAt: { gte: new Date(now.getTime() - 14 * 86_400_000) } }, select: { id: true } });
   for (const r of recent) await prisma.$transaction((tx) => creditEditionPoints(tx, r.id)).catch((e) => console.error("[ReiDoRio] crédito", e));
+  // Lembrete 1h antes do fechamento (segunda 20h–21h) para quem ainda não confirmou o time.
+  const preps = await prisma.reiRioEdition.findMany({ where: { isTest: false, phase: "PREPARATION", registrationOpen: true }, select: { id: true, mondayDate: true } });
+  for (const e of preps) {
+    const lock = lockAt(e.mondayDate).getTime();
+    if (now.getTime() >= lock - 3_600_000 && now.getTime() < lock) await notifyIncompleteTeams(e.id);
+  }
   const eds = await prisma.reiRioEdition.findMany({ where: { autoRun: true, phase: { notIn: ["FINISHED", "CANCELED"] } }, select: { id: true } });
   const out: Record<string, string[]> = {};
   for (const e of eds) out[e.id] = (await tick(e.id, { now })).log;

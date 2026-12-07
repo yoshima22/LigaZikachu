@@ -216,7 +216,6 @@ export function Hero({ name, phase, restDay, isTest, right, banner }: { name: st
         <div className="mt-3 flex flex-1 flex-wrap items-start justify-between gap-4">
           <div className="flex h-full min-w-0 flex-col sm:max-w-[55%]">
             <div className="flex flex-wrap items-center gap-2">
-              <Pill tone="red">🔒 Só ADMIN</Pill>
               {isTest && <Pill tone="purple">Edição de teste</Pill>}
             </div>
             <h1 className="mt-2 text-2xl font-black leading-tight text-white sm:text-4xl">
