@@ -5918,6 +5918,8 @@ model PveChallengeAccount {
   expItem2     Int      @default(0)
   expItem3     Int      @default(0)
   expItem4     Int      @default(0)
+  expBoughtDay  String? // dia BRT das compras de EXP abaixo
+  expBoughtMask Int      @default(0) // bit (tier-1) = item já comprado hoje
   updatedAt    DateTime @updatedAt
 
   @@map("pve_challenge_accounts")
@@ -5943,10 +5945,13 @@ model PveChallengeRun {
   fightLog      Json? // luta a luta (relatório)
   endSummary    Json? // fechamento: mantido, perdido, moedas, item de EXP
   cloneNext     Json? // prévia do próximo clone (equipe já sorteada)
+  abilities     Json? // {picks: mascotId->slug, order: mascotId[]} da montagem
+  score         Int       @default(0) // pontuação final (ranking); 0 em debug/treino
   createdAt     DateTime  @default(now())
   endedAt       DateTime?
 
   @@index([playerId, status])
   @@index([playerId, dayKey])
+  @@index([score(sort: Desc)])
   @@map("pve_challenge_runs")
 }

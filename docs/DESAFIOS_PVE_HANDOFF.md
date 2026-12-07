@@ -19,7 +19,7 @@ Implementado: **Desafio de Resistência**, **Desafio Clones (ex-Doppelgänger)**
 ## Decisões que cobrem lacunas do PDF
 
 1. **Carga no banco:** uma luta por chamada, lock `pg_advisory_xact_lock('pve:<playerId>')`, nada em `arena_battles`. Guard anti duplo clique (`battles` conferido dentro do lock).
-2. **Curva do inimigo:** +1 nível a cada 2 vitórias (teto +30) além do debuff do jogador (−2% a cada 3, teto −30%). Teto de 60 batalhas; ao chegar lá encerra sem taxa (`MAX`).
+2. **Curva do inimigo:** +1 nível a cada 2 vitórias (teto +30) além do debuff do jogador (−2% a cada 2 desde 2026-12-07, teto −30%, atingido em 30 vitórias). Teto de 60 batalhas; ao chegar lá encerra sem taxa (`MAX`).
 3. **Desistir também custa:** 10% do banco (derrota: 50% + equipe ao SUS).
 4. **Economia:** saldo persistente + limite diário de moeda (1500). Item de EXP garantido ao encerrar, por faixa do banco final. Itens de EXP dão % do EXP do próximo nível (`expToNextLevel`).
 5. **Clones (ex-Doppelgänger):** réplicas vêm das equipes escaladas por outros jogadores na **Liga Semanal** (`weekly_mascot_league_daily_teams`, últimos 7 dias, com as posturas salvas). Escolhida na faixa 0,6×–1,25× do poder do jogador, nunca a própria equipe. O nome do mascote aparece ("Réplica de <apelido>"); o dono só aparece no painel de debug. Sem equipe na faixa → bot reforçado ("reserva"), a run não trava. A tabela de snapshots foi removida.
@@ -49,3 +49,29 @@ Implementado: **Desafio de Resistência**, **Desafio Clones (ex-Doppelgänger)**
 - **Clones:** prévia do próximo clone (coluna `cloneNext`, sorteado uma vez), clone de elite a cada 15 (faixa de poder 1.0–1.6, +100 moedas), multiplicador +10%/clone vencido (teto +50%). Pool = todo o histórico da Liga Semanal (1500 equipes mais recentes).
 - **SUS** igual à Arena Z (`healMascotsSus`), painel na tela inicial. **Relatório** da run (`fightLog`, `endSummary`): pontuação, dano/K.O. por mascote, moedas por luta, fechamento; histórico expansível.
 - Migração: `prisma/migrations-manual/20261206_pve_report.sql` (aplicada). Botão "Como funciona?" (`how-to-modal.tsx`).
+
+## Dificuldade (simulação 2026-12-06)
+Simulado com equipes reais da Liga Semanal (17 equipes únicas, 25 runs cada, motor oficial com habilidades e debuff):
+- **Resistência:** equipe fraca (Nv 43–49) mediana 9 vitórias; média (Nv 60–100) ≈ 26; topo (6× Nv 100) mediana ≈ 42, p90 ≈ 48–51, máx. 53 — ninguém completou as 60. Mantido como estava.
+- **Clones (antes):** o 1º clone (batalha 5) era moeda no ar mesmo para o topo (~50% morriam com 4 vitórias) e o elite da 15 era um muro (quase todos caíam em 14).
+- **Ajustes:** faixa de poder do clone progressiva (0.45–0.85 no 1º, +0.05/+0.08 por clone vencido, teto 0.8–1.25); elite a cada 20 (faixa 0.85–1.2); bot reserva reforçado só no elite e a partir do 3º clone.
+- **Clones (depois):** equipe fraca mediana 9; média ≈ 19; topo mediana 19–24, p90 24–39, máx. 45. A prévia permite recuar antes de cada clone.
+- **Suporte no relatório:** `support.ts` (guardião/defensor/sobrevivente = dano evitado, curandeiro = cura, encorajador = bônus ao dano dos aliados, leal = pontos fixos, debuffs aplicados = 20 pts por 1%). Parte é estimada a partir de bônus passivos.
+
+
+## Rodada 2026-12-07 (megas, EXP diário, ranking)
+- **Megas:** equipe aceita no máx. 2 megas (`validateBattleDivision` LIMITED + `isMegaEvolvedMascot`); o construtor bloqueia o 3º e o servidor revalida em `startRun` (debug ignora).
+- **EXP:** acabou o item garantido no fim da run e o "EXP pendente". Cada item de EXP é comprado **1x/dia** (`expBoughtDay/expBoughtMask` na conta, bit = tier-1, conferido sob o lock). Moedas ficam guardadas sem validade, também para as caixas Johto. A migration converteu itens pendentes antigos em moedas pelo preço de loja.
+- **Time:** 6 mascotes por página (2 colunas).
+- **Ranking:** aba "Ranking" (`getPveRanking`): melhor run por jogador, top 20, filtro por modo; mostra batalha alcançada, vitórias, clones, e pontos por mascote (dano, suporte, K.O.). `PveChallengeRun.score` é gravado no `settle` (0 em debug/treino); `runScore` mora em `support.ts`.
+- **Balanceamento:** referência passa a ser equipe de 6 mascotes Nv 100; a simulação anterior (topo Nv 100) não foi refeita com o limite de megas. Como Nv 100 não ganha EXP, o valor das moedas para esse público está nas caixas (1500/4000); observar o teto de 1500/dia.
+- Migration: `prisma/migrations-manual/20261207_pve_daily_exp_ranking.sql` (aplicada).
+
+### Ajustes 2026-12-07 (2ª parte)
+- Debuff passou a cada **2** vitórias (teto −30% agora em 30 vitórias): run mais dura em runs longas; reavaliar com dados.
+- Tag "LIMITADO · máx. 2 megas" no topo; filtro de tipos em pt-br (`TYPE_LABELS_PT`).
+- Relatório: "Moedas por batalha" virou lista horizontal com nº, nome, moedas e debuff escritos em cada barra (sem tooltip).
+- Histórico: pill "🏳️ Desistiu após N vitórias" / "💀 Derrotado na batalha N" / "🏆 Completou".
+- Run de treino pede confirmação antes de iniciar.
+- Montagem: bloqueia mascote no Refúgio/Laços (`routine ACTIVE`), em expedição e em cooldown da Arena (mesmas regras do `validateArenaMascots`).
+- Habilidades: `AbilityAllocator` na montagem (escolha + prioridade). Guardadas em `PveChallengeRun.abilities` ({picks, order}) e usadas em `fightNext` via `buildTrainingAbilityPlan(members, order)`; não altera a escolha salva no mascote.

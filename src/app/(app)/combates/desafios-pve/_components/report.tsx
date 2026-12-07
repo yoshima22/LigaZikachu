@@ -4,30 +4,22 @@ import { useMemo } from "react";
 import { getStaticSpriteUrl } from "@/lib/mascot-data";
 import type { EndSummary, FightLogEntry } from "@/lib/pve-challenge/service";
 import { PVE_CONFIG } from "@/lib/pve-challenge/config";
+import { supportPoints, runScore } from "@/lib/pve-challenge/support";
 import { Pill } from "./pve-ui";
 
 const OUTCOME: Record<string, string> = { QUIT: "Desistiu e resgatou", DEFEAT: "Derrota", MAX: "Completou todas as batalhas" };
 const nf = (n: number) => Math.round(n).toLocaleString("pt-BR");
 
-/** Pontuação do relatório (só comparativa, não paga nada): dano + K.O.s + vitórias + clones − 20% do dano recebido. */
-export function runScore(fights: FightLogEntry[]) {
-  const wins = fights.filter((f) => f.won).length;
-  const clones = fights.filter((f) => f.won && f.clone).length;
-  const dealt = fights.reduce((s, f) => s + f.dealt, 0);
-  const received = fights.reduce((s, f) => s + f.received, 0);
-  const kos = fights.reduce((s, f) => s + f.kos, 0);
-  return Math.max(0, Math.round(dealt + kos * 500 + wins * 300 + clones * 1000 - received * 0.2));
-}
-
 export function RunReport({ fights, summary, compact = false }: { fights: FightLogEntry[]; summary: EndSummary | null; compact?: boolean }) {
   const t = useMemo(() => {
-    const per = new Map<string, { name: string; pokemonId: number; dealt: number; received: number; kos: number }>();
+    const per = new Map<string, { name: string; pokemonId: number; dealt: number; received: number; kos: number; guard: number; heal: number; buff: number; debuff: number }>();
     for (const f of fights) for (const [id, m] of Object.entries(f.per)) {
-      const cur = per.get(id) ?? { name: m.name, pokemonId: m.pokemonId, dealt: 0, received: 0, kos: 0 };
+      const cur = per.get(id) ?? { name: m.name, pokemonId: m.pokemonId, dealt: 0, received: 0, kos: 0, guard: 0, heal: 0, buff: 0, debuff: 0 };
       cur.dealt += m.dealt; cur.received += m.received; cur.kos += m.kos;
+      cur.guard += m.guard ?? 0; cur.heal += m.heal ?? 0; cur.buff += m.buff ?? 0; cur.debuff += m.debuff ?? 0;
       per.set(id, cur);
     }
-    const mascots = [...per.values()].sort((a, b) => b.dealt - a.dealt);
+    const mascots = [...per.values()].sort((a, b) => b.dealt + supportPoints(b) - (a.dealt + supportPoints(a)));
     return {
       wins: fights.filter((f) => f.won).length,
       clones: fights.filter((f) => f.won && f.clone).length,
@@ -39,6 +31,8 @@ export function RunReport({ fights, summary, compact = false }: { fights: FightL
       maxCoins: Math.max(1, ...fights.map((f) => f.coins)),
       mascots,
       maxDealt: Math.max(1, ...mascots.map((m) => m.dealt)),
+      maxSupport: Math.max(1, ...mascots.map((m) => supportPoints(m))),
+      support: mascots.reduce((s, m) => s + supportPoints(m), 0),
       coins: fights.reduce((s, f) => s + f.coins, 0),
     };
   }, [fights]);
@@ -63,17 +57,22 @@ export function RunReport({ fights, summary, compact = false }: { fights: FightL
         {stat("Dano causado", nf(t.dealt))}
         {stat("Dano recebido", nf(t.received), "text-rose-300")}
         {stat("K.O.s", String(t.kos), "text-amber-300")}
-        {stat("Turnos/luta", String(t.turns))}
+        {stat("Suporte", nf(t.support), "text-cyan-300")}
       </div>
 
       {/* Moedas por luta: mostra a curva de ganho e onde estavam os clones */}
       <div className="rounded-2xl border border-white/10 bg-black/30 p-3">
-        <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-slate-400">Moedas por batalha · debuff máx. −{Math.round(t.debuff * 100)}%</p>
-        <div className="flex h-24 items-end gap-[3px] overflow-x-auto pb-5">
+        <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-slate-400">Moedas por batalha · coluna da direita = debuff da equipe · máx. −{Math.round(t.debuff * 100)}%</p>
+        <div className="max-h-72 space-y-[3px] overflow-y-auto pr-1">
           {fights.map((f, i) => (
-            <div key={f.n} title={`#${f.n} ${f.name} — ${f.won ? `+${f.coins} 🪙` : "derrota"} · debuff −${Math.round(f.debuffPct * 100)}%`} className="relative flex h-full min-w-[14px] flex-1 flex-col justify-end">
-              <div className={`w-full origin-bottom rounded-t ${f.won ? (f.elite ? "bg-amber-300" : f.clone ? "bg-fuchsia-400" : "bg-emerald-400") : "bg-rose-500"}`} style={{ height: `${f.won ? Math.max(8, (f.coins / t.maxCoins) * 100) : 100}%`, animation: `pveGrow .5s ease-out ${i * 25}ms both`, opacity: f.won ? 1 : 0.55 }} />
-              {(f.clone || !f.won) && <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 text-[11px]">{f.won ? (f.elite ? "👑" : "🪞") : "💀"}</span>}
+            <div key={f.n} className="relative h-6 overflow-hidden rounded bg-slate-800/60">
+              <div className={`absolute inset-y-0 left-0 origin-left rounded ${f.won ? (f.elite ? "bg-amber-300/70" : f.clone ? "bg-fuchsia-500/60" : "bg-emerald-500/55") : "bg-rose-500/60"}`} style={{ width: `${f.won ? Math.max(6, (f.coins / t.maxCoins) * 100) : 100}%`, animation: `pveGrowX .5s ease-out ${Math.min(i, 30) * 20}ms both` }} />
+              <div className="relative flex h-full items-center gap-2 px-2 text-[11px] font-bold text-white">
+                <span className="w-7 shrink-0 text-slate-200">#{f.n}</span>
+                <span className="min-w-0 flex-1 truncate">{f.elite ? "👑 " : f.clone ? "🪞 " : ""}{f.name}{f.won ? "" : " 💀"}</span>
+                <span className="shrink-0 tabular-nums">{f.won ? `+${f.coins} 🪙` : "derrota"}</span>
+                <span className="w-10 shrink-0 text-right tabular-nums text-slate-200">−{Math.round(f.debuffPct * 100)}%</span>
+              </div>
             </div>
           ))}
         </div>
@@ -82,7 +81,7 @@ export function RunReport({ fights, summary, compact = false }: { fights: FightL
 
       {/* Desempenho por mascote */}
       <div className="space-y-2">
-        <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400">Desempenho da equipe</p>
+        <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400">Desempenho da equipe <span className="font-normal normal-case tracking-normal text-slate-500">· barra laranja = dano · azul = suporte (defesa, cura, bônus e debuffs)</span></p>
         {t.mascots.map((m, i) => (
           <div key={m.name + i} className="grid grid-cols-[auto_1fr] gap-3 rounded-xl border border-white/10 bg-black/30 p-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -90,7 +89,17 @@ export function RunReport({ fights, summary, compact = false }: { fights: FightL
             <div className="min-w-0">
               <p className="flex flex-wrap items-center gap-1.5 text-sm font-black text-white">{i === 0 && "👑 "}{m.name}{i === 0 && <Pill className="border-amber-400/50 bg-amber-400/10 text-amber-200">MVP</Pill>}</p>
               <div className="my-1 h-1.5 overflow-hidden rounded-full bg-slate-800"><div className="h-full rounded-full bg-gradient-to-r from-orange-400 to-amber-300" style={{ width: `${(m.dealt / t.maxDealt) * 100}%` }} /></div>
+              <div className="mb-1 h-1.5 overflow-hidden rounded-full bg-slate-800"><div className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-sky-300" style={{ width: `${(supportPoints(m) / t.maxSupport) * 100}%` }} /></div>
               <p className="text-[11px] text-slate-300">Causou <b className="text-white">{nf(m.dealt)}</b> · Recebeu <b className="text-rose-300">{nf(m.received)}</b> · <b className="text-amber-300">{m.kos}</b> K.O.</p>
+              {supportPoints(m) > 0 && (
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-cyan-200">
+                  <b>Suporte {nf(supportPoints(m))}</b>
+                  {m.guard > 0 && <span>🛡️ {nf(m.guard)} evitado</span>}
+                  {m.heal > 0 && <span>💚 {nf(m.heal)} curado</span>}
+                  {m.buff > 0 && <span>📣 {nf(m.buff)} de bônus aos aliados</span>}
+                  {m.debuff > 0 && <span>⬇️ {nf(m.debuff)} em debuffs</span>}
+                </p>
+              )}
             </div>
           </div>
         ))}
@@ -119,7 +128,7 @@ export function RunReport({ fights, summary, compact = false }: { fights: FightL
             <div><p className="text-slate-500">Banco</p><p className="font-black text-white">{nf(summary.kept + summary.lost)}</p></div>
             <div><p className="text-slate-500">{summary.outcome === "DEFEAT" ? "Perdido na derrota" : "Taxa"}</p><p className="font-black text-rose-300">−{nf(summary.lost)}</p></div>
             <div><p className="text-slate-500">Moedas recebidas</p><p className="font-black text-amber-300">+{nf(summary.granted)}{summary.capped ? ` (limite de ${PVE_CONFIG.dailyCoinCap}/dia)` : ""}</p></div>
-            <div><p className="text-slate-500">EXP garantido</p><p className="font-black text-white">{summary.expTier ? `Item de EXP ${summary.expTier}` : "—"}</p></div>
+            <div><p className="text-slate-500">Pontuação</p><p className="font-black text-white">{nf(runScore(fights))}</p></div>
           </div>
         </div>
       )}

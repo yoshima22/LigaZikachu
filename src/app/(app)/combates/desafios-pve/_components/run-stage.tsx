@@ -11,6 +11,7 @@ import type { FightView, PveMascotCard, getPveState } from "@/lib/pve-challenge/
 import { pveFightAction, pveQuitAction } from "../actions";
 import { Bar, ModeIcon, Panel, Pill, type ModeTheme } from "./pve-ui";
 import { RunReport } from "./report";
+import { runScore } from "@/lib/pve-challenge/support";
 
 type State = Awaited<ReturnType<typeof getPveState>>;
 
@@ -60,7 +61,7 @@ export function RunStage({
     const r = await pveQuitAction(run.id);
     if (!r.ok) return notify(r.error);
     const e = r.data;
-    notify(e.granted > 0 || e.expTier ? `Encerrado: +${e.granted} moedas${e.capped ? " (limite diário)" : ""}${e.expTier ? ` e 1 Item de EXP ${e.expTier}` : ""}.` : "Desafio encerrado.");
+    notify(e.granted > 0 ? `Encerrado: +${e.granted} moedas${e.capped ? " (limite diário)" : ""}.` : "Desafio encerrado.");
     await onRefresh();
   });
 
@@ -124,7 +125,7 @@ export function RunStage({
                 <div><p className="text-slate-500">Banco final</p><p className="font-black">{fight.ended.kept + fight.ended.lost}</p></div>
                 <div><p className="text-slate-500">Perdido</p><p className="font-black text-rose-300">−{fight.ended.lost}</p></div>
                 <div><p className="text-slate-500">Moedas recebidas</p><p className="font-black text-amber-300">+{fight.ended.granted}{fight.ended.capped ? " (limite)" : ""}</p></div>
-                <div><p className="text-slate-500">Item de EXP</p><p className="font-black">{fight.ended.expTier ? `Nível ${fight.ended.expTier}` : "—"}</p></div>
+                <div><p className="text-slate-500">Pontuação</p><p className="font-black">{runScore([...run.fightLog, fight.entry]).toLocaleString("pt-BR")}</p></div>
               </div>
             )}
             {fight.ended && (

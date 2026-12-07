@@ -58,7 +58,7 @@ function HowToModal({ onClose }: { onClose: () => void }) {
             Um desafio em andamento <b>não consome</b> a participação do dia. Ela é gasta quando o desafio termina, no dia em que terminar. As participações não acumulam de um dia para o outro.
           </Step>
           <Step n={7} title="Distribua o EXP e use a loja">
-            Ao encerrar você ganha moedas e, se o banco foi bom, um <b>Item de EXP</b> que deve ser dado na hora a qualquer mascote da conta (não fica guardado). As moedas compram EXP (usado na hora) e caixas na Loja PvE. Limite de {PVE_CONFIG.dailyCoinCap} moedas por dia.
+            Ao encerrar você recebe moedas, que podem ser <b>guardadas</b>. Na Loja PvE cada Item de EXP pode ser comprado <b>1 vez por dia</b> (usado na hora, em qualquer mascote) e as caixas Johto podem ser compradas com o saldo acumulado. Limite de {PVE_CONFIG.dailyCoinCap} moedas ganhas por dia. A equipe aceita no máximo 2 megas.
           </Step>
         </ol>
 

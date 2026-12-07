@@ -9,8 +9,8 @@ export const PVE_CONFIG = {
   dailyRuns: 1,
   /** Teto de batalhas: sem ele uma equipe forte acumularia banco sem fim. */
   maxBattles: 60,
-  /** Debuff cumulativo na equipe do jogador: 2% a cada 3 batalhas, com teto. */
-  debuffEveryBattles: 3,
+  /** Debuff cumulativo na equipe do jogador: 2% a cada 2 batalhas, com teto. */
+  debuffEveryBattles: 2,
   debuffStepPct: 0.02,
   debuffCapPct: 0.3,
   /** O adversário também escala: +1 nível a cada 2 batalhas (curva explícita). */
@@ -24,10 +24,13 @@ export const PVE_CONFIG = {
   doppelEvery: 5,
   /** Réplicas vêm das equipes escaladas na Liga Semanal nos últimos N dias (BRT). */
   /** Faixa de poder aceita ao escolher a réplica (relativa ao poder do jogador). */
-  doppelPowerBand: [0.6, 1.25] as const,
+  /** Faixa de poder do clone SOBE com os clones já vencidos: o primeiro é um teste justo, não uma moeda no ar. */
+  doppelBandStart: [0.45, 0.85] as const,
+  doppelBandStep: [0.05, 0.08] as const,
+  doppelBandCap: [0.8, 1.25] as const,
   /** Clone de elite: a cada N batalhas, equipe mais forte e prêmio dobrado. */
-  eliteEvery: 15,
-  elitePowerBand: [1.0, 1.6] as const,
+  eliteEvery: 20,
+  elitePowerBand: [0.85, 1.2] as const,
   eliteBonus: 100,
   /** Cada clone vencido soma +X% nas moedas das vitórias seguintes (teto). */
   cloneMultStep: 0.1,
@@ -101,8 +104,11 @@ export function applyDailyCap(alreadyEarnedToday: number, gain: number): { grant
 }
 
 /** Faixa de poder aceitável para uma réplica, dado o poder da equipe do jogador. */
-export function doppelPowerRange(playerPower: number, elite = false): { min: number; max: number } {
-  const band = elite ? PVE_CONFIG.elitePowerBand : PVE_CONFIG.doppelPowerBand;
+export function doppelPowerRange(playerPower: number, elite = false, clonesDefeated = 0): { min: number; max: number } {
+  const k = Math.max(0, clonesDefeated);
+  const lo = Math.min(PVE_CONFIG.doppelBandCap[0], PVE_CONFIG.doppelBandStart[0] + k * PVE_CONFIG.doppelBandStep[0]);
+  const hi = Math.min(PVE_CONFIG.doppelBandCap[1], PVE_CONFIG.doppelBandStart[1] + k * PVE_CONFIG.doppelBandStep[1]);
+  const band = elite ? PVE_CONFIG.elitePowerBand : ([lo, hi] as const);
   return { min: Math.floor(playerPower * band[0]), max: Math.ceil(playerPower * band[1]) };
 }
 
@@ -124,15 +130,6 @@ export function expItem(tier: number) {
 export function expItemAmount(tier: number, expToNext: number): number {
   const item = expItem(tier);
   return item ? Math.max(1, Math.round(expToNext * item.pct)) : 0;
-}
-
-/** Item de EXP garantido ao encerrar, proporcional ao banco final. */
-export function guaranteedExpTier(finalBank: number): ExpTier | null {
-  if (finalBank >= 600) return 4;
-  if (finalBank >= 300) return 3;
-  if (finalBank >= 120) return 2;
-  if (finalBank >= 40) return 1;
-  return null;
 }
 
 // ── Caixas da loja (reaproveitam as tabelas de drop das caixas de Johto) ───────
@@ -158,8 +155,9 @@ export function pickDoppel<T extends { power: number; playerId: string }>(
   playerPower: number,
   random: () => number = Math.random,
   elite = false,
+  clonesDefeated = 0,
 ): T | null {
-  const { min, max } = doppelPowerRange(playerPower, elite);
+  const { min, max } = doppelPowerRange(playerPower, elite, clonesDefeated);
   const fits = pool.filter((s) => s.playerId !== playerId && s.power >= min && s.power <= max);
   return fits.length ? fits[Math.floor(random() * fits.length)] : null;
 }

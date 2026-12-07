@@ -13,7 +13,7 @@ import {
   quitRun,
   startRun,
   susMascots,
-  useExpItem,
+  getPveRanking,
   type FightView,
 } from "@/lib/pve-challenge/service";
 import type { PveKind } from "@/lib/pve-challenge/config";
@@ -41,11 +41,11 @@ export async function pveStateAction() {
   return wrap(async () => getPveState((await adminPlayer()).id));
 }
 
-export async function pveStartAction(kind: PveKind, mascotIds: string[], opts: { debug?: boolean; startAt?: number; roles?: Record<string, string> } = {}) {
+export async function pveStartAction(kind: PveKind, mascotIds: string[], opts: { debug?: boolean; startAt?: number; roles?: Record<string, string>; abilities?: { picks?: Record<string, string>; order?: string[] } } = {}) {
   return wrap(async () => {
     const p = await adminPlayer();
     if (kind !== "RESISTENCIA" && kind !== "DOPPELGANGER") throw new Error("Modo inválido.");
-    await startRun(p.id, kind, mascotIds, { debug: !!opts.debug, startAt: Number(opts.startAt) || 0, roles: opts.roles });
+    await startRun(p.id, kind, mascotIds, { debug: !!opts.debug, startAt: Number(opts.startAt) || 0, roles: opts.roles, abilities: opts.abilities });
     revalidatePath(PATH);
   });
 }
@@ -77,8 +77,8 @@ export async function pveBuyBoxAction(boxId: string): Promise<{ ok: true; data: 
   return wrap(async () => buyBox((await adminPlayer()).id, boxId));
 }
 
-export async function pveUseExpAction(tier: number, mascotId: string) {
-  return wrap(async () => useExpItem((await adminPlayer()).id, tier, mascotId));
+export async function pveRankingAction(kind: PveKind | "ALL") {
+  return wrap(async () => getPveRanking(kind, (await adminPlayer()).id));
 }
 
 export async function pveResetTodayAction() {

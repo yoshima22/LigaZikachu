@@ -15,6 +15,7 @@ export function PveStyles() {
       @keyframes pveShine { from { background-position: -200% 0 } to { background-position: 200% 0 } }
       @keyframes pveGlow { 0%,100% { box-shadow: 0 0 0 0 var(--glow, rgba(255,203,5,.0)) } 50% { box-shadow: 0 0 28px 2px var(--glow, rgba(255,203,5,.35)) } }
       @keyframes pveSlideIn { from { opacity: 0; transform: translateX(-16px) } to { opacity: 1; transform: none } }
+      @keyframes pveGrowX { from { transform: scaleX(0) } to { transform: scaleX(1) } }
       @keyframes pveGrow { from { transform: scaleY(0) } to { transform: scaleY(1) } }
       @keyframes pveCount { from { opacity: 0; transform: translateY(8px) scale(.9) } to { opacity: 1; transform: none } }
       @media (prefers-reduced-motion: reduce) { .pve-anim, .pve-anim * { animation: none !important; transition: none !important } }
@@ -59,7 +60,7 @@ export const MODES: Record<PveKind, ModeTheme> = {
     emoji: "🛡️",
     small: ASSET("pve/resistencia-small.webp"),
     big: ASSET("pve/resistencia-big.webp"),
-    bullets: ["Sem cooldown entre combates", "A cada 3 vitórias: −2% de atributos", "O adversário sobe de nível aos poucos", "Retire quando quiser (taxa de 10%)"],
+    bullets: ["Sem cooldown entre combates", "A cada 2 vitórias: −2% de atributos", "O adversário sobe de nível aos poucos", "Retire quando quiser (taxa de 10%)"],
     grad: "from-orange-600/40 via-red-700/25 to-slate-950",
     border: "border-orange-400/40",
     text: "text-orange-300",

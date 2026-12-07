@@ -8,10 +8,13 @@ import { TypeBadges } from "@/components/mascot/type-badges";
 import { CombatRoleHelpButton } from "@/components/combat-role-help";
 import { TeamCombatAnalysisButton } from "@/components/team-combat-analysis";
 import { defaultCombatRoleFor, getCombatRoleLabel, normalizeCombatRole, selectableCombatRoleOptions, type CombatRole } from "@/lib/combat-roles";
+import { AbilityAllocator, type AllocMascot } from "@/components/ability-lineup";
+import { sortByAbilityOrder } from "@/lib/abilities";
+import { TYPE_LABELS_PT } from "@/lib/mascot-data";
 import type { PveMascotCard } from "@/lib/pve-challenge/service";
 import { ModeIcon, EGG_COLOR, eggLabel, Pager, Pill, StatMini, type ModeTheme } from "./pve-ui";
 
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 6;
 const MAX = 6;
 type Sort = "level_desc" | "level_asc" | "stats_desc" | "name_asc";
 const SORTS: { v: Sort; l: string }[] = [
@@ -26,13 +29,14 @@ const statsOf = (m: PveMascotCard) => ({ statForce: m.stats.force, statAgility: 
 const defaultRole = (m: PveMascotCard): CombatRole => defaultCombatRoleFor({ preferredCombatRole: m.preferredRole, ...statsOf(m) }, m.unlockedStances);
 
 export function TeamBuilder({
-  mascots, theme, debug, busy, onStart, onBack,
+  mascots, maxMegas, theme, debug, busy, onStart, onBack,
 }: {
   mascots: PveMascotCard[];
+  maxMegas: number;
   theme: ModeTheme;
   debug: boolean;
   busy: boolean;
-  onStart: (ids: string[], roles: Record<string, string>) => void;
+  onStart: (ids: string[], roles: Record<string, string>, abilities: { picks: Record<string, string>; order: string[] }) => void;
   onBack: () => void;
 }) {
   const [picked, setPicked] = useState<string[]>([]);
@@ -43,6 +47,8 @@ export function TeamBuilder({
   const [type, setType] = useState<string | null>(null);
   const [egg, setEgg] = useState<string>("");
   const [page, setPage] = useState(0);
+  const [picks, setPicks] = useState<Record<string, string>>({});
+  const [order, setOrder] = useState<string[] | null>(null);
 
   const byId = useMemo(() => new Map(mascots.map((m) => [m.id, m])), [mascots]);
   const types = useMemo(() => [...new Set(mascots.flatMap((m) => m.types))].sort(), [mascots]);
@@ -65,11 +71,18 @@ export function TeamBuilder({
   const slice = filtered.slice(cur * PAGE_SIZE, cur * PAGE_SIZE + PAGE_SIZE);
   const team = picked.map((id) => byId.get(id)).filter((m): m is PveMascotCard => !!m);
 
+  const megaCount = team.filter((m) => m.mega).length;
+  const megaFull = !debug && megaCount >= maxMegas;
   const toggle = (m: PveMascotCard) => {
     if (m.block && !debug) return;
-    setPicked((p) => (p.includes(m.id) ? p.filter((x) => x !== m.id) : p.length < MAX ? [...p, m.id] : p));
+    setPicked((p) => (p.includes(m.id) ? p.filter((x) => x !== m.id) : p.length < MAX && !(m.mega && megaFull) ? [...p, m.id] : p));
   };
   const move = (i: number, d: -1 | 1) => setPicked((p) => { const n = [...p]; const j = i + d; if (j < 0 || j >= n.length) return p; [n[i], n[j]] = [n[j], n[i]]; return n; });
+  const allocMascots: AllocMascot[] = sortByAbilityOrder(team, order).map((m) => ({
+    id: m.id, name: m.name, pokemonId: m.pokemonId, slot: picked.indexOf(m.id) + 1, stats: m.stats, options: m.abilityOptions, preferred: m.abilitySlug,
+    ability: picks[m.id] && m.abilityOptions.includes(picks[m.id]) ? picks[m.id] : m.abilitySlug,
+  }));
+  const finalOrder = [...(order ?? []).filter((id) => picked.includes(id)), ...picked.filter((id) => !(order ?? []).includes(id))];
   const roleOf = (m: PveMascotCard) => roles[m.id] ?? defaultRole(m);
   const reset = (fn: () => void) => { fn(); setPage(0); };
 
@@ -99,15 +112,16 @@ export function TeamBuilder({
         <div className="flex flex-wrap gap-1">
           <button onClick={() => reset(() => setType(null))} className={`rounded-full border px-2.5 py-1 text-[10px] font-bold ${!type ? "border-amber-400 bg-amber-400 text-black" : "border-slate-700 text-slate-400 hover:bg-slate-800"}`}>Todos os tipos</button>
           {types.map((t) => (
-            <button key={t} onClick={() => reset(() => setType(type === t ? null : t))} className={`rounded-full border px-2.5 py-1 text-[10px] font-bold capitalize ${type === t ? "border-amber-400 bg-amber-400 text-black" : "border-slate-700 text-slate-400 hover:bg-slate-800"}`}>{t}</button>
+            <button key={t} onClick={() => reset(() => setType(type === t ? null : t))} className={`rounded-full border px-2.5 py-1 text-[10px] font-bold ${type === t ? "border-amber-400 bg-amber-400 text-black" : "border-slate-700 text-slate-400 hover:bg-slate-800"}`}>{TYPE_LABELS_PT[t] ?? t}</button>
           ))}
         </div>
 
         <p className="text-[11px] text-slate-500">{filtered.length} mascote{filtered.length === 1 ? "" : "s"} · página {cur + 1} de {pages}</p>
-        <div key={`${cur}-${sort}-${type}-${egg}-${search}`} className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+        <div key={`${cur}-${sort}-${type}-${egg}-${search}`} className="grid gap-3 sm:grid-cols-2">
           {slice.map((m, i) => {
             const on = picked.includes(m.id);
-            const locked = !!m.block && !debug;
+            const megaBlocked = m.mega && megaFull && !on;
+            const locked = (!!m.block && !debug) || megaBlocked;
             return (
               <div
                 key={m.id}
@@ -143,7 +157,9 @@ export function TeamBuilder({
                   <Pill className="border-slate-600/60 bg-slate-800/60 text-slate-200">🎭 {m.personalityLabel}</Pill>
                   <Pill className="border-slate-600/60 bg-slate-800/60 text-slate-200">⚔️ {getCombatRoleLabel(defaultRole(m))}</Pill>
                   {m.ability && <Pill className="border-violet-400/40 bg-violet-400/10 text-violet-200">✨ {m.ability}</Pill>}
+                  {m.mega && <Pill className="border-fuchsia-400/40 bg-fuchsia-400/10 text-fuchsia-200">⚡ Mega</Pill>}
                   {m.block && <Pill className="border-red-400/40 bg-red-400/10 text-red-200">⛔ {m.block}</Pill>}
+                  {megaBlocked && !m.block && <Pill className="border-red-400/40 bg-red-400/10 text-red-200">⛔ Limite de {maxMegas} megas</Pill>}
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5">
                   <StatMini label="FOR" value={m.stats.force} max={150} />
@@ -166,7 +182,7 @@ export function TeamBuilder({
         <div className={`space-y-3 rounded-2xl border ${theme.border} bg-gradient-to-b ${theme.grad} p-3`}>
           <div className="flex items-center justify-between">
             <p className={`flex items-center gap-2 text-xs font-black uppercase tracking-widest ${theme.text}`}><ModeIcon theme={theme} px={28} /> Sua equipe</p>
-            <span className="text-xs font-bold text-slate-300">{team.length}/{MAX}</span>
+            <span className="text-xs font-bold text-slate-300">{team.length}/{MAX} · ⚡ {megaCount}/{maxMegas} megas</span>
           </div>
           <div className="space-y-2">
             {team.map((m, i) => {
@@ -200,13 +216,21 @@ export function TeamBuilder({
           </div>
           {team.length > 0 && (
             <div className="flex items-center justify-between text-[11px] text-slate-400">
-              <span>Ordem = slot e prioridade das habilidades</span>
+              <span>Ordem = slot · prioridade das habilidades abaixo</span>
               <TeamCombatAnalysisButton mascots={team.map((m) => ({ id: m.id, pokemonId: m.pokemonId, name: m.name, level: m.level, ...statsOf(m) }))} roles={Object.fromEntries(team.map((m) => [m.id, roleOf(m)]))} mode="ARENA" />
             </div>
           )}
+          {team.length > 0 && (
+            <details className="rounded-xl border border-fuchsia-500/25 bg-fuchsia-500/5">
+              <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-[11px] font-semibold text-fuchsia-200"><span>✨ Habilidades da equipe</span><span className="text-[10px] text-fuchsia-300/70">escolha e prioridade</span></summary>
+              <div className="border-t border-fuchsia-500/15 p-2">
+                <AbilityAllocator mascots={allocMascots} onReorder={setOrder} onChangeAbility={(id, slug) => setPicks((p) => ({ ...p, [id]: slug }))} />
+              </div>
+            </details>
+          )}
           <button
             disabled={busy || team.length === 0}
-            onClick={() => onStart(picked, Object.fromEntries(team.map((m) => [m.id, roleOf(m)])))}
+            onClick={() => onStart(picked, Object.fromEntries(team.map((m) => [m.id, roleOf(m)])), { picks: Object.fromEntries(Object.entries(picks).filter(([id]) => picked.includes(id))), order: finalOrder })}
             className={`w-full rounded-xl px-4 py-3 text-sm font-black transition disabled:opacity-40 ${theme.solid}`}
           >
             {busy ? "Iniciando…" : `Iniciar ${theme.title}`}
