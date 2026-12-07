@@ -42,17 +42,17 @@ export async function getReiPlayer() {
 
 // ── Coleção do jogador -> snapshots ───────────────────────────────────────────
 
-const toSnap = (m: { id: string; pokemonId: number; nickname: string | null; level: number; statForce: number; statAgility: number; statInstinct: number; statVitality: number; statCharisma: number; personality: string | null; speciesNameOverride: string | null; primaryTypeOverride: string | null; secondaryTypeOverride: string | null; preferredCombatRole: string | null; hiddenAbilityUnlocked: boolean; abilityChoice: string | null; stanceUnlocks: { stanceKey: string }[] }): MascotSnap => ({
+const toSnap = (m: { id: string; pokemonId: number; nickname: string | null; level: number; statForce: number; statAgility: number; statInstinct: number; statVitality: number; statCharisma: number; personality: string | null; speciesNameOverride: string | null; primaryTypeOverride: string | null; secondaryTypeOverride: string | null; preferredCombatRole: string | null; hiddenAbilityUnlocked: boolean; abilityChoice: string | null; megaEvolvedAt: Date | null; megaEvolvedFromPokemonId: number | null; stanceUnlocks: { stanceKey: string }[] }): MascotSnap => ({
   id: m.id, pokemonId: m.pokemonId, nickname: m.nickname, level: m.level,
   statForce: m.statForce, statAgility: m.statAgility, statInstinct: m.statInstinct, statVitality: m.statVitality, statCharisma: m.statCharisma,
   personality: m.personality, speciesNameOverride: m.speciesNameOverride, primaryTypeOverride: m.primaryTypeOverride, secondaryTypeOverride: m.secondaryTypeOverride,
-  preferredCombatRole: m.preferredCombatRole, hiddenUnlocked: m.hiddenAbilityUnlocked, abilityChoice: m.abilityChoice, unlocked: m.stanceUnlocks.map((s) => s.stanceKey),
+  preferredCombatRole: m.preferredCombatRole, hiddenUnlocked: m.hiddenAbilityUnlocked, abilityChoice: m.abilityChoice, megaEvolved: !!(m.megaEvolvedAt || m.megaEvolvedFromPokemonId), unlocked: m.stanceUnlocks.map((s) => s.stanceKey),
 });
 
 export async function loadPlayerPool(playerId: string): Promise<MascotSnap[]> {
   const rows = await prisma.mascot.findMany({
     where: { playerId },
-    select: { id: true, pokemonId: true, nickname: true, level: true, statForce: true, statAgility: true, statInstinct: true, statVitality: true, statCharisma: true, personality: true, speciesNameOverride: true, primaryTypeOverride: true, secondaryTypeOverride: true, preferredCombatRole: true, hiddenAbilityUnlocked: true, abilityChoice: true, stanceUnlocks: { select: { stanceKey: true } } },
+    select: { id: true, pokemonId: true, nickname: true, level: true, statForce: true, statAgility: true, statInstinct: true, statVitality: true, statCharisma: true, personality: true, speciesNameOverride: true, primaryTypeOverride: true, secondaryTypeOverride: true, preferredCombatRole: true, hiddenAbilityUnlocked: true, abilityChoice: true, megaEvolvedAt: true, megaEvolvedFromPokemonId: true, stanceUnlocks: { select: { stanceKey: true } } },
     orderBy: { level: "desc" },
   });
   return rows.map(toSnap);
@@ -148,7 +148,8 @@ export async function lockEdition(editionId: string) {
     if (p.isBot) { await prisma.reiRioParticipant.update({ where: { id: p.id }, data: { lockedAt: new Date() } }); continue; }
     let f = p.originalJson as unknown as Formation;
     const pool = await loadPlayerPool(p.playerKey);
-    let errors = validateFormation(f, new Map(pool.map((m) => [m.id, m])));
+    // O fechamento não derruba quem se inscreveu antes da regra de 1 mega por slot (skipMega); a regra vale ao montar/salvar.
+    let errors = validateFormation(f, new Map(pool.map((m) => [m.id, m])), null, { skipMega: true });
     if (errors.length) {
       // Inscrito que não montou (ou montou algo que ficou inválido): monta automático equilibrado para ele não ficar de fora.
       const auto = autoBuild(pool, "BALANCED", "KEEP");

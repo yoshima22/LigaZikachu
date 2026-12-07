@@ -137,7 +137,7 @@ export function ReiClient({ editions: initialEditions, banner = null, isAdmin = 
         <AdminPanel view={view} onChanged={() => { void refresh(); }} onCreated={(id) => { setEditions((p) => [{ id, name: "Nova edição", isTest: true, phase: "PREPARATION", mondayDate: "", participants: 0, autoRun: false, createdAt: new Date().toISOString() }, ...p]); setEditionId(id); setTab("evento"); }} />
         </div>
       ) : loading && !view ? <Skeleton rows={6} /> : !view || !ed ? (
-        <Empty icon="🎄" title="Nenhuma edição criada">Abra a aba Admin e crie uma edição de teste para começar a montar o Trono de Natal.</Empty>
+        <Empty icon="🎄" title="Nenhuma edição criada">{isAdmin ? "Abra a aba Admin e crie uma edição de teste para começar a montar o Trono de Natal." : "A próxima edição do Trono de Natal ainda não foi aberta. Volte em breve!"}</Empty>
       ) : (
         <>
           {tab === "evento" && (

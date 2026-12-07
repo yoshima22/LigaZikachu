@@ -70,7 +70,7 @@ export type AllocMascot = {
  * `mascots` já vem ordenado; mover/arrastar chama `onReorder` com os ids na nova ordem.
  */
 export function AbilityAllocator({
-  mascots, onReorder, onChangeAbility, locked = false, note, debug = false,
+  mascots, onReorder, onChangeAbility, locked = false, note, debug = false, bySlotOrder = false,
 }: {
   mascots: AllocMascot[];
   onReorder?: (ids: string[]) => void;
@@ -79,6 +79,8 @@ export function AbilityAllocator({
   note?: string;
   /** Só para a conta admin: mostra a tabela e o JSON da montagem. */
   debug?: boolean;
+  /** A prioridade vem da ordem dos slots do time (automática): sem reordenar e com o texto adequado. */
+  bySlotOrder?: boolean;
 }) {
   const [dragId, setDragId] = useState<string | null>(null);
   const fieldIdx = mascots.map((m, i) => (m.inField === false ? -1 : i)).filter((i) => i >= 0);
@@ -103,10 +105,12 @@ export function AbilityAllocator({
     <div className="rounded-2xl border border-fuchsia-300/25 bg-fuchsia-300/[.04] p-3">
       <p className="text-[10px] font-black uppercase tracking-widest text-fuchsia-300">✨ Montagem de habilidades</p>
       <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
-        A lista abaixo é a <b>ordem de prioridade</b> das habilidades — <b>não depende</b> da posição do mascote no time.
-        Dentro de cada categoria, o <b>1º da lista</b> usa <b className="text-emerald-300">100%</b> do efeito, o <b>2º</b>{" "}
+        {bySlotOrder
+          ? <>A prioridade segue a <b>ordem dos slots</b> do time, sozinha: você só escolhe a habilidade de cada mascote. </>
+          : <>A lista abaixo é a <b>ordem de prioridade</b> das habilidades — <b>não depende</b> da posição do mascote no time. </>}
+        Dentro de cada categoria, o <b>{bySlotOrder ? "slot de menor número" : "1º da lista"}</b> usa <b className="text-emerald-300">100%</b> do efeito, o <b>2º</b>{" "}
         <b className="text-amber-300">{Math.round(ABILITY_REDUCED_FACTOR * 100)}%</b> e do <b>3º em diante</b> a habilidade fica{" "}
-        <b className="text-rose-300">desligada</b> (<b>Sobrevivência</b>: só o 1º). Arraste ou use ▲▼ para decidir quem fica ligado.
+        <b className="text-rose-300">desligada</b> (<b>Sobrevivência</b>: só o 1º).{bySlotOrder ? " Mude a ordem dos slots para decidir quem fica ligado." : " Arraste ou use ▲▼ para decidir quem fica ligado."}{" "}
         A habilidade oculta só vale se o mascote usou o TM.{note ? ` ${note}` : ""}
       </p>
 

@@ -248,3 +248,19 @@ test("habilidades: padrão, escolha por mascote, oculta exige TM e limite por ca
   const st = evaluateLineupAbilities(dmg);
   assert.deepEqual(st.map((s) => s?.state), ["ACTIVE", "REDUCED", "OFF"]);
 });
+
+test("1 mega por slot: valida e o montador respeita", () => {
+  const megaRoster = roster.map((m, i) => (i < 8 ? { ...m, megaEvolved: true } : m));
+  const built2 = autoBuild(megaRoster, "BALANCED");
+  assert.ok(built2.ok);
+  if (!built2.ok) return;
+  const p2 = new Map(megaRoster.map((m) => [m.id, m]));
+  assert.deepEqual(validateFormation(built2.formation, p2), []);
+  for (const s of built2.formation.slots) assert.ok(s.mascotIds.filter((id) => p2.get(id)!.megaEvolved).length <= 1);
+  // dois megas no mesmo slot -> erro (e skipMega ignora, para não derrubar inscritos antigos no fechamento)
+  const bad: Formation = structuredClone(built2.formation);
+  const [a, b] = megaRoster.filter((m) => m.megaEvolved).map((m) => m.id);
+  bad.slots[0].mascotIds = [a, b, bad.slots[0].mascotIds[2]];
+  assert.ok(validateFormation(bad, p2).some((e) => e.includes("mega por slot")));
+  assert.ok(!validateFormation(bad, p2, null, { skipMega: true }).some((e) => e.includes("mega por slot")));
+});

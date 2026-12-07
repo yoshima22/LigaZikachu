@@ -62,6 +62,7 @@ export function Manual({ cfg }: { cfg: Cfg }) {
         <Sec id="equipe" title="Montando a equipe">
           <ul className="list-disc space-y-1.5 pl-5">
             <li>São <B>18 mascotes diferentes</B>, divididos em <B>6 slots</B> de 3: um <B>titular</B> e <B>duas reservas</B>.</li>
+            <li><B>Um mega por slot:</B> cada slot (titular + 2 reservas) aceita no máximo <B>1 mascote mega</B> (já evoluído ou de forma mega). Com 2 ou mais no mesmo slot a equipe não é válida; o montador automático já respeita isso.</li>
             <li>Cada slot tem <B>uma postura</B> (Defensor, Atacante, Cuidador…). Posturas podem se repetir entre slots. Os três mascotes do slot lutam com a postura do slot.</li>
             <li>Posturas avançadas só podem ser usadas por mascotes que <B>já as desbloquearam</B> (a missão é por mascote, não vale para todos). O servidor confere isso sempre.</li>
             <li>A <B>ordem importa</B>: titular entra primeiro; se ele cair, entra a Reserva 1, depois a Reserva 2.</li>
@@ -74,7 +75,7 @@ export function Manual({ cfg }: { cfg: Cfg }) {
           <p>Cada mascote luta com <B>uma habilidade passiva</B> (as mesmas das arenas). Por padrão é a que ele já usa; você pode <B>trocar por qualquer outra que ele possa ter</B> na ficha do mascote, na tela de montagem — inclusive durante o descanso, para o dia seguinte. A habilidade oculta só aparece para quem tem o TM dela.</p>
           <ul className="list-disc space-y-1.5 pl-5">
             <li>Cada habilidade tem uma categoria (Dano, Defesa, Reflexo, Controle, Suporte, Sobrevivência) e um número de ativações por luta.</li>
-            <li><B>Limite por categoria em campo:</B> o 1º mascote da categoria usa 100% do efeito, o 2º usa 70% e do 3º em diante a habilidade fica <B>desligada</B> naquele combate (Sobrevivência: só 1). Vale a <B>prioridade de habilidades</B> que você monta (independe do slot) entre os mascotes em campo; sem prioridade definida, a ordem dos slots.</li>
+            <li><B>Limite por categoria em campo:</B> o 1º mascote da categoria usa 100% do efeito, o 2º usa 70% e do 3º em diante a habilidade fica <B>desligada</B> naquele combate (Sobrevivência: só 1). A prioridade é <B>automática pela ordem dos slots</B> (slot 1 primeiro, depois 2, 3…) entre os mascotes em campo: não há nada para organizar, só escolher a habilidade de cada mascote. Para mudar quem fica ligado, mude a ordem dos slots.</li>
             <li>Quando uma reserva entra no lugar de um titular, a regra é <B>recalculada</B> para o combate seguinte. O painel “Habilidades em campo” da montagem mostra quem está ligado, reduzido ou desligado para o 1º combate.</li>
             <li>Os efeitos duram só a luta, têm teto de 20% e as ativações aparecem no replay.</li>
             <li>Você não vê as habilidades dos adversários, só as posturas, nomes e níveis.</li>

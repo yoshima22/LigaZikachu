@@ -1,6 +1,7 @@
 // Formação, validação (servidor e cliente) e estado diário do Rei do Rio. Tudo puro.
 import { COMBAT_ROLE_VALUES } from "@/lib/combat-roles";
 import { canSelectTrainingStance } from "@/lib/training-journey-state";
+import { isMegaEvolvedMascot } from "@/lib/battle-divisions";
 import { abilityPriorityIndices, availableAbilities, evaluateTeamAbilities, getAbilityInfo, resolveAbilitySlug, type AbilitySlot } from "@/lib/abilities";
 import { SLOT_COUNT, SQUAD_SIZE, TEAM_SIZE } from "./config";
 
@@ -59,6 +60,8 @@ export type MascotSnap = {
   /** Habilidade oculta liberada (TM) e a escolha salva no mascote. */
   hiddenUnlocked?: boolean;
   abilityChoice?: string | null;
+  /** Já fez a mega evolução (a espécie atual pode não ser mega). */
+  megaEvolved?: boolean;
   unlocked: string[];
 };
 
@@ -68,6 +71,11 @@ export type DayState = {
   /** Mascote ativo por slot (índice 0..5); null = slot esgotado. */
   active: (string | null)[];
 };
+
+/** Mega = evoluiu (megaEvolved) ou a espécie já é uma forma mega. */
+export const isMegaSnap = (m: Pick<MascotSnap, "id" | "pokemonId" | "megaEvolved">) => !!m.megaEvolved || isMegaEvolvedMascot({ id: m.id, pokemonId: m.pokemonId });
+/** Regra: no máximo 1 mega por slot (titular + 2 reservas). */
+export const MAX_MEGAS_PER_SLOT = 1;
 
 export const isValidRole = (role: string) => (COMBAT_ROLE_VALUES as readonly string[]).includes(role);
 export const roleAllowedFor = (role: string, m: Pick<MascotSnap, "unlocked">) => isValidRole(role) && canSelectTrainingStance(role, m.unlocked);
@@ -98,7 +106,7 @@ export const formationMascotIds = (f: Formation) => f.slots.flatMap((s) => s.mas
  * Valida uma formação. `pool` = mascotes que o jogador possui (antes do fechamento)
  * ou o roster congelado (depois). `lockedIds` != null => o conjunto de 18 é imutável.
  */
-export function validateFormation(f: Formation, pool: Map<string, MascotSnap>, lockedIds: Set<string> | null = null): string[] {
+export function validateFormation(f: Formation, pool: Map<string, MascotSnap>, lockedIds: Set<string> | null = null, opts: { skipMega?: boolean } = {}): string[] {
   const errors: string[] = [];
   if (!f || !Array.isArray(f.slots) || f.slots.length !== SLOT_COUNT) return [`A formação precisa de exatamente ${SLOT_COUNT} slots.`];
   for (const [id, slug] of Object.entries(f.abilities ?? {})) {
@@ -113,6 +121,10 @@ export function validateFormation(f: Formation, pool: Map<string, MascotSnap>, l
     const sw = slot.swapBelowPct;
     if (sw !== undefined && sw !== null && !(Number.isInteger(sw) && (sw === 0 || (sw >= SWAP_MIN && sw <= SWAP_MAX)))) errors.push(`${label}: o limite de troca por vida deve ser "até cair" ou entre ${SWAP_MIN}% e ${SWAP_MAX}%.`);
     if (!Array.isArray(slot.mascotIds) || slot.mascotIds.length !== SQUAD_SIZE) { errors.push(`${label}: precisa de ${SQUAD_SIZE} mascotes (titular + 2 reservas).`); return; }
+    if (!opts.skipMega) {
+      const megas = slot.mascotIds.filter((id) => { const m = pool.get(id); return m && isMegaSnap(m); }).length;
+      if (megas > MAX_MEGAS_PER_SLOT) errors.push(`${label}: só pode ter ${MAX_MEGAS_PER_SLOT} mega por slot (há ${megas}).`);
+    }
     for (const id of slot.mascotIds) {
       const m = pool.get(id);
       if (!m) { errors.push(`${label}: mascote ${id} não encontrado na sua coleção.`); continue; }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { getAbilityInfo, sortByAbilityOrder } from "@/lib/abilities";
+import { getAbilityInfo } from "@/lib/abilities";
 import { AbilityAllocator } from "@/components/ability-lineup";
 import { COMBAT_ROLE_OPTIONS } from "@/lib/combat-roles";
 import { autoBuild, PRESETS, type Preset } from "@/lib/rei-do-rio/auto-build";
@@ -80,17 +80,14 @@ export function TeamBuilder({
   const clearFilters = () => { setQ(""); setMinLevel(0); setRole(""); setPersonality(""); setAbilityF(""); setPage(0); };
   const selMascot = sel ? poolMap.get(sel.id) : null;
 
-  // Montagem de habilidades: todos da equipe, em ordem de prioridade (independe do slot); só os titulares contam no 1º combate.
-  const allocMascots = sortByAbilityOrder(
-    f.slots.flatMap((slot, si) => slot.mascotIds.flatMap((id, idx) => {
-      const m = poolMap.get(id);
-      return m ? [{
-        id: m.id, name: mascotName(m), pokemonId: m.pokemonId, slot: si, inField: idx === 0, ability: abilityOf(f, m), options: abilityOptionsOf(m),
-        stats: { force: m.statForce, agility: m.statAgility, charisma: m.statCharisma, instinct: m.statInstinct, vitality: m.statVitality },
-      }] : [];
-    })),
-    f.abilityOrder,
-  );
+  // Habilidades: a prioridade segue a ORDEM DOS SLOTS automaticamente (slot 1, 2, 3...); aqui só se escolhe a habilidade de cada mascote.
+  const allocMascots = f.slots.flatMap((slot, si) => slot.mascotIds.flatMap((id, idx) => {
+    const m = poolMap.get(id);
+    return m ? [{
+      id: m.id, name: mascotName(m), pokemonId: m.pokemonId, slot: si, inField: idx === 0, ability: abilityOf(f, m), options: abilityOptionsOf(m),
+      stats: { force: m.statForce, agility: m.statAgility, charisma: m.statCharisma, instinct: m.statInstinct, vitality: m.statVitality },
+    }] : [];
+  }));
 
   const update = (fn: (draft: Formation) => void) => setF((prev) => { const d = structuredClone(prev); fn(d); return d; });
 
@@ -116,7 +113,6 @@ export function TeamBuilder({
   const clearCell = (slot: number, idx: number) => update((d) => { d.slots[slot].mascotIds.splice(idx, 1); });
   const promote = (slot: number, idx: number) => update((d) => { const a = d.slots[slot].mascotIds; if (idx > 0) [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; });
   const setAbility = (id: string, slug: string) => update((d) => { d.abilities = { ...(d.abilities ?? {}), [id]: slug }; });
-  const setAbilityOrder = (ids: string[]) => update((d) => { d.abilityOrder = ids; });
 
   function runAuto() {
     const r = autoBuild(pool, preset, "PRESERVE");
@@ -127,7 +123,7 @@ export function TeamBuilder({
     // Só guarda a escolha de habilidade dos mascotes que estão na equipe.
     const ids = new Set(f.slots.flatMap((s) => s.mascotIds));
     const abilities = Object.fromEntries(Object.entries(f.abilities ?? {}).filter(([id]) => ids.has(id)));
-    onSave({ ...f, abilities, abilityOrder: (f.abilityOrder ?? []).filter((id) => ids.has(id)) });
+    onSave({ ...f, abilities, abilityOrder: undefined });
   }
 
   return (
@@ -329,8 +325,8 @@ export function TeamBuilder({
           </Card>
 
           <Card>
-            <Title orn="snowflake" sub="Prioridade independe do slot. Titulares contam no 1º combate; reservas entram na conta quando jogam.">Habilidades</Title>
-            <AbilityAllocator debug mascots={allocMascots} onReorder={setAbilityOrder} onChangeAbility={setAbility} />
+            <Title orn="snowflake" sub="A ordem dos slots define a prioridade sozinha. Titulares contam no 1º combate; reservas entram na conta quando jogam.">Habilidades</Title>
+            <AbilityAllocator bySlotOrder mascots={allocMascots} onChangeAbility={setAbility} />
           </Card>
         </aside>
       </div>

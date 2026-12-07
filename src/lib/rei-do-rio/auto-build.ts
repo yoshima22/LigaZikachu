@@ -4,7 +4,7 @@ import { COMBAT_ROLE_LABELS, type CombatRole } from "@/lib/combat-roles";
 import { getPokemonName } from "@/lib/mascot-data";
 import { canSelectTrainingStance } from "@/lib/training-journey-state";
 import { SLOT_COUNT, SQUAD_SIZE, TEAM_SIZE } from "./config";
-import { emptyFormation, suggestedSwapPct, type Formation, type MascotSnap, type Strategy } from "./team";
+import { MAX_MEGAS_PER_SLOT, emptyFormation, isMegaSnap, suggestedSwapPct, type Formation, type MascotSnap, type Strategy } from "./team";
 
 export type Preset = "BALANCED" | "OFFENSIVE" | "ENDURANCE" | "CONTROL";
 export const PRESETS: Record<Preset, { name: string; desc: string; roles: CombatRole[] }> = {
@@ -30,6 +30,18 @@ function fit(m: MascotSnap, role: CombatRole) {
   return v + power(m) * 0.15;
 }
 
+/** Pega os `need` primeiros da lista respeitando o limite de megas por slot (`have` = já no slot). */
+function takeSquad(ranked: MascotSnap[], need: number, have: MascotSnap[] = []): MascotSnap[] {
+  const out: MascotSnap[] = [];
+  let megas = have.filter(isMegaSnap).length;
+  for (const m of ranked) {
+    if (out.length >= need) break;
+    if (isMegaSnap(m)) { if (megas >= MAX_MEGAS_PER_SLOT) continue; megas++; }
+    out.push(m);
+  }
+  return out;
+}
+
 export type AutoBuildResult =
   | { ok: true; formation: Formation; explanation: string[] }
   | { ok: false; error: string; missing: string[] };
@@ -53,7 +65,7 @@ export function autoBuild(pool: MascotSnap[], preset: Preset = "BALANCED", strat
     const eligible = [...left].map((id) => byId.get(id)!).filter((m) => canSelectTrainingStance(role, m.unlocked));
     const ranked = eligible.sort((a, b) => fit(b, role) - fit(a, role));
     // Titular = melhor encaixe; reservas = próximos melhores (mesma postura do slot).
-    const squad = ranked.slice(0, SQUAD_SIZE);
+    const squad = takeSquad(ranked, SQUAD_SIZE);
     squad.forEach((m) => left.delete(m.id));
     picked[i] = squad.map((m) => m.id);
   }
@@ -63,7 +75,7 @@ export function autoBuild(pool: MascotSnap[], preset: Preset = "BALANCED", strat
     const ids = picked[i] ?? [];
     if (ids.length < SQUAD_SIZE) {
       role = "ATTACKER";
-      const extra = [...left].map((id) => byId.get(id)!).sort((a, b) => fit(b, role) - fit(a, role)).slice(0, SQUAD_SIZE - ids.length);
+      const extra = takeSquad([...left].map((id) => byId.get(id)!).sort((a, b) => fit(b, role) - fit(a, role)), SQUAD_SIZE - ids.length, ids.map((id) => byId.get(id)!));
       extra.forEach((m) => left.delete(m.id));
       ids.push(...extra.map((m) => m.id));
       explanation.push(`Slot ${i + 1}: faltaram mascotes com a postura ${COMBAT_ROLE_LABELS[template[i]]}; usei Atacante.`);
