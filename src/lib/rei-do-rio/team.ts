@@ -2,6 +2,7 @@
 import { COMBAT_ROLE_VALUES } from "@/lib/combat-roles";
 import { canSelectTrainingStance } from "@/lib/training-journey-state";
 import { isMegaEvolvedMascot } from "@/lib/battle-divisions";
+import { TYPE_LABELS_PT } from "@/lib/mascot-data";
 import { abilityPriorityIndices, availableAbilities, evaluateTeamAbilities, getAbilityInfo, resolveAbilitySlug, type AbilitySlot } from "@/lib/abilities";
 import { SLOT_COUNT, SQUAD_SIZE, TEAM_SIZE } from "./config";
 
@@ -19,6 +20,8 @@ export type Formation = {
   abilities?: Record<string, string>;
   /** Mascotes por prioridade de habilidade (independe do slot); sem isto vale a ordem dos slots. */
   abilityOrder?: string[];
+  /** Tipo escolhido por mascote com habilidade de tipo à escolha (Multitype/RKS System). Ausente = a escolha salva no mascote ou o tipo original. */
+  typeChoices?: Record<string, string>;
   /** @deprecated use swapBelowPct por slot */
   strategy?: Strategy;
 };
@@ -60,6 +63,8 @@ export type MascotSnap = {
   /** Habilidade oculta liberada (TM) e a escolha salva no mascote. */
   hiddenUnlocked?: boolean;
   abilityChoice?: string | null;
+  /** Tipo escolhido no card do mascote (Multitype/RKS System). */
+  abilityTypeChoice?: string | null;
   /** Já fez a mega evolução (a espécie atual pode não ser mega). */
   megaEvolved?: boolean;
   unlocked: string[];
@@ -88,6 +93,16 @@ export function abilityOf(f: Pick<Formation, "abilities">, m: MascotSnap): strin
   return resolveAbilitySlug({ pokemonId: m.pokemonId, choice: f.abilities?.[m.id] ?? m.abilityChoice ?? null, hiddenUnlocked: Boolean(m.hiddenUnlocked), mode: "REAL" });
 }
 
+/** Esta habilidade deixa escolher o tipo do mascote (Multitype/RKS System)? */
+export const canChooseType = (slug: string | null) => getAbilityInfo(slug)?.effectCode === "TIPO_ESCOLHIDO";
+
+/** Tipo em uso: o escolhido na formação, senão o salvo no mascote; só vale com a habilidade de tipo equipada. */
+export function typeChoiceOf(f: Pick<Formation, "abilities" | "typeChoices">, m: MascotSnap): string | null {
+  if (!canChooseType(abilityOf(f, m))) return null;
+  const t = f.typeChoices?.[m.id] ?? m.abilityTypeChoice ?? null;
+  return t && t in TYPE_LABELS_PT ? t : null;
+}
+
 export type AbilityState = { slug: string; name: string; state: AbilitySlot["state"]; factor: number; reason: string | null };
 
 /** Estado de cada habilidade de uma escalação em campo (ordem dos slots): ligada, reduzida (70%) ou desligada. */
@@ -113,6 +128,12 @@ export function validateFormation(f: Formation, pool: Map<string, MascotSnap>, l
     const m = pool.get(id);
     if (!m) { errors.push("Habilidade escolhida para um mascote que não está na equipe."); continue; }
     if (!abilityOptionsOf(m).includes(slug)) errors.push(`${m.nickname ?? `#${m.pokemonId}`}: a habilidade escolhida não está disponível (a oculta exige o TM).`);
+  }
+  for (const [id, type] of Object.entries(f.typeChoices ?? {})) {
+    const m = pool.get(id);
+    if (!m) { errors.push("Tipo escolhido para um mascote que não está na equipe."); continue; }
+    if (!(type in TYPE_LABELS_PT)) errors.push(`${m.nickname ?? `#${m.pokemonId}`}: tipo inválido.`);
+    else if (!canChooseType(abilityOf(f, m))) errors.push(`${m.nickname ?? `#${m.pokemonId}`}: só dá para escolher o tipo com Multitype ou RKS System equipada.`);
   }
   const seen = new Set<string>();
   f.slots.forEach((slot, i) => {

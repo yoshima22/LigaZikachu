@@ -5,7 +5,7 @@ import { buildRoundPlan, canTransition, freezeAt, lockAt, mondayOf } from "./sch
 import { analyzeBattle } from "./scoring";
 import { DEFAULT_CONFIG } from "./config";
 import { makeBotRoster, makeSimPlayer, simulateWeek } from "./simulate";
-import { applyBattleToState, chooseActives, freshDayState, validateFormation, type Formation, type MascotSnap } from "./team";
+import { typeChoiceOf, applyBattleToState, chooseActives, freshDayState, validateFormation, type Formation, type MascotSnap } from "./team";
 import { sumAggs } from "./scoring";
 import { buildStandings, modifierPct, type Result, type StandRow } from "./standings";
 import { mergeConfig } from "./config";
@@ -263,4 +263,18 @@ test("1 mega por slot: valida e o montador respeita", () => {
   bad.slots[0].mascotIds = [a, b, bad.slots[0].mascotIds[2]];
   assert.ok(validateFormation(bad, p2).some((e) => e.includes("mega por slot")));
   assert.ok(!validateFormation(bad, p2, null, { skipMega: true }).some((e) => e.includes("mega por slot")));
+});
+
+test("Multitype: tipo escolhido na formação vale; sem a habilidade não", () => {
+  const arc: MascotSnap = { ...roster[0], id: "arc", pokemonId: 493, abilityChoice: null, abilityTypeChoice: null };
+  const other: MascotSnap = { ...roster[1], id: "oth", pokemonId: 25, abilityChoice: null };
+  const f: Formation = { slots: [], typeChoices: { arc: "fire" } };
+  assert.equal(typeChoiceOf(f, arc), "fire");
+  assert.equal(typeChoiceOf({}, { ...arc, abilityTypeChoice: "water" }), "water"); // padrão: a escolha salva no mascote
+  assert.equal(typeChoiceOf({ typeChoices: { oth: "fire" } }, other), null); // habilidade sem tipo à escolha
+  const built = autoBuild(roster, "BALANCED");
+  assert.ok(built.ok);
+  if (!built.ok) return;
+  const pool = new Map([...roster, other].map((m) => [m.id, m]));
+  assert.ok(validateFormation({ ...built.formation, typeChoices: { oth: "fire" } }, new Map([...pool, ["oth", other]])).some((e) => e.includes("Multitype")));
 });

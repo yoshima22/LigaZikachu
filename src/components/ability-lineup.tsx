@@ -15,7 +15,7 @@ import {
   type Stats,
 } from "@/lib/abilities";
 import { ABILITY_CATEGORY_STYLE } from "@/lib/abilities/style";
-import { getSpriteUrl } from "@/lib/mascot-data";
+import { TYPE_LABELS_PT, getSpriteUrl } from "@/lib/mascot-data";
 import { KeywordText } from "@/components/keyword-text";
 
 const STATE_STYLE: Record<AbilitySlotState, { label: string; cls: string }> = {
@@ -57,6 +57,10 @@ export type AllocMascot = {
   options?: string[];
   /** Habilidade salva como preferida no mascote (marcada no seletor). */
   preferred?: string | null;
+  /** Mostra o seletor de tipo (Multitype/RKS System). */
+  canChooseType?: boolean;
+  /** Tipo escolhido (chave em TYPE_LABELS_PT) ou null = original. */
+  typeChoice?: string | null;
   /** Posição do mascote no time (só informativa/debug). */
   slot?: number;
   /** false = reserva: aparece na lista, mas não entra na conta das categorias. */
@@ -70,11 +74,12 @@ export type AllocMascot = {
  * `mascots` já vem ordenado; mover/arrastar chama `onReorder` com os ids na nova ordem.
  */
 export function AbilityAllocator({
-  mascots, onReorder, onChangeAbility, locked = false, note, debug = false, bySlotOrder = false,
+  mascots, onReorder, onChangeAbility, onChangeType, locked = false, note, debug = false, bySlotOrder = false,
 }: {
   mascots: AllocMascot[];
   onReorder?: (ids: string[]) => void;
   onChangeAbility?: (id: string, slug: string) => void;
+  onChangeType?: (id: string, type: string | null) => void;
   locked?: boolean;
   note?: string;
   /** Só para a conta admin: mostra a tabela e o JSON da montagem. */
@@ -163,6 +168,18 @@ export function AbilityAllocator({
                           </option>
                         );
                       })}
+                    </select>
+                  )}
+                  {onChangeType && m.canChooseType && (
+                    <select
+                      value={m.typeChoice ?? ""}
+                      disabled={locked}
+                      onChange={(e) => onChangeType(m.id, e.target.value || null)}
+                      aria-label={`Tipo de ${m.name}`}
+                      className="mt-0.5 w-full rounded border border-fuchsia-400/30 bg-slate-900 px-1 py-0.5 text-[10px] text-fuchsia-100"
+                    >
+                      <option value="">Tipo original</option>
+                      {Object.entries(TYPE_LABELS_PT).map(([key, label]) => <option key={key} value={key}>Tipo: {label}</option>)}
                     </select>
                   )}
                   {info ? (

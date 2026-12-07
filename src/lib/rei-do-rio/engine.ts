@@ -9,7 +9,7 @@ import { hashStr } from "@/lib/league-pairing";
 import { PT, type ReiConfig } from "./config";
 import { analyzeBattle, emptyAgg, mergeAgg, sumAggs, type Fighter, type MascotAgg, type MascotMatchStats, type TeamMatchStats } from "./scoring";
 import { buildStandings, modifierPct, pairRound, type PastMatch, type Result, type StandRow } from "./standings";
-import { abilityOf, applyBattleToState, aliveCount, chooseActives, diffActives, evaluateLineupAbilities, exhaustedSlots, type DayState, type Formation, type MascotSnap, type Substitution } from "./team";
+import { abilityOf, typeChoiceOf, applyBattleToState, aliveCount, chooseActives, diffActives, evaluateLineupAbilities, exhaustedSlots, type DayState, type Formation, type MascotSnap, type Substitution } from "./team";
 
 export type Runtime = {
   pid: string; name: string; isBot?: boolean;
@@ -65,6 +65,7 @@ function buildLineup(rt: Runtime, pct: number): { mascots: LeagueMascot[]; fight
   const mascots: LeagueMascot[] = [];
   const fighters: Fighter[] = [];
   const slugs: (string | null)[] = [];
+  const types: (string | null)[] = [];
   rt.state.active.forEach((id, i) => {
     if (!id) return;
     const snap = rt.roster.get(id);
@@ -80,6 +81,7 @@ function buildLineup(rt: Runtime, pct: number): { mascots: LeagueMascot[]; fight
     mascots.push(m);
     fighters.push({ id, name: m.name, pokemonId: m.pokemonId, role: getCombatRoleLabel(m.combatRole), slot: i + 1, maxHp: st.max, startHp: st.hp });
     slugs.push(abilityOf(rt.formation, snap));
+    types.push(typeChoiceOf(rt.formation, snap));
   });
   // Habilidades: limite por categoria pela ORDEM DOS SLOTS em campo (automática) (1º 100%, 2º 70%, 3º+ desligado), recalculado a cada luta.
   const states = evaluateLineupAbilities(slugs);
@@ -87,7 +89,7 @@ function buildLineup(rt: Runtime, pct: number): { mascots: LeagueMascot[]; fight
   fighters.forEach((f, i) => {
     const s = states[i];
     f.ability = s ? { slug: s.slug, name: s.name, state: s.state, factor: s.factor, reason: s.reason } : null;
-    if (s && s.factor > 0) abilities[f.id] = { slug: s.slug, factor: s.factor };
+    if (s && s.factor > 0) abilities[f.id] = { slug: s.slug, factor: s.factor, ...(types[i] ? { typeChoice: types[i]! } : {}) };
   });
   return { mascots, fighters, abilities };
 }

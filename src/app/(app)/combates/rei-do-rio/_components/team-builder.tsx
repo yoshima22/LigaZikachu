@@ -6,7 +6,7 @@ import { AbilityAllocator } from "@/components/ability-lineup";
 import { COMBAT_ROLE_OPTIONS } from "@/lib/combat-roles";
 import { autoBuild, PRESETS, type Preset } from "@/lib/rei-do-rio/auto-build";
 import { SLOT_COUNT, SQUAD_SIZE, TEAM_SIZE } from "@/lib/rei-do-rio/config";
-import { SWAP_PRESETS, abilityOf, abilityOptionsOf, describeSwap, emptyFormation, roleAllowedFor, slotSwapPct, validateFormation, type Formation, type MascotSnap } from "@/lib/rei-do-rio/team";
+import { SWAP_PRESETS, abilityOf, canChooseType, typeChoiceOf, abilityOptionsOf, describeSwap, emptyFormation, roleAllowedFor, slotSwapPct, validateFormation, type Formation, type MascotSnap } from "@/lib/rei-do-rio/team";
 import { MascotHeading, StatBars, mascotName } from "./mascot-card";
 import { Card, Empty, Pill, Sprite, Title, roleLabel } from "./rei-ui";
 
@@ -84,7 +84,7 @@ export function TeamBuilder({
   const allocMascots = f.slots.flatMap((slot, si) => slot.mascotIds.flatMap((id, idx) => {
     const m = poolMap.get(id);
     return m ? [{
-      id: m.id, name: mascotName(m), pokemonId: m.pokemonId, slot: si, inField: idx === 0, ability: abilityOf(f, m), options: abilityOptionsOf(m),
+      id: m.id, name: mascotName(m), pokemonId: m.pokemonId, slot: si, inField: idx === 0, ability: abilityOf(f, m), options: abilityOptionsOf(m), canChooseType: canChooseType(abilityOf(f, m)), typeChoice: typeChoiceOf(f, m),
       stats: { force: m.statForce, agility: m.statAgility, charisma: m.statCharisma, instinct: m.statInstinct, vitality: m.statVitality },
     }] : [];
   }));
@@ -112,7 +112,9 @@ export function TeamBuilder({
   }
   const clearCell = (slot: number, idx: number) => update((d) => { d.slots[slot].mascotIds.splice(idx, 1); });
   const promote = (slot: number, idx: number) => update((d) => { const a = d.slots[slot].mascotIds; if (idx > 0) [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; });
-  const setAbility = (id: string, slug: string) => update((d) => { d.abilities = { ...(d.abilities ?? {}), [id]: slug }; });
+  // Trocar de habilidade remove o tipo escolhido (igual ao card do mascote).
+  const setAbility = (id: string, slug: string) => update((d) => { d.abilities = { ...(d.abilities ?? {}), [id]: slug }; if (d.typeChoices) delete d.typeChoices[id]; });
+  const setType = (id: string, type: string | null) => update((d) => { const t = { ...(d.typeChoices ?? {}) }; if (type) t[id] = type; else delete t[id]; d.typeChoices = t; });
 
   function runAuto() {
     const r = autoBuild(pool, preset, "PRESERVE");
@@ -123,7 +125,8 @@ export function TeamBuilder({
     // Só guarda a escolha de habilidade dos mascotes que estão na equipe.
     const ids = new Set(f.slots.flatMap((s) => s.mascotIds));
     const abilities = Object.fromEntries(Object.entries(f.abilities ?? {}).filter(([id]) => ids.has(id)));
-    onSave({ ...f, abilities, abilityOrder: undefined });
+    const typeChoices = Object.fromEntries(Object.entries(f.typeChoices ?? {}).filter(([id]) => ids.has(id) && canChooseType(abilityOf({ abilities }, poolMap.get(id)!))));
+    onSave({ ...f, abilities, typeChoices, abilityOrder: undefined });
   }
 
   return (
@@ -326,7 +329,7 @@ export function TeamBuilder({
 
           <Card>
             <Title orn="snowflake" sub="A ordem dos slots define a prioridade sozinha. Titulares contam no 1º combate; reservas entram na conta quando jogam.">Habilidades</Title>
-            <AbilityAllocator bySlotOrder mascots={allocMascots} onChangeAbility={setAbility} />
+            <AbilityAllocator bySlotOrder mascots={allocMascots} onChangeAbility={setAbility} onChangeType={setType} />
           </Card>
         </aside>
       </div>
