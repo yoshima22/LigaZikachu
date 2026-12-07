@@ -62,7 +62,7 @@ export function Manual({ cfg }: { cfg: Cfg }) {
         <Sec id="equipe" title="Montando a equipe">
           <ul className="list-disc space-y-1.5 pl-5">
             <li>São <B>18 mascotes diferentes</B>, divididos em <B>6 slots</B> de 3: um <B>titular</B> e <B>duas reservas</B>.</li>
-            <li><B>Um mega por slot:</B> cada slot (titular + 2 reservas) aceita no máximo <B>1 mascote mega</B> (já evoluído ou de forma mega). Com 2 ou mais no mesmo slot a equipe não é válida; o montador automático já respeita isso.</li>
+            <li><B>Um mega por slot:</B> cada slot (titular + 2 reservas) aceita no máximo <B>1 mascote mega</B> (já evoluído ou de forma mega). Com 2 ou mais no mesmo slot a equipe não é válida: a tela mostra um aviso e, se você não corrigir até o fechamento (segunda 21h), os megas extras são trocados automaticamente por mascotes sem mega (você recebe uma notificação). O montador automático já respeita a regra.</li>
             <li>Cada slot tem <B>uma postura</B> (Defensor, Atacante, Cuidador…). Posturas podem se repetir entre slots. Os três mascotes do slot lutam com a postura do slot.</li>
             <li>Posturas avançadas só podem ser usadas por mascotes que <B>já as desbloquearam</B> (a missão é por mascote, não vale para todos). O servidor confere isso sempre.</li>
             <li>A <B>ordem importa</B>: titular entra primeiro; se ele cair, entra a Reserva 1, depois a Reserva 2.</li>

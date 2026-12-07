@@ -5,7 +5,7 @@ import { buildRoundPlan, canTransition, freezeAt, lockAt, mondayOf } from "./sch
 import { analyzeBattle } from "./scoring";
 import { DEFAULT_CONFIG } from "./config";
 import { makeBotRoster, makeSimPlayer, simulateWeek } from "./simulate";
-import { typeChoiceOf, applyBattleToState, chooseActives, freshDayState, validateFormation, type Formation, type MascotSnap } from "./team";
+import { megaOverflow, repairMegaSlots, typeChoiceOf, applyBattleToState, chooseActives, freshDayState, validateFormation, type Formation, type MascotSnap } from "./team";
 import { sumAggs } from "./scoring";
 import { buildStandings, modifierPct, type Result, type StandRow } from "./standings";
 import { mergeConfig } from "./config";
@@ -277,4 +277,22 @@ test("Multitype: tipo escolhido na formação vale; sem a habilidade não", () =
   if (!built.ok) return;
   const pool = new Map([...roster, other].map((m) => [m.id, m]));
   assert.ok(validateFormation({ ...built.formation, typeChoices: { oth: "fire" } }, new Map([...pool, ["oth", other]])).some((e) => e.includes("Multitype")));
+});
+
+test("conserto automático de megas extras no slot", () => {
+  const megaRoster = roster.map((m, i) => (i < 4 ? { ...m, megaEvolved: true } : m));
+  const p = new Map(megaRoster.map((m) => [m.id, m]));
+  const base = autoBuild(roster, "BALANCED");
+  assert.ok(base.ok);
+  if (!base.ok) return;
+  const f: Formation = structuredClone(base.formation);
+  const [a, b, c] = megaRoster.filter((m) => m.megaEvolved).map((m) => m.id);
+  f.slots[0].mascotIds = [a, b, c]; // 3 megas no mesmo slot
+  assert.equal(megaOverflow(f, p).length, 1);
+  const fixed = repairMegaSlots(f, p);
+  assert.ok(fixed);
+  if (!fixed) return;
+  assert.equal(megaOverflow(fixed, p).length, 0);
+  assert.equal(new Set(fixed.slots.flatMap((s) => s.mascotIds)).size, 18);
+  assert.equal(fixed.slots[0].mascotIds[0], a); // o de cima da fila fica
 });

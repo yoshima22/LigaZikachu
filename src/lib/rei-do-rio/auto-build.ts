@@ -52,6 +52,12 @@ export function autoBuild(pool: MascotSnap[], preset: Preset = "BALANCED", strat
   if (unique.length < TEAM_SIZE) {
     return { ok: false, error: `Você precisa de ${TEAM_SIZE} mascotes diferentes e tem ${unique.length}.`, missing: [`Faltam ${TEAM_SIZE - unique.length} mascote(s) na coleção.`] };
   }
+  // Máx. 1 mega por slot: com 6 slots, só cabem 6 megas e é preciso ter ao menos TEAM_SIZE - 6 mascotes sem mega.
+  const nonMega = unique.filter((m) => !isMegaSnap(m)).length;
+  if (nonMega < TEAM_SIZE - SLOT_COUNT * MAX_MEGAS_PER_SLOT) {
+    const need = TEAM_SIZE - SLOT_COUNT * MAX_MEGAS_PER_SLOT;
+    return { ok: false, error: `Cada slot aceita só ${MAX_MEGAS_PER_SLOT} mega, então você precisa de pelo menos ${need} mascotes sem mega e tem ${nonMega}.`, missing: [`Faltam ${need - nonMega} mascote(s) sem mega na coleção.`] };
+  }
   const template = PRESETS[preset].roles;
   const f = emptyFormation();
   const left = new Set(unique.map((m) => m.id));

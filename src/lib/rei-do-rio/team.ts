@@ -82,6 +82,14 @@ export const isMegaSnap = (m: Pick<MascotSnap, "id" | "pokemonId" | "megaEvolved
 /** Regra: no máximo 1 mega por slot (titular + 2 reservas). */
 export const MAX_MEGAS_PER_SLOT = 1;
 
+/** Slots (1..6) que passam do limite de megas, com quantos megas têm. */
+export function megaOverflow(f: Formation, pool: Map<string, MascotSnap>): { slot: number; megas: number }[] {
+  return f.slots.flatMap((s, i) => {
+    const megas = s.mascotIds.filter((id) => { const m = pool.get(id); return m && isMegaSnap(m); }).length;
+    return megas > MAX_MEGAS_PER_SLOT ? [{ slot: i + 1, megas }] : [];
+  });
+}
+
 export const isValidRole = (role: string) => (COMBAT_ROLE_VALUES as readonly string[]).includes(role);
 export const roleAllowedFor = (role: string, m: Pick<MascotSnap, "unlocked">) => isValidRole(role) && canSelectTrainingStance(role, m.unlocked);
 
@@ -228,3 +236,37 @@ export function diffActives(before: (string | null)[], after: (string | null)[],
 
 export const aliveCount = (st: DayState) => Object.values(st.mascots).filter((m) => !m.dead && m.hp > 0).length;
 export const exhaustedSlots = (f: Formation, st: DayState) => f.slots.filter((s) => s.mascotIds.every((id) => !usable(st, id))).length;
+
+const rawPower = (m: MascotSnap) => m.statForce + m.statAgility + m.statInstinct + m.statVitality + m.statCharisma + m.level * 2;
+
+/**
+ * Corrige slots com mais de 1 mega trocando os megas extras (mantém o de cima da fila) por um mascote sem mega
+ * da coleção que tenha a postura do slot; sem reserva livre, troca com um não-mega de outro slot (se ele também
+ * puder usar a postura de lá). Devolve null se não houver como corrigir sem quebrar outra regra.
+ */
+export function repairMegaSlots(f: Formation, pool: Map<string, MascotSnap>): Formation | null {
+  const out: Formation = structuredClone(f);
+  const used = new Set(formationMascotIds(out));
+  const bench = [...pool.values()].filter((m) => !used.has(m.id) && !isMegaSnap(m)).sort((a, b) => rawPower(b) - rawPower(a));
+  const megaCount = (s: SlotPlan) => s.mascotIds.filter((id) => { const m = pool.get(id); return m && isMegaSnap(m); }).length;
+  for (const slot of out.slots) {
+    let seenMega = false;
+    for (let i = 0; i < slot.mascotIds.length; i++) {
+      const m = pool.get(slot.mascotIds[i]);
+      if (!m || !isMegaSnap(m)) continue;
+      if (!seenMega) { seenMega = true; continue; }
+      // 1) reserva da coleção sem mega que possa usar a postura do slot
+      const bi = bench.findIndex((b) => roleAllowedFor(slot.role, b));
+      if (bi >= 0) { used.delete(m.id); slot.mascotIds[i] = bench[bi].id; used.add(bench[bi].id); bench.splice(bi, 1); continue; }
+      // 2) troca de lugar com um não-mega de outro slot que aceite as duas posturas
+      let swapped = false;
+      for (const other of out.slots) {
+        if (other === slot || megaCount(other) >= MAX_MEGAS_PER_SLOT) continue;
+        const j = other.mascotIds.findIndex((id) => { const c = pool.get(id); return c && !isMegaSnap(c) && roleAllowedFor(slot.role, c) && roleAllowedFor(other.role, m); });
+        if (j >= 0) { [slot.mascotIds[i], other.mascotIds[j]] = [other.mascotIds[j], slot.mascotIds[i]]; swapped = true; break; }
+      }
+      if (!swapped) return null;
+    }
+  }
+  return megaOverflow(out, pool).length ? null : out;
+}

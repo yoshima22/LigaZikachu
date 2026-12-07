@@ -6,7 +6,7 @@ import { AbilityAllocator } from "@/components/ability-lineup";
 import { COMBAT_ROLE_OPTIONS } from "@/lib/combat-roles";
 import { autoBuild, PRESETS, type Preset } from "@/lib/rei-do-rio/auto-build";
 import { SLOT_COUNT, SQUAD_SIZE, TEAM_SIZE } from "@/lib/rei-do-rio/config";
-import { SWAP_PRESETS, abilityOf, canChooseType, typeChoiceOf, abilityOptionsOf, describeSwap, emptyFormation, roleAllowedFor, slotSwapPct, validateFormation, type Formation, type MascotSnap } from "@/lib/rei-do-rio/team";
+import { SWAP_PRESETS, abilityOf, canChooseType, megaOverflow, typeChoiceOf, abilityOptionsOf, describeSwap, emptyFormation, roleAllowedFor, slotSwapPct, validateFormation, type Formation, type MascotSnap } from "@/lib/rei-do-rio/team";
 import { MascotHeading, StatBars, mascotName } from "./mascot-card";
 import { Card, Empty, Pill, Sprite, Title, roleLabel } from "./rei-ui";
 
@@ -53,6 +53,7 @@ export function TeamBuilder({
   const [autoError, setAutoError] = useState<string[] | null>(null);
 
   const used = useMemo(() => new Set(f.slots.flatMap((s) => s.mascotIds)), [f]);
+  const megaWarn = useMemo(() => megaOverflow(f, poolMap), [f, poolMap]);
   const errors = useMemo(() => validateFormation(f, poolMap, lockedIds), [f, poolMap, lockedIds]);
   const filterOpts = useMemo(() => ({
     roles: [...new Set(pool.map((m) => m.preferredCombatRole).filter((x): x is string => !!x))].sort(),
@@ -131,6 +132,15 @@ export function TeamBuilder({
 
   return (
     <div className="space-y-4">
+      {megaWarn.length > 0 && (
+        <div role="alert" className="rounded-2xl border border-amber-300/50 bg-amber-300/10 p-3 text-sm text-amber-100">
+          <p className="font-black">⚠ Mais de 1 mega no mesmo slot</p>
+          <p className="mt-0.5 text-xs leading-snug text-amber-100/90">
+            {megaWarn.map((w) => `Slot ${w.slot} tem ${w.megas} megas`).join(" · ")}. Cada slot aceita só 1 mega: troque os extras por outro mascote.
+            {mode === "register" ? " Se não corrigir até as 21h de segunda, trocamos os megas extras automaticamente por mascotes sem mega." : " Enquanto isso o botão de salvar fica bloqueado."}
+          </p>
+        </div>
+      )}
       {mode === "register" && (
         <Card glow>
           <Title sub="Escolha um estilo e deixe a Liga montar 18 mascotes equilibrados — você ajusta tudo depois.">1. Monte automaticamente (ou do zero)</Title>

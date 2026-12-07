@@ -17,7 +17,8 @@ import { arenaFight } from "./fight-arena";
 import { makeBotRoster, type BotTier } from "./simulate";
 import type { StandRow } from "./standings";
 import { sumAggs, type MascotAgg } from "./scoring";
-import { emptyFormation, freshDayState, validateFormation, type DayState, type Formation, type MascotSnap, type Strategy } from "./team";
+import { sendNotificationToPlayers } from "@/lib/notifications";
+import { emptyFormation, freshDayState, megaOverflow, repairMegaSlots, validateFormation, type DayState, type Formation, type MascotSnap, type Strategy } from "./team";
 
 const J = (v: unknown) => v as Prisma.InputJsonValue;
 
@@ -144,12 +145,22 @@ export async function lockEdition(editionId: string) {
   if (ed.phase !== "PREPARATION") return { dropped: [] as string[], canceled: ed.phase === "CANCELED" };
   const parts = await prisma.reiRioParticipant.findMany({ where: { editionId } });
   const dropped: string[] = [];
+  const megaFixed: string[] = [];
   for (const p of parts) {
     if (p.isBot) { await prisma.reiRioParticipant.update({ where: { id: p.id }, data: { lockedAt: new Date() } }); continue; }
     let f = p.originalJson as unknown as Formation;
     const pool = await loadPlayerPool(p.playerKey);
-    // O fechamento não derruba quem se inscreveu antes da regra de 1 mega por slot (skipMega); a regra vale ao montar/salvar.
-    let errors = validateFormation(f, new Map(pool.map((m) => [m.id, m])), null, { skipMega: true });
+    const poolMap = new Map(pool.map((m) => [m.id, m]));
+    // Mais de 1 mega no mesmo slot (inscrição antiga ou não corrigida): troca os megas extras por mascotes sem mega e avisa o jogador.
+    if (megaOverflow(f, poolMap).length) {
+      const fixed = repairMegaSlots(f, poolMap);
+      if (fixed && !validateFormation(fixed, poolMap).length) {
+        f = fixed;
+        await prisma.reiRioParticipant.update({ where: { id: p.id }, data: { originalJson: J(f) } });
+        megaFixed.push(p.playerKey);
+      }
+    }
+    let errors = validateFormation(f, poolMap);
     if (errors.length) {
       // Inscrito que não montou (ou montou algo que ficou inválido): monta automático equilibrado para ele não ficar de fora.
       const auto = autoBuild(pool, "BALANCED", "KEEP");
@@ -158,6 +169,9 @@ export async function lockEdition(editionId: string) {
     if (errors.length) { dropped.push(`${p.displayName}: ${errors[0]}`); await prisma.reiRioParticipant.delete({ where: { id: p.id } }); continue; }
     const ids = new Set(f.slots.flatMap((s) => s.mascotIds));
     await prisma.reiRioParticipant.update({ where: { id: p.id }, data: { rosterJson: J(pool.filter((m) => ids.has(m.id))), lockedAt: new Date() } });
+  }
+  if (megaFixed.length && !ed.isTest) {
+    void sendNotificationToPlayers(megaFixed, { title: "👑 Rei do Rio: sua equipe foi ajustada", body: "Havia mais de 1 mega no mesmo slot, então trocamos os megas extras por mascotes sem mega. Veja sua equipe na aba Minha equipe.", url: "/combates/rei-do-rio", category: "LIGA_SEMANAL" }).catch(() => undefined);
   }
   const cfg = (ed.configJson ?? {}) as Record<string, unknown>;
   const remaining = await prisma.reiRioParticipant.count({ where: { editionId } });
