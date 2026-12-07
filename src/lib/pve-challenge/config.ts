@@ -12,7 +12,7 @@ export const PVE_CONFIG = {
   /** Debuff cumulativo na equipe do jogador: 2% a cada 2 batalhas, com teto. */
   debuffEveryBattles: 2,
   debuffStepPct: 0.02,
-  debuffCapPct: 0.3,
+  debuffCapPct: 0.4,
   /** O adversário também escala: +1 nível a cada 2 batalhas (curva explícita). */
   enemyLevelEveryBattles: 2,
   enemyLevelCap: 30,

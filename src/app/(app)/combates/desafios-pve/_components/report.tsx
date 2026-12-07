@@ -1,16 +1,17 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { getStaticSpriteUrl } from "@/lib/mascot-data";
 import type { EndSummary, FightLogEntry } from "@/lib/pve-challenge/service";
 import { PVE_CONFIG } from "@/lib/pve-challenge/config";
 import { supportPoints, runScore } from "@/lib/pve-challenge/support";
-import { Pill } from "./pve-ui";
+import { Pager, Pill } from "./pve-ui";
 
 const OUTCOME: Record<string, string> = { QUIT: "Desistiu e resgatou", DEFEAT: "Derrota", MAX: "Completou todas as batalhas" };
 const nf = (n: number) => Math.round(n).toLocaleString("pt-BR");
 
 export function RunReport({ fights, summary, compact = false }: { fights: FightLogEntry[]; summary: EndSummary | null; compact?: boolean }) {
+  const [fPage, setFPage] = useState(0);
   const t = useMemo(() => {
     const per = new Map<string, { name: string; pokemonId: number; dealt: number; received: number; kos: number; guard: number; heal: number; buff: number; debuff: number }>();
     for (const f of fights) for (const [id, m] of Object.entries(f.per)) {
@@ -63,8 +64,8 @@ export function RunReport({ fights, summary, compact = false }: { fights: FightL
       {/* Moedas por luta: mostra a curva de ganho e onde estavam os clones */}
       <div className="rounded-2xl border border-white/10 bg-black/30 p-3">
         <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-slate-400">Moedas por batalha · coluna da direita = debuff da equipe · máx. −{Math.round(t.debuff * 100)}%</p>
-        <div className="max-h-72 space-y-[3px] overflow-y-auto pr-1">
-          {fights.map((f, i) => (
+        <div className="space-y-[3px]">
+          {fights.slice(fPage * 10, fPage * 10 + 10).map((f, i) => (
             <div key={f.n} className="relative h-6 overflow-hidden rounded bg-slate-800/60">
               <div className={`absolute inset-y-0 left-0 origin-left rounded ${f.won ? (f.elite ? "bg-amber-300/70" : f.clone ? "bg-fuchsia-500/60" : "bg-emerald-500/55") : "bg-rose-500/60"}`} style={{ width: `${f.won ? Math.max(6, (f.coins / t.maxCoins) * 100) : 100}%`, animation: `pveGrowX .5s ease-out ${Math.min(i, 30) * 20}ms both` }} />
               <div className="relative flex h-full items-center gap-2 px-2 text-[11px] font-bold text-white">
@@ -76,6 +77,7 @@ export function RunReport({ fights, summary, compact = false }: { fights: FightL
             </div>
           ))}
         </div>
+        <Pager page={fPage} pages={Math.ceil(fights.length / 10)} onPage={setFPage} className="mt-2" />
         <div className="mt-1 flex flex-wrap gap-3 text-[10px] text-slate-500"><span><b className="text-emerald-400">■</b> vitória</span><span><b className="text-fuchsia-400">■</b> clone</span><span><b className="text-amber-300">■</b> clone de elite</span><span><b className="text-rose-500">■</b> derrota</span></div>
       </div>
 

@@ -220,14 +220,6 @@ export function TeamBuilder({
               <TeamCombatAnalysisButton mascots={team.map((m) => ({ id: m.id, pokemonId: m.pokemonId, name: m.name, level: m.level, ...statsOf(m) }))} roles={Object.fromEntries(team.map((m) => [m.id, roleOf(m)]))} mode="ARENA" />
             </div>
           )}
-          {team.length > 0 && (
-            <details className="rounded-xl border border-fuchsia-500/25 bg-fuchsia-500/5">
-              <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-[11px] font-semibold text-fuchsia-200"><span>✨ Habilidades da equipe</span><span className="text-[10px] text-fuchsia-300/70">escolha e prioridade</span></summary>
-              <div className="border-t border-fuchsia-500/15 p-2">
-                <AbilityAllocator mascots={allocMascots} onReorder={setOrder} onChangeAbility={(id, slug) => setPicks((p) => ({ ...p, [id]: slug }))} />
-              </div>
-            </details>
-          )}
           <button
             disabled={busy || team.length === 0}
             onClick={() => onStart(picked, Object.fromEntries(team.map((m) => [m.id, roleOf(m)])), { picks: Object.fromEntries(Object.entries(picks).filter(([id]) => picked.includes(id))), order: finalOrder })}
@@ -238,6 +230,13 @@ export function TeamBuilder({
           <p className="text-center text-[10px] text-slate-500">A equipe fica travada até o fim do desafio.</p>
         </div>
       </aside>
+
+      {team.length > 0 && (
+        <section className="rounded-2xl border border-fuchsia-500/30 bg-fuchsia-500/5 p-4 lg:col-span-2">
+          <p className="mb-3 text-xs font-black uppercase tracking-widest text-fuchsia-200">✨ Habilidades da equipe <span className="font-normal normal-case tracking-normal text-fuchsia-300/70">· escolha a habilidade de cada mascote e a ordem de prioridade</span></p>
+          <AbilityAllocator mascots={allocMascots} onReorder={setOrder} onChangeAbility={(id, slug) => setPicks((p) => ({ ...p, [id]: slug }))} />
+        </section>
+      )}
     </div>
   );
 }
