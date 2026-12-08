@@ -77,7 +77,7 @@ export function Manual({ cfg }: { cfg: Cfg }) {
             <li><B>Tipo à escolha:</B> mascotes com <B>Multitype</B> (Arceus) ou <B>RKS System</B> (Silvally) mostram um seletor de <B>tipo</B> na montagem, junto da habilidade. Se você não escolher, vale o tipo salvo no card do mascote (ou o original). Trocar a habilidade remove a escolha.</li>
             <li>Cada habilidade tem uma categoria (Dano, Defesa, Reflexo, Controle, Suporte, Sobrevivência) e um número de ativações por luta.</li>
             <li><B>Limite por categoria em campo:</B> o 1º mascote da categoria usa 100% do efeito, o 2º usa 70% e do 3º em diante a habilidade fica <B>desligada</B> naquele combate (Sobrevivência: só 1). A prioridade é <B>automática pela ordem dos slots</B> (slot 1 primeiro, depois 2, 3…) entre os mascotes em campo: não há nada para organizar, só escolher a habilidade de cada mascote. Para mudar quem fica ligado, mude a ordem dos slots.</li>
-            <li>Quando uma reserva entra no lugar de um titular, a regra é <B>recalculada</B> para o combate seguinte. O painel “Habilidades em campo” da montagem mostra quem está ligado, reduzido ou desligado para o 1º combate.</li>
+            <li>Quando uma reserva entra no lugar de um titular, a regra é <B>recalculada</B> para o combate seguinte. A etiqueta de habilidade na ficha de cada titular mostra quem está ligado, reduzido ou desligado para o 1º combate; a escolha de habilidade e de tipo fica na própria ficha.</li>
             <li>Os efeitos duram só a luta, têm teto de 20% e as ativações aparecem no replay.</li>
             <li>Você não vê as habilidades dos adversários, só as posturas, nomes e níveis.</li>
           </ul>

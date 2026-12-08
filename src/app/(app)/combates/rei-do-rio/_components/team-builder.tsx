@@ -2,11 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { getAbilityInfo } from "@/lib/abilities";
-import { AbilityAllocator } from "@/components/ability-lineup";
+import { AbilityStateChip } from "@/components/ability-lineup";
+import { TYPE_LABELS_PT } from "@/lib/mascot-data";
 import { COMBAT_ROLE_OPTIONS } from "@/lib/combat-roles";
 import { autoBuild, PRESETS, type Preset } from "@/lib/rei-do-rio/auto-build";
 import { SLOT_COUNT, SQUAD_SIZE, TEAM_SIZE } from "@/lib/rei-do-rio/config";
-import { SWAP_PRESETS, abilityOf, canChooseType, megaOverflow, typeChoiceOf, abilityOptionsOf, describeSwap, emptyFormation, roleAllowedFor, slotSwapPct, validateFormation, type Formation, type MascotSnap } from "@/lib/rei-do-rio/team";
+import { SWAP_PRESETS, abilityOf, canChooseType, evaluateLineupAbilities, megaOverflow, typeChoiceOf, abilityOptionsOf, describeSwap, emptyFormation, roleAllowedFor, slotSwapPct, validateFormation, type Formation, type MascotSnap } from "@/lib/rei-do-rio/team";
 import { MascotHeading, StatBars, mascotName } from "./mascot-card";
 import { Card, Empty, Pill, Sprite, Title, roleLabel } from "./rei-ui";
 
@@ -82,14 +83,12 @@ export function TeamBuilder({
   const clearFilters = () => { setQ(""); setMinLevel(0); setRole(""); setPersonality(""); setAbilityF(""); setPage(0); };
   const selMascot = sel ? poolMap.get(sel.id) : null;
 
-  // Habilidades: a prioridade segue a ORDEM DOS SLOTS automaticamente (slot 1, 2, 3...); aqui só se escolhe a habilidade de cada mascote.
-  const allocMascots = f.slots.flatMap((slot, si) => slot.mascotIds.flatMap((id, idx) => {
-    const m = poolMap.get(id);
-    return m ? [{
-      id: m.id, name: mascotName(m), pokemonId: m.pokemonId, slot: si, inField: idx === 0, ability: abilityOf(f, m), options: abilityOptionsOf(m), canChooseType: canChooseType(abilityOf(f, m)), typeChoice: typeChoiceOf(f, m),
-      stats: { force: m.statForce, agility: m.statAgility, charisma: m.statCharisma, instinct: m.statInstinct, vitality: m.statVitality },
-    }] : [];
-  }));
+  // Habilidades: a prioridade segue a ORDEM DOS SLOTS (titulares em campo); aqui só se calcula quem fica ligado/reduzido/desligado.
+  const abilityStates = useMemo(() => {
+    const field = f.slots.map((slot) => { const m = slot.mascotIds[0] ? poolMap.get(slot.mascotIds[0]) : undefined; return m ? { id: m.id, slug: abilityOf(f, m) } : null; }).filter((x): x is { id: string; slug: string | null } => !!x);
+    const states = evaluateLineupAbilities(field.map((x) => x.slug));
+    return new Map(field.map((x, k) => [x.id, states[k]]));
+  }, [f, poolMap]);
 
   const update = (fn: (draft: Formation) => void) => setF((prev) => { const d = structuredClone(prev); fn(d); return d; });
 
@@ -235,12 +234,23 @@ export function TeamBuilder({
                                   </div>
                                 </div>
                               </div>
-                              {detail ? (
-                                <div className="mt-2 space-y-2">
-                                  <StatBars m={m} />
-                                  <p className="text-[11px] text-violet-200/80">✨ {abilityName(f, m)}</p>
-                                </div>
-                              ) : <p className="mt-1.5 text-[11px] text-violet-200/80">✨ {abilityName(f, m)}</p>}
+                              {detail && <div className="mt-2"><StatBars m={m} /></div>}
+                              <div className="mt-1.5 space-y-1">
+                                {idx === 0 && abilityStates.get(m.id)
+                                  ? <AbilityStateChip slug={abilityStates.get(m.id)!.slug} state={abilityStates.get(m.id)!.state} reason={abilityStates.get(m.id)!.reason} compact />
+                                  : <p className="text-[11px] text-violet-200/80">✨ {abilityName(f, m)}{idx > 0 && " · reserva"}</p>}
+                                {abilityOptionsOf(m).length > 1 && (
+                                  <select aria-label={`Habilidade de ${mascotName(m)}`} value={abilityOf(f, m) ?? ""} onChange={(e) => setAbility(m.id, e.target.value)} className="w-full rounded border border-fuchsia-400/30 bg-slate-900 px-1 py-0.5 text-[10px] text-fuchsia-100">
+                                    {abilityOptionsOf(m).map((slug) => <option key={slug} value={slug}>{getAbilityInfo(slug)?.name ?? slug}{getAbilityInfo(slug)?.hasEffect ? "" : " (sem efeito)"}</option>)}
+                                  </select>
+                                )}
+                                {canChooseType(abilityOf(f, m)) && (
+                                  <select aria-label={`Tipo de ${mascotName(m)}`} value={typeChoiceOf(f, m) ?? ""} onChange={(e) => setType(m.id, e.target.value || null)} className="w-full rounded border border-fuchsia-400/30 bg-slate-900 px-1 py-0.5 text-[10px] text-fuchsia-100">
+                                    <option value="">Tipo original</option>
+                                    {Object.entries(TYPE_LABELS_PT).map(([key, label]) => <option key={key} value={key}>Tipo: {label}</option>)}
+                                  </select>
+                                )}
+                              </div>
                             </div>
                           ) : (
                             <button type="button" onClick={() => sel && place(si, idx)} className={`flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed p-4 text-xs font-bold transition ${sel ? "border-amber-300/60 bg-amber-300/5 text-amber-200" : "border-slate-700 text-slate-500"}`}>
@@ -348,10 +358,6 @@ export function TeamBuilder({
             )}
           </Card>
 
-          <Card>
-            <Title orn="snowflake" sub="A ordem dos slots define a prioridade sozinha. Titulares contam no 1º combate; reservas entram na conta quando jogam.">Habilidades</Title>
-            <AbilityAllocator bySlotOrder mascots={allocMascots} onChangeAbility={setAbility} onChangeType={setType} />
-          </Card>
         </aside>
       </div>
     </div>

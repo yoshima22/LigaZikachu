@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { fmtPts } from "@/lib/rei-do-rio/config";
 import type { SimMetrics } from "@/lib/rei-do-rio/simulate";
-import { DAY_LABELS } from "@/lib/rei-do-rio/schedule";
+import { DAY_LABELS, PHASE_LABELS, type Phase } from "@/lib/rei-do-rio/schedule";
 import type { EditionView } from "@/lib/rei-do-rio/view";
 import { adminAddBotsAction, adminCommandAction, adminCreateEditionAction, adminSimulateAction, adminToggleRegistrationAction, type AdminCommand } from "../actions";
 import { REI_ASSETS } from "@/lib/rei-do-rio/assets";
@@ -91,7 +91,7 @@ export function AdminPanel({ view, onChanged, onCreated }: { view: EditionView |
       {ed && view && (
         <>
           <Card>
-            <Title sub={`Fase: ${ed.phase}${ed.restDay ? ` (editando ${DAY_LABELS[ed.restDay]})` : ""} · ${ed.doneRounds}/20 rodadas · segunda ${ed.mondayDate}`}>Controles — {ed.name}</Title>
+            <Title sub={`Fase: ${PHASE_LABELS[ed.phase as Phase] ?? ed.phase}${ed.restDay ? ` (editando ${DAY_LABELS[ed.restDay]})` : ""} · ${ed.doneRounds}/20 rodadas · segunda ${ed.mondayDate}`}>Controles — {ed.name}</Title>
             {!ed.isTest && <input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Digite o nome exato para confirmar comandos" className="mb-2 w-full rounded-lg border border-amber-400/40 bg-slate-900 px-2 py-1.5 text-sm text-white" />}
             <div className="flex flex-wrap gap-2">
               {ed.phase === "PREPARATION" && <>

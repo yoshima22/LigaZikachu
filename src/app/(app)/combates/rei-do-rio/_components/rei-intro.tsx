@@ -54,7 +54,7 @@ function buildPages(cfg: EditionView["edition"]["cfg"]): Page[] {
     {
       eyebrow: "Segunda-feira · passo 3", title: "Habilidades dos mascotes", orn: "crown",
       text: "Cada mascote luta com uma habilidade passiva. Ela já vem escolhida (a habilidade que o mascote normalmente usa), mas você pode trocar por outra que ele possa ter, direto na ficha dele.",
-      points: ["Na ficha, use o seletor “Habilidade” e toque em “ver o que faz” para ler o efeito com os números do seu mascote.", "A habilidade oculta só aparece para quem tem o TM dela.", "Em campo, cada categoria (Dano, Defesa, Reflexo, Controle, Suporte, Sobrevivência) liga poucas habilidades: a 1ª usa 100%, a 2ª usa 70% e a 3ª em diante fica desligada.", "Você não organiza as habilidades: a prioridade segue a ordem dos slots automaticamente. O painel “Habilidades” mostra o que fica ligado."],
+      points: ["Na ficha, use o seletor “Habilidade” e toque em “ver o que faz” para ler o efeito com os números do seu mascote.", "A habilidade oculta só aparece para quem tem o TM dela.", "Em campo, cada categoria (Dano, Defesa, Reflexo, Controle, Suporte, Sobrevivência) liga poucas habilidades: a 1ª usa 100%, a 2ª usa 70% e a 3ª em diante fica desligada.", "Você não organiza as habilidades: a prioridade segue a ordem dos slots automaticamente. A etiqueta na ficha do titular mostra o que fica ligado."],
       example: "Se os slots 1, 2 e 3 têm três habilidades de Dano, a do slot 1 funciona 100%, a do slot 2 funciona 70% e a do slot 3 fica desligada nesse combate. Trocar uma delas por uma de Defesa religa o efeito.",
       tip: "Não se preocupe em acertar tudo: o automático usa a habilidade padrão de cada um e funciona bem.",
     },

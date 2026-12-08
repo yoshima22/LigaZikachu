@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { LeagueBattleReplayModal } from "@/app/(app)/combates/liga-semanal/_components/league-battle-replay";
-import { DAY_LABELS } from "@/lib/rei-do-rio/schedule";
+import { DAY_LABELS, PHASE_LABELS, sortEditions, type Phase } from "@/lib/rei-do-rio/schedule";
 import type { Formation } from "@/lib/rei-do-rio/team";
 import type { EditionSummary, EditionView } from "@/lib/rei-do-rio/view";
 import { adminSendInviteAction, clearRestPlanAction, joinAction, loadEditionAction, loadReplayAction, registerAction, saveRestPlanAction, withdrawAction } from "../actions";
@@ -33,8 +33,10 @@ const dayDm = (monday: string, n: number) => { const d = new Date(Date.parse(`${
 type ReplayData = Extract<Awaited<ReturnType<typeof loadReplayAction>>, { ok: true }>["replay"];
 
 export function ReiClient({ editions: initialEditions, banner = null, isAdmin = true }: { editions: EditionSummary[]; banner?: string | null; isAdmin?: boolean }) {
-  const [editions, setEditions] = useState(initialEditions);
-  const [editionId, setEditionId] = useState<string | null>(initialEditions.find((e) => e.phase !== "FINISHED")?.id ?? initialEditions[0]?.id ?? null);
+  // Em andamento primeiro, depois a próxima com inscrições, depois as encerradas; abre sempre na primeira (a ativa).
+  const [editions, setEditionsRaw] = useState(() => sortEditions(initialEditions));
+  const setEditions = (u: typeof editions | ((p: typeof editions) => typeof editions)) => setEditionsRaw((p) => sortEditions(typeof u === "function" ? u(p) : u));
+  const [editionId, setEditionId] = useState<string | null>(() => sortEditions(initialEditions)[0]?.id ?? null);
   const [view, setView] = useState<EditionView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(!!initialEditions.length);
@@ -112,10 +114,18 @@ export function ReiClient({ editions: initialEditions, banner = null, isAdmin = 
         right={nextEvent && <Countdown to={nextEvent.to} label={nextEvent.label} className="min-w-[210px]" />}
       />
 
+      {(() => {
+        const open = editions.find((e) => !e.isTest && e.phase === "PREPARATION" && e.id !== editionId);
+        return open && ed && ed.phase !== "PREPARATION" ? (
+          <button type="button" onClick={() => setEditionId(open.id)} className="flex w-full items-center justify-between gap-2 rounded-xl border border-amber-300/40 bg-amber-300/10 px-3 py-2 text-left text-sm text-amber-100 hover:bg-amber-300/15">
+            <span>📝 <b>{open.name}</b> está com inscrições abertas.</span><span className="text-xs font-bold underline">Ver</span>
+          </button>
+        ) : null;
+      })()}
       {editions.length > 1 && (
         <label className="flex items-center gap-2 text-xs text-slate-400">Edição
           <select value={editionId ?? ""} onChange={(e) => setEditionId(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-white">
-            {editions.map((e) => <option key={e.id} value={e.id}>{e.name} · {e.isTest ? "teste" : "real"} · {e.phase}</option>)}
+            {editions.map((e) => <option key={e.id} value={e.id}>{e.name} · {e.isTest ? "teste" : "real"} · {PHASE_LABELS[e.phase as Phase] ?? e.phase}</option>)}
           </select>
         </label>
       )}

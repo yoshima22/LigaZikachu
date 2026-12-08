@@ -6,7 +6,7 @@ import { getPokemonName } from "@/lib/mascot-data";
 import { mergeConfig, type ReiConfig } from "./config";
 import { initialStandings, type MatchSummary } from "./engine";
 import { buildDailyReport, type DailyReport, type ReportMatch } from "./report";
-import { buildOpensAt, freezeAt, lockAt } from "./schedule";
+import { buildOpensAt, freezeAt, lockAt, sortEditions } from "./schedule";
 import type { MascotAgg, MascotMatchStats } from "./scoring";
 import { effectiveFormation, loadPlayerPool } from "./service";
 import { pairRound, type StandRow } from "./standings";
@@ -19,7 +19,7 @@ export type EditionSummary = { id: string; name: string; isTest: boolean; phase:
 
 export async function listEditions(): Promise<EditionSummary[]> {
   const rows = await prisma.reiRioEdition.findMany({ orderBy: { createdAt: "desc" }, take: 30, include: { _count: { select: { participants: true } } } });
-  return rows.map((e) => ({ id: e.id, name: e.name, isTest: e.isTest, phase: e.phase, mondayDate: e.mondayDate, participants: e._count.participants, autoRun: e.autoRun, createdAt: e.createdAt.toISOString() }));
+  return sortEditions(rows.map((e) => ({ id: e.id, name: e.name, isTest: e.isTest, phase: e.phase, mondayDate: e.mondayDate, participants: e._count.participants, autoRun: e.autoRun, createdAt: e.createdAt.toISOString() })));
 }
 
 export type MascotLite = { id: string; pokemonId: number; name: string; level: number };

@@ -64,3 +64,16 @@ export const PHASE_LABELS: Record<Phase, string> = {
   FINISHED: "Encerrado",
   CANCELED: "Cancelado",
 };
+
+/** Ordem de exibição das edições: em andamento -> inscrições abertas (a mais próxima primeiro) -> encerradas (a mais recente primeiro). */
+const editionRank = (phase: string) => (phase === "LOCKED" || phase === "RUNNING" || phase === "REST" ? 0 : phase === "PREPARATION" ? 1 : phase === "FINISHED" ? 2 : 3);
+export function sortEditions<T extends { phase: string; mondayDate: string; isTest: boolean; createdAt: string }>(list: T[]): T[] {
+  return [...list].sort((a, b) => {
+    const ra = editionRank(a.phase), rb = editionRank(b.phase);
+    if (ra !== rb) return ra - rb;
+    if (a.isTest !== b.isTest) return a.isTest ? 1 : -1; // edições reais antes das de teste
+    const byMonday = a.mondayDate.localeCompare(b.mondayDate);
+    if (byMonday) return ra <= 1 ? byMonday : -byMonday;
+    return b.createdAt.localeCompare(a.createdAt);
+  });
+}
