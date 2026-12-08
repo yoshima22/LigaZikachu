@@ -49,7 +49,8 @@ export function TeamBuilder({
   const [perPage, setPerPage] = useState(12);
   const [page, setPage] = useState(0);
   const resetPage = () => setPage(0);
-  const [detail, setDetail] = useState(true);
+  // No celular as fichas começam compactas (sem as barras de atributos): a tela fica bem menos longa.
+  const [detail, setDetail] = useState(() => typeof window === "undefined" || window.innerWidth >= 640);
   const [preset, setPreset] = useState<Preset>("BALANCED");
   const [notes, setNotes] = useState<string[]>([]);
   const [autoError, setAutoError] = useState<string[] | null>(null);
@@ -174,7 +175,7 @@ export function TeamBuilder({
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-4">
           <Card>
-            <Title sub="Quando o mascote em campo deve dar lugar ao próximo da fila. Só acontece entre combates." right={
+            <Title sub={mode === "rest" ? "Toque em ⇄ Mover (ou arraste) num mascote e depois em outro, de qualquer slot: os dois trocam de lugar. Vale só para os 18 inscritos; mascotes do banco não entram. A troca por vida só acontece entre combates." : "Quando o mascote em campo deve dar lugar ao próximo da fila. Só acontece entre combates."} right={
               <button onClick={() => setDetail((v) => !v)} aria-pressed={detail} className="rounded-full border border-slate-700 px-3 py-1.5 text-xs font-bold text-slate-300 hover:text-white">{detail ? "Ocultar detalhes das fichas" : "Mostrar detalhes das fichas"}</button>
             }>2. Ajuste os slots</Title>
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Troca por vida em todos os slots">
@@ -188,7 +189,7 @@ export function TeamBuilder({
           {sel && selMascot && (
             <div role="status" className="sticky top-2 z-20 flex items-center gap-3 rounded-2xl border border-amber-300/50 bg-slate-950/95 p-2.5 shadow-xl backdrop-blur">
               <Sprite id={selMascot.pokemonId} size={36} />
-              <p className="min-w-0 flex-1 text-xs text-slate-200"><b className="text-amber-200">{mascotName(selMascot)}</b> selecionado — toque no lugar do time onde quer colocá-lo.</p>
+              <p className="min-w-0 flex-1 text-xs text-slate-200"><b className="text-amber-200">{mascotName(selMascot)}</b> selecionado — toque no lugar do time onde quer colocá-lo (outro mascote, de qualquer slot, para trocar de lugar).</p>
               <button onClick={() => setSel(null)} className="rounded-lg border border-slate-600 px-2.5 py-1 text-xs font-bold text-slate-200">Cancelar</button>
             </div>
           )}
@@ -229,6 +230,7 @@ export function TeamBuilder({
                                 <div className="flex shrink-0 flex-col items-end gap-1">
                                   {blocked && <Pill tone="red" title="Este mascote não desbloqueou esta postura">🔒 {roleLabel(slot.role)}</Pill>}
                                   <div className="flex gap-1">
+                                    <button type="button" onClick={() => (sel && !selected ? place(si, idx) : setSel(selected ? null : { from: "slot", id: m.id, slot: si, idx }))} aria-pressed={selected} className={`rounded-md border px-2 py-1 text-[10px] font-bold ${selected ? "border-amber-300 bg-amber-300/15 text-amber-200" : "border-slate-700 text-slate-300 hover:text-white"}`} aria-label={`Mover ${mascotName(m)} para outro lugar`}>{selected ? "Cancelar" : sel ? "⇄ Trocar aqui" : "⇄ Mover"}</button>
                                     {idx > 0 && <button type="button" onClick={() => promote(si, idx)} className="rounded-md border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:text-white" aria-label="Subir na fila">▲</button>}
                                     {mode === "register" && <button type="button" onClick={() => clearCell(si, idx)} className="rounded-md border border-slate-700 px-2 py-1 text-xs text-slate-500 hover:text-red-300" aria-label="Remover do slot">✕</button>}
                                   </div>
@@ -359,6 +361,19 @@ export function TeamBuilder({
           </Card>
 
         </aside>
+      </div>
+
+      {/* Celular: o resumo fica no fim da página; esta barra mantém o progresso e o botão de salvar sempre à mão. */}
+      <div className="sticky bottom-2 z-30 xl:hidden">
+        <div className="flex items-center gap-2 rounded-2xl border border-sky-300/30 bg-slate-950/95 p-2 shadow-xl backdrop-blur">
+          <div className="min-w-0 flex-1 px-1">
+            <p className="truncate text-xs font-black text-white">{used.size}/{TEAM_SIZE} mascotes{errors.length === 0 ? " · ✓ válida" : ` · ${errors.length} ajuste${errors.length > 1 ? "s" : ""}`}</p>
+            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-800"><div className={`h-full rounded-full ${used.size === TEAM_SIZE ? "bg-emerald-400" : "bg-amber-300"}`} style={{ width: `${(used.size / TEAM_SIZE) * 100}%` }} /></div>
+          </div>
+          <button disabled={errors.length > 0 || saving || unchanged} onClick={() => void save()} className="shrink-0 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-black text-white shadow-lg enabled:active:scale-95 disabled:cursor-not-allowed disabled:opacity-40">
+            {saving ? "Salvando…" : unchanged ? "✓ Enviada" : mode === "register" ? (savedJson ? "Atualizar" : "Confirmar") : "Salvar"}
+          </button>
+        </div>
       </div>
     </div>
   );

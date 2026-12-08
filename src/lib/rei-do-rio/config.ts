@@ -57,7 +57,7 @@ export const DEFAULT_CONFIG: ReiConfig = {
   pressure: { enabled: true, steps: [0, 2, 4, 6], minStreak: 2, topFraction: 0.2 },
   current: { enabled: true, steps: [0, 2, 4], minStreak: 2 },
   balanceMinPlayers: 4,
-  hpMultiplier: 3,
+  hpMultiplier: 1.5, // HP padrão das ligas e arenas (era 3 até 08/12/2026: lutas longas demais para o replay)
   maxRounds: 5,
   healthPairing: 0,
   betweenFightHealPct: 0,

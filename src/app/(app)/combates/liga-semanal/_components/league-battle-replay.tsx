@@ -257,6 +257,7 @@ export function LeagueBattleReplayModal({
   defaultStyle,
   arenaBg,
   arenaTv,
+  defaultSpeed = 1,
 }: {
   playerAName: string;
   playerBName: string;
@@ -280,6 +281,8 @@ export function LeagueBattleReplayModal({
   arenaBg?: string;
   /** Top-3 do ranking para as TVs da arena da Liga Semanal. */
   arenaTv?: { name: string; points: number }[];
+  /** Velocidade inicial do replay clássico (1, 2 ou 4). */
+  defaultSpeed?: 1 | 2 | 4;
 }) {
   const [mode, setMode] = useState<ReplayStyle>(() => defaultStyle ?? preferredReplayStyle());
   const canModern = towerReplayCanUseModern(replay.length, lineupA.length, lineupB.length, reserveLineupA.length);
@@ -293,7 +296,7 @@ export function LeagueBattleReplayModal({
   );
   const [turnIdx, setTurnIdx] = useState(-1);
   const [autoPlay, setAutoPlay] = useState(true);
-  const [speed, setSpeed] = useState(1);
+  const [speed, setSpeed] = useState<number>(defaultSpeed);
   const [showBondIntro, setShowBondIntro] = useState(false);
   const [showBondDetails, setShowBondDetails] = useState(false);
   useEffect(() => {
@@ -405,6 +408,7 @@ export function LeagueBattleReplayModal({
               <button onClick={() => setAutoPlay(!autoPlay)} className="rounded-lg border border-border px-2.5 py-1.5 text-xs text-slate-400 hover:text-white">
                 {autoPlay ? "⏸" : "▶"}
               </button>
+              <button onClick={() => { setAutoPlay(false); setTurnIdx(cinematicReplay.length); }} className="rounded-lg border border-border px-2.5 py-1.5 text-xs text-slate-400 hover:text-white" title="Ir direto para o resultado">⏭</button>
               <button onClick={() => setSpeed(s => s === 1 ? 2 : s === 2 ? 4 : 1)}
                 className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors ${
                   speed > 1 ? "border-yellow-500/50 bg-yellow-500/10 text-yellow-300" : "border-border text-slate-400 hover:text-white"

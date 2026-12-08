@@ -296,3 +296,19 @@ test("conserto automático de megas extras no slot", () => {
   assert.equal(new Set(fixed.slots.flatMap((s) => s.mascotIds)).size, 18);
   assert.equal(fixed.slots[0].mascotIds[0], a); // o de cima da fila fica
 });
+
+test("descanso: trocar mascotes entre slots vale (só os 18 inscritos); trazer do banco não", () => {
+  const base = autoBuild(roster, "BALANCED");
+  assert.ok(base.ok);
+  if (!base.ok) return;
+  const allUnlocked = new Map(roster.map((m) => [m.id, { ...m, unlocked: ["__all__"] } as MascotSnap]));
+  const locked = new Set(base.formation.slots.flatMap((s) => s.mascotIds));
+  const f: Formation = structuredClone(base.formation);
+  [f.slots[0].mascotIds[1], f.slots[3].mascotIds[2]] = [f.slots[3].mascotIds[2], f.slots[0].mascotIds[1]];
+  f.slots.forEach((s) => { s.role = "ATTACKER"; });
+  assert.deepEqual(validateFormation(f, new Map(roster.map((m) => [m.id, { ...m, unlocked: m.unlocked }])), locked).filter((e) => !e.includes("postura")), []);
+  const bench = roster.find((m) => !locked.has(m.id))!;
+  const g: Formation = structuredClone(base.formation);
+  g.slots[0].mascotIds[0] = bench.id;
+  assert.ok(validateFormation(g, allUnlocked, locked).some((e) => e.includes("não faz parte dos 18")));
+});

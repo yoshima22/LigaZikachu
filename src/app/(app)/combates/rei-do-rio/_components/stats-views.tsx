@@ -79,7 +79,41 @@ export function StandingsTable({ rows, cfg, meId, breakdown, avatars }: { rows: 
   return (
     <div>
       {inversions > 0 && breakdown && <p className="mb-2 rounded-lg bg-sky-500/10 px-3 py-1.5 text-[11px] text-sky-200">ℹ️ Em {inversions} comparações, quem está acima tem <b>mais derrotas</b>: a posição segue os pontos, não as vitórias. Toque numa linha para entender.</p>}
-      <div className="overflow-x-auto">
+      <ul className="space-y-1.5 sm:hidden" aria-label="Classificação geral">
+        {rows.map((r) => {
+          const mod = modifierPct(r, cfg);
+          const fights = r.wins + r.losses + r.draws;
+          const bd = breakdown?.[r.pid];
+          const isOpen = open === r.pid;
+          return (
+            <li key={r.pid} className={`rounded-xl border p-2.5 ${r.pid === meId ? "border-amber-300/50 bg-amber-300/10" : r.rank === 1 ? "border-amber-300/30 bg-amber-300/5" : "border-slate-800 bg-slate-900/50"}`}>
+              <button type="button" onClick={() => bd && setOpen(isOpen ? null : r.pid)} aria-expanded={isOpen} className="block w-full text-left">
+                <div className="flex items-center gap-2">
+                  <span className="w-6 shrink-0 text-center text-base font-black tabular-nums text-white">{r.rank}</span>
+                  {avatars && <Avatar src={avatars[r.pid]} name={r.name} size={28} />}
+                  <span className="min-w-0 flex-1 truncate text-sm font-bold text-white">{r.rank === 1 && <span aria-hidden>👑 </span>}{r.name}{r.pid === meId && <span className="ml-1 text-[10px] text-amber-300">você</span>}</span>
+                  <span className="shrink-0 font-mono text-base font-black tabular-nums text-amber-200">{fmtPts(r.score)}</span>
+                </div>
+                <div className="mt-1.5 flex items-center gap-2 pl-8">
+                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800"><span className="block h-full rounded-full bg-amber-300/80" style={{ width: `${(r.score / topScore) * 100}%` }} /></span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 pl-8 text-[11px] text-slate-400">
+                  <span className="tabular-nums"><span className="text-emerald-300">{r.wins}V</span> · <span className="text-red-300">{r.losses}D</span> · {r.draws}E{fights ? ` · ${Math.round((r.wins / fights) * 100)}%` : ""}</span>
+                  {r.winStreak > 0 ? <span className="font-bold text-emerald-300">{r.winStreak} seguidas</span> : r.lossStreak > 0 ? <span className="font-bold text-red-300">{r.lossStreak}D seguidas</span> : null}
+                  {mod !== 0 && <Pill tone={mod < 0 ? "red" : "gold"}>{mod < 0 ? "👑" : "🔥"} {mod > 0 ? `+${mod}` : mod}%</Pill>}
+                </div>
+              </button>
+              {isOpen && bd && (
+                <div className="mt-2 border-t border-slate-800 pt-2">
+                  <StackBar parts={CAT_ORDER.map((k) => ({ key: k, value: bd.points[k] ?? 0 }))} labels />
+                  <ul className="mt-2 space-y-1 text-xs text-slate-300">{explainRow(r, bd, cfg).map((l) => <li key={l}>• {l}</li>)}</ul>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <div className="hidden overflow-x-auto sm:block">
         <table className="w-full min-w-[720px] text-sm">
           <caption className="sr-only">Classificação geral</caption>
           <thead><tr className="text-left text-[10px] uppercase tracking-wider text-slate-500"><th className="py-2 pl-2">#</th><th>Jogador</th><th className="w-44" title="A barra compara com o líder: cheia = pontos do 1º colocado">Pontos <span className="normal-case tracking-normal text-slate-600">(barra: % do líder)</span></th><th className="text-right">Pts/luta</th><th className="text-right">V·D·E</th><th className="text-right">Aprov.</th><th className="text-right">Sequência</th><th className="pr-2 text-right">Ajuste</th></tr></thead>
@@ -267,7 +301,7 @@ function PostureMatrix({ teams, meId, avatars }: { teams: EditionView["teams"]; 
 }
 
 export function TeamsGrid({ teams, meId, restDay, avatars = {} }: { teams: EditionView["teams"]; meId?: string; restDay?: number | null; avatars?: EditionView["avatars"] }) {
-  const [mode, setMode] = useState<"matrix" | "cards">("matrix");
+  const [mode, setMode] = useState<"matrix" | "cards">(() => (typeof window !== "undefined" && window.innerWidth < 640 ? "cards" : "matrix"));
   if (!teams.length) return <Empty icon="🔒" title="Equipes ainda secretas">As formações são reveladas aos demais jogadores às 21h de segunda, quando as inscrições fecham.</Empty>;
   const day = teams.find((t) => t.day)?.day;
   return (

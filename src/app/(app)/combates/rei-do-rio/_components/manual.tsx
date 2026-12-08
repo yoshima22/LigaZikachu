@@ -119,7 +119,7 @@ export function Manual({ cfg }: { cfg: Cfg }) {
 
         <Sec id="noite" title="Descanso e recuperação">
           <p>Depois da última rodada do dia, na janela de descanso, <B>todos os 18 mascotes recuperam o HP completo</B> e deixam de estar derrotados.</p>
-          <p><B>Até as 08h você pode:</B> reordenar titular e reservas, mover mascotes entre slots, trocar a postura de qualquer slot (repetindo à vontade), mudar o limite de troca por vida de cada slot, reaplicar o montador automático e ver uma prévia.</p>
+          <p><B>Até as 08h você pode:</B> reordenar titular e reservas, trocar mascotes de lugar entre slots (só os 18 inscritos; mascotes do banco não entram), trocar a postura de qualquer slot (repetindo à vontade), mudar o limite de troca por vida de cada slot, reaplicar o montador automático e ver uma prévia.</p>
           <p><B>Você não pode:</B> trocar, adicionar ou remover mascotes dos 18 originais, usar postura que o mascote não desbloqueou, ou mexer na equipe depois das 08h e durante as rodadas.</p>
           <ul className="list-disc space-y-1 pl-5">
             <li>A formação de <B>segunda é guardada</B> e nunca é sobrescrita. Se você não personalizar a noite, a equipe volta a usar a original.</li>

@@ -73,7 +73,7 @@ function buildPages(cfg: EditionView["edition"]["cfg"]): Page[] {
     {
       eyebrow: "Dentro da luta", title: "Como um combate funciona", orn: "crown",
       text: `Seis mascotes de cada lado (o ativo de cada slot) lutam em turnos. A ordem de ação depende da Agilidade. A luta dura no máximo ${cfg.maxRounds} rodadas.`,
-      points: ["Quem cai fica fora até o fim do combate. Não há troca durante a luta.", "Se um lado for totalmente derrotado, o outro vence.", `Se passar de ${cfg.maxRounds} rodadas, vence quem tiver mais vida somada.`, `Neste evento a vida dos mascotes é ${cfg.hpMultiplier}× a normal (só aqui), para as lutas durarem e o time não ser varrido logo.`],
+      points: ["Quem cai fica fora até o fim do combate. Não há troca durante a luta.", "Se um lado for totalmente derrotado, o outro vence.", `Se passar de ${cfg.maxRounds} rodadas, vence quem tiver mais vida somada.`, ...(cfg.hpMultiplier !== 1 ? [`Neste evento a vida dos mascotes é ${cfg.hpMultiplier}× a normal (só aqui), para as lutas durarem e o time não ser varrido logo.`] : ["A vida dos mascotes é a mesma das ligas e das arenas."])],
       tip: "Buffs e debuffs duram só aquele combate. No próximo, começa tudo limpo (só a vida continua).",
     },
     {
