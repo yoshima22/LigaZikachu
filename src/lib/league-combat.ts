@@ -8,6 +8,8 @@ import type { WeeklyModifier, LeagueItemDef } from "@/app/(app)/combates/liga-se
 import type { WeeklyLeagueSabotageConfig } from "@/lib/raid-event";
 import type { BondCombatLink, OpposingBondCombatEffect } from "@/lib/mascot-bonds";
 import { createStanceEngine, type StanceEngine, type StanceReaction } from "./stance-effects";
+import { absorbWithShield, getDefenderPullChance, getProvokerDamageMult, getProvokerRedirectMult, getSaboteurProcChance, getSurvivorThreshold, resolveHealWithShield } from "./combat-roles";
+import { isUpdate1209Live } from "./update-2026-12-09";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -434,6 +436,15 @@ export function runLeagueCombat(
   };
   const healCount = new Map<string, number>();
   const survivorUsed = new Set<string>();
+  // Atualização 09/12: ações de suporte canceladas pelo Sabotador e escudo de cura excedente.
+  const supportCancel = new Map<string, number>();
+  const healShield = new Map<string, number>();
+  const consumeSupportCancel = (id: string) => {
+    const n = supportCancel.get(id) ?? 0;
+    if (n <= 0) return false;
+    supportCancel.set(id, n - 1);
+    return true;
+  };
   const lastMascotBoostUsed = new Set<"A" | "B">();
   let midBattleRerolled = false;
   const duelistLock = new Map<string, string>();
@@ -570,12 +581,27 @@ export function runLeagueCombat(
         const maxHeals = 2 + Math.floor((actor.charisma + actor.vitality) / 40);
         if (count < maxHeals) {
           const wounded = allies.filter(m => m.id !== actor.id && (hp.get(m.id) ?? 0) > 0 && (hp.get(m.id) ?? 0) < m.hp);
+          if (wounded.length > 0 && consumeSupportCancel(actor.id)) {
+            log.push({
+              turn: actionNum, round, actorId: actor.id, actorName: actor.name, actorOwnerId: actor.ownerId, actorPokemonId: actor.pokemonId, actorLevel: actor.level,
+              targetId: actor.id, targetName: actor.name, targetOwnerId: actor.ownerId, targetPokemonId: actor.pokemonId, targetLevel: actor.level,
+              action: "HEAL", damage: 0,
+              attackerType: elementOf(actor), defenderType: elementOf(actor),
+              multiplier: 1, advantageApplied: false,
+              actorRole: getCombatRoleLabel(actor.combatRole), targetRole: getCombatRoleLabel(actor.combatRole),
+              effect: `Sabotador inimigo interferiu: a cura de ${actor.name} foi cancelada.`,
+            });
+            actionNum++;
+            continue;
+          }
           if (wounded.length > 0) {
             wounded.sort((x, y) => (hp.get(x.id) ?? 0) - (hp.get(y.id) ?? 0));
             const target = wounded[0];
             const healSupp = saboteurSuppression(opponents, hp, actor);
             const heal = Math.max(1, Math.round(getHealerHealAmount(actor) * (1 - healSupp) * (st?.healFactor(target.id) ?? 1)));
-            hp.set(target.id, Math.min(target.hp, (hp.get(target.id) ?? 0) + heal));
+            const healed = resolveHealWithShield(hp.get(target.id) ?? 0, target.hp, heal, healShield.get(target.id) ?? 0);
+            hp.set(target.id, healed.newHp);
+            if (healed.shieldGained > 0) healShield.set(target.id, healed.shield);
             healCount.set(actor.id, count + 1);
             log.push({
               turn: actionNum, round, actorId: actor.id, actorName: actor.name, actorOwnerId: actor.ownerId, actorPokemonId: actor.pokemonId, actorLevel: actor.level,
@@ -584,7 +610,7 @@ export function runLeagueCombat(
               attackerType: elementOf(actor), defenderType: elementOf(target),
               multiplier: 1, advantageApplied: false,
               actorRole: getCombatRoleLabel(actor.combatRole), targetRole: getCombatRoleLabel(target.combatRole),
-              effect: `Cuidador ${actor.name} curou ${target.name} em ${heal} HP (${count + 1}/${maxHeals}).${actionIndex > 0 ? ` Ação extra por Agilidade (${actionIndex + 1}/${actionProfile.actions}).` : ""}`,
+              effect: `Cuidador ${actor.name} curou ${target.name} em ${heal} HP (${count + 1}/${maxHeals}).${healed.shieldGained > 0 ? ` Cura excedente virou escudo de ${healed.shieldGained}.` : ""}${actionIndex > 0 ? ` Ação extra por Agilidade (${actionIndex + 1}/${actionProfile.actions}).` : ""}`,
             });
             actionNum++;
             continue;
@@ -608,7 +634,7 @@ export function runLeagueCombat(
       if (provokers.length > 0) {
         const p = provokers[0];
         const chance = getProvokerChance(p.charisma, p.instinct) * (1 - saboteurSuppression(allies, hp, p));
-        if (Math.random() < chance) { target = p; provoked = true; }
+        if (Math.random() < chance && !consumeSupportCancel(p.id)) { target = p; provoked = true; }
       }
 
       // Proteção adicional para futuras posturas que redirecionem alvos.
@@ -653,11 +679,11 @@ export function runLeagueCombat(
         chaosCritical = Math.random() < Math.min(0.38, 0.08 + instinct / 500);
       }
 
-      const encourage = aliveEncourageBonus(allies, hp, opponents);
+      const encourage = aliveEncourageBonus(allies, hp, opponents, consumeSupportCancel);
       const scoutBonus = aliveScoutBonus(allies, hp);
       const duelistMult = actor.combatRole === "DUELIST" && duelistLock.get(actor.id) === target.id ? 1.12 : 1;
-      const survivorDmg = actor.combatRole === "SURVIVOR" && ((hp.get(actor.id) ?? 0) / actor.hp) < 0.3 ? 1.15 : 1;
-      const survivorDef = target.combatRole === "SURVIVOR" && ((hp.get(target.id) ?? 0) / target.hp) < 0.3 ? 0.75 : 1;
+      const survivorDmg = actor.combatRole === "SURVIVOR" && ((hp.get(actor.id) ?? 0) / actor.hp) < getSurvivorThreshold() ? 1.15 : 1;
+      const survivorDef = target.combatRole === "SURVIVOR" && ((hp.get(target.id) ?? 0) / target.hp) < getSurvivorThreshold() ? 0.75 : 1;
 
       const roleMult = roleDamageMult(actor, target);
       const persOff = personalityOffenseMult(actor, target, hp, hitTaken);
@@ -702,7 +728,7 @@ export function runLeagueCombat(
       // Acerto crítico (mecânica padrão): Instinto + Carisma, +15% de dano.
       const crit = rollCritical(instinct, actor.charisma ?? 0, Math.random);
       if (crit.hit) { damage = Math.max(1, Math.round(damage * (1 + CRIT_DAMAGE_BONUS))); damageNeutral = Math.max(1, Math.round(damageNeutral * (1 + CRIT_DAMAGE_BONUS))); }
-      if (provoked) { damage = Math.round(damage * 0.92); damageNeutral = Math.round(damageNeutral * 0.92); }
+      if (provoked) { const pm = getProvokerRedirectMult(); damage = Math.round(damage * pm); damageNeutral = Math.round(damageNeutral * pm); }
       // Quanto o tipo somou (+) ou removeu (−) do dano deste golpe.
       const typeDelta = damage - damageNeutral;
 
@@ -723,6 +749,13 @@ export function runLeagueCombat(
       }
 
       if (st) { const pre = st.preHit(actor, target, damage); damage = pre.damage; stanceNotes.push(...pre.notes); }
+      // Escudo do Cuidador (cura excedente).
+      const careShield = healShield.get(target.id) ?? 0;
+      if (careShield > 0 && damage > 0) {
+        const ab = absorbWithShield(damage, careShield);
+        damage = ab.damage; healShield.set(target.id, ab.shield);
+        if (ab.absorbed > 0) stanceNotes.push(`Escudo de cura de ${target.name} absorveu ${ab.absorbed}.`);
+      }
       const targetHpBefore = hp.get(target.id) ?? 0;
 
       // SURVIVOR last stand
@@ -793,6 +826,12 @@ export function runLeagueCombat(
       }
 
       if (debuffEffect) st?.tagOpportunist(target.id);
+      // Sabotador: ao atacar um suporte, chance de cancelar a próxima ação de suporte dele (acumula).
+      if (actor.combatRole === "SABOTEUR" && isUpdate1209Live() && isSupportRole(target.combatRole) && newHp > 0
+          && Math.random() < getSaboteurProcChance(instinct, getStat(actor, debuffs, "agility"))) {
+        supportCancel.set(target.id, (supportCancel.get(target.id) ?? 0) + 1);
+        stanceNotes.push(`Sabotador ${actor.name} interferiu: a próxima ação de suporte de ${target.name} será cancelada.`);
+      }
       const stancePost = st?.postHit(actor, target, targetHpBefore - (hp.get(target.id) ?? 0));
       if (stancePost) stanceNotes.push(...stancePost.notes);
       const typeNote = formatTypeNote(typesOf(actor), typesOf(target), typeStep, typeDelta);
@@ -874,7 +913,7 @@ function selectTarget(actor: LeagueMascot, opponents: LeagueMascot[], hp: Map<st
     if (Math.random() < slip) return lowestHp ?? pick(opponents);
   }
   if (defenders.length > 0) {
-    const pull = actor.combatRole === "ATTACKER" ? 0.62 : 0.78;
+    const pull = getDefenderPullChance(actor.combatRole === "ATTACKER");
     if (Math.random() < pull) return [...defenders].sort((a, b) => b.vitality - a.vitality)[0];
   }
   if (actor.combatRole === "ATTACKER" || actor.combatRole === "DUELIST" || actor.combatRole === "PROVOKER")
@@ -900,7 +939,7 @@ function roleDamageMult(actor: LeagueMascot, target: LeagueMascot) {
     const max = Math.max(actor.force, actor.agility, actor.instinct, actor.vitality, actor.charisma);
     mult *= 1 + getSpecialistDamageBonus(max);
   }
-  if (actor.combatRole === "PROVOKER") mult *= 0.92;
+  if (actor.combatRole === "PROVOKER") mult *= getProvokerDamageMult();
   if (actor.combatRole === "SCOUT") mult *= 0.95;
   if (actor.combatRole === "GUARDIAN") mult *= 0.90;
   if (actor.combatRole === "HEALER") mult *= 0.80;
@@ -919,10 +958,11 @@ function saboteurSuppression(opponents: LeagueMascot[], hp: Map<string, number>,
   return getSaboteurSuppression(best.instinct, best.agility) * (target ? debuffResistanceFactor(best, target) : 1);
 }
 
-function aliveEncourageBonus(team: LeagueMascot[], hp: Map<string, number>, opponents: LeagueMascot[]) {
+function aliveEncourageBonus(team: LeagueMascot[], hp: Map<string, number>, opponents: LeagueMascot[], consumeCancel?: (id: string) => boolean) {
   const enc = team.filter(m => m.combatRole === "ENCOURAGER" && (hp.get(m.id) ?? 0) > 0);
   if (enc.length === 0) return 0;
   const best = enc.sort((a, b) => b.charisma - a.charisma)[0];
+  if (consumeCancel?.(best.id)) return 0;
   return getEncouragerBonus(best.charisma) * (1 - saboteurSuppression(opponents, hp, best));
 }
 

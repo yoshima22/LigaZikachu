@@ -1,5 +1,25 @@
 "use server";
 
+import { getDefenderPullChance, getProvokerChance, getProvokerDamageMult, getProvokerRedirectMult, getSaboteurProcChance, getSurvivorThreshold, isSupportRole, resolveHealWithShield } from "@/lib/combat-roles";
+import { isUpdate1209Live } from "@/lib/update-2026-12-09";
+
+// Atualização 09/12: cancelamento de ações de suporte (Sabotador) e escudo de cura excedente (Cuidador),
+// guardados como efeitos longos na própria unidade.
+const SUPPORT_CANCEL_PREFIX = "support-cancel:";
+const CARE_SHIELD_ID = "care-shield";
+function takeSupportCancel(unit: TacticalUnit): boolean {
+  const idx = unit.effects.findIndex((effect) => effect.id.startsWith(SUPPORT_CANCEL_PREFIX));
+  if (idx < 0) return false;
+  unit.effects = unit.effects.filter((_, i) => i !== idx);
+  return true;
+}
+function careShieldOf(unit: TacticalUnit) {
+  return unit.effects.find((effect) => effect.id === CARE_SHIELD_ID)?.value ?? 0;
+}
+function setCareShield(unit: TacticalUnit, value: number) {
+  unit.effects = unit.effects.filter((effect) => effect.id !== CARE_SHIELD_ID);
+  if (value > 0) unit.effects.push({ id: CARE_SHIELD_ID, label: "Escudo de cura", kind: "BUFF", value, duration: 99 });
+}
 import { randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import { getSessionUser, isAdmin } from "@/lib/auth/permissions";
@@ -1785,6 +1805,10 @@ function resolveTacticalRound(match: MatchValue) {
             distance(actor, unit) <= 3,
         )
         .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+      if (wounded && takeSupportCancel(actor)) {
+        events.push({ unitId: actor.id, targetId: actor.id, kind: "SABOTAGE", text: `Um Sabotador inimigo interferiu: a cura de ${actor.name} foi cancelada.` });
+        continue;
+      }
       if (wounded) {
         const saboteur = enemies.find(
           (unit) => unit.role === "SABOTEUR" && distance(unit, actor) <= 3,
@@ -1811,12 +1835,14 @@ function resolveTacticalRound(match: MatchValue) {
             text: `${saboteur.name} reduziu em 30% a cura de ${actor.name}.`,
             amount: 30,
           });
-        wounded.hp = Math.min(wounded.maxHp, wounded.hp + amount);
+        const healed = resolveHealWithShield(wounded.hp, wounded.maxHp, amount, careShieldOf(wounded));
+        wounded.hp = healed.newHp;
+        if (healed.shieldGained > 0) setCareShield(wounded, healed.shield);
         events.push({
           unitId: actor.id,
           targetId: wounded.id,
           kind: "HEAL",
-          text: `${actor.name} curou ${wounded.name} em ${amount} HP.`,
+          text: `${actor.name} curou ${wounded.name} em ${amount} HP.${healed.shieldGained > 0 ? ` A cura excedente virou escudo de ${healed.shieldGained}.` : ""}`,
           amount,
         });
         continue;
@@ -1870,7 +1896,7 @@ function resolveTacticalRound(match: MatchValue) {
         });
       else target = defender;
     } else if (defender) {
-      const baseChance = actor.role === "ATTACKER" ? 0.62 : 0.78;
+      const baseChance = getDefenderPullChance(actor.role === "ATTACKER");
       const chance = Math.min(
         0.95,
         baseChance + (orders.get(defender.id)?.type === "DEFEND" ? 0.2 : 0),
@@ -1897,13 +1923,13 @@ function resolveTacticalRound(match: MatchValue) {
           !reactionBlocked(unit),
       );
       if (provoker) {
-        const chance = Math.min(
-          0.55,
-          0.2 + (provoker.charisma + provoker.instinct) / 850,
-        );
+        const chance = isUpdate1209Live()
+          ? getProvokerChance(provoker.charisma, provoker.instinct)
+          : Math.min(0.55, 0.2 + (provoker.charisma + provoker.instinct) / 850);
         if (
           deterministicRoll(battle.round, actor.id, provoker.id, "provoke") <
-          chance
+            chance &&
+          !takeSupportCancel(provoker)
         ) {
           target = provoker;
           recordReaction(provoker);
@@ -1945,9 +1971,9 @@ function resolveTacticalRound(match: MatchValue) {
     )
       roleMult *= 1.12;
     if (actor.role === "GUARDIAN") roleMult *= 0.9;
-    if (actor.role === "PROVOKER") roleMult *= 0.92;
+    if (actor.role === "PROVOKER") roleMult *= getProvokerDamageMult();
     if (actor.role === "SCOUT") roleMult *= 0.95;
-    if (actor.role === "SURVIVOR" && actor.hp / actor.maxHp < 0.3)
+    if (actor.role === "SURVIVOR" && actor.hp / actor.maxHp < getSurvivorThreshold())
       roleMult *= 1.15;
     if (actor.role === "DUELIST") {
       const markId = `duelist:${actor.id}`;
@@ -1987,7 +2013,8 @@ function resolveTacticalRound(match: MatchValue) {
           (unit) => unit.role === "SABOTEUR" && distance(unit, encourager) <= 3,
         )
       : null;
-    const encourage = encouragementBase * (encouragementSaboteur ? 0.7 : 1);
+    const encourageCancelled = encourager ? takeSupportCancel(encourager) : false;
+    const encourage = encourageCancelled ? 0 : encouragementBase * (encouragementSaboteur ? 0.7 : 1);
     if (encouragementSaboteur && encourager)
       events.push({
         unitId: encouragementSaboteur.id,
@@ -2082,7 +2109,7 @@ function resolveTacticalRound(match: MatchValue) {
       });
     if (preparedShield > 0) target.shield = 0;
     if (target.role === "PROVOKER" && target.id !== originalTarget.id)
-      damage = Math.max(1, Math.round(damage * 0.92));
+      damage = Math.max(1, Math.round(damage * getProvokerRedirectMult()));
     const guardian = (ownA ? aliveB() : aliveA()).find(
       (unit) =>
         unit.role === "GUARDIAN" &&
@@ -2113,6 +2140,13 @@ function resolveTacticalRound(match: MatchValue) {
           kind: "KO",
           text: `${guardian.name} foi nocauteado ao interceptar o ataque.`,
         });
+    }
+    const careShield = careShieldOf(target);
+    if (careShield > 0 && damage > 0) {
+      const absorbedByShield = Math.min(careShield, damage);
+      damage -= absorbedByShield;
+      setCareShield(target, careShield - absorbedByShield);
+      events.push({ unitId: target.id, targetId: target.id, kind: "MITIGATE", text: `O escudo de cura de ${target.name} absorveu ${absorbedByShield} de dano.`, amount: absorbedByShield });
     }
     if (
       target.role === "SURVIVOR" &&
@@ -2167,7 +2201,24 @@ function resolveTacticalRound(match: MatchValue) {
         });
       }
     }
-    if (actor.role === "SABOTEUR" && target.hp > 0) {
+    if (actor.role === "SABOTEUR" && target.hp > 0 && isUpdate1209Live()) {
+      if (
+        isSupportRole(target.role) &&
+        deterministicRoll(battle.round, actor.id, target.id, "sabotage") <
+          getSaboteurProcChance(actor.instinct, actor.agility)
+      ) {
+        target.effects = [
+          ...target.effects,
+          { id: `${SUPPORT_CANCEL_PREFIX}${actor.id}:${battle.round}:${target.effects.length}`, label: "Próxima ação de suporte cancelada", kind: "DEBUFF", value: 1, duration: 99 },
+        ];
+        events.push({
+          unitId: actor.id,
+          targetId: target.id,
+          kind: "SABOTAGE",
+          text: `${actor.name} interferiu: a próxima ação de suporte de ${target.name} será cancelada.`,
+        });
+      }
+    } else if (actor.role === "SABOTEUR" && target.hp > 0) {
       const chance = Math.min(
         0.55,
         0.18 + (actor.instinct + actor.agility) / 900,

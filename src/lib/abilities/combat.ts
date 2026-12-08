@@ -1,6 +1,7 @@
 // Motor das habilidades passivas no combate. Só roda quando o Arena Draft passa a opção
 // `abilities` ao runArenaCombat: os outros modos não enxergam nada disto.
 import { TYPE_LABELS_PT } from "@/lib/mascot-data";
+import { isUpdate1209Live } from "@/lib/update-2026-12-09";
 import type { ArenaMascot } from "@/lib/arena-z";
 import { TYPE_ADVANTAGE } from "@/lib/mascot-data";
 import { abilityDebuffStat, abilityTypes, abilityValue, getAbilityInfo, type AbilityInfo } from "./index";
@@ -815,6 +816,11 @@ export function createAbilityEngine(lineup: AbilityLineup, host: AbilityHost, pr
     }
     const amb = rt.ambient[sideOf.get(a.actor.id)!];
     if (amb && amb.types.some((t) => types.includes(t))) off += amb.v;
+    // Multitype (09/12): golpes super efetivos causam +10% de dano.
+    if (isUpdate1209Live() && a.multiplier > 1 && held(a.actor)?.info.slug === "multitype") {
+      off += 0.10;
+      notes.push(`✨ Multitype de ${a.actor.name}: golpe super efetivo causa 10% a mais.`);
+    }
     return { off, ignore, extraHit, notes };
   }
 
@@ -881,6 +887,11 @@ export function createAbilityEngine(lineup: AbilityLineup, host: AbilityHost, pr
     }
     const h = held(a.target);
     if (!h) return { factor, heal, notes };
+    // Multitype (09/12): sofre +5% de dano de golpes super efetivos.
+    if (isUpdate1209Live() && a.multiplier > 1 && h.info.slug === "multitype") {
+      factor *= 1.05;
+      notes.push(`⚠️ Multitype de ${a.target.name}: o golpe super efetivo causa 5% a mais.`);
+    }
     const code = h.info.effectCode;
     if (code === "GUARDA_ABSOLUTA") {
       // Wonder Guard: golpes sem vantagem de tipo -30% a -40%; super efetivos +50%.

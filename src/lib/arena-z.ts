@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { susCostFor } from "@/lib/supporter-benefits";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
   DEFAULT_ARENA_DAILY_ZC_LIMIT,
@@ -35,7 +36,14 @@ import {
   getSpecialistDamageBonus,
   getSurvivorReduction,
   type CombatRole,
+  absorbWithShield,
+  getDefenderPullChance,
+  getProvokerDamageMult,
+  getProvokerRedirectMult,
+  getSurvivorThreshold,
+  resolveHealWithShield,
 } from "@/lib/combat-roles";
+import { isUpdate1209Live } from "@/lib/update-2026-12-09";
 import { isTrainingStance } from "@/lib/training-journey-state";
 import {
   personalityOffenseMult,
@@ -410,6 +418,10 @@ export type ArenaCombatRuntime = {
   >;
   healCount: Record<string, number>;
   survivorUsed: string[];
+  /** Ações de suporte pendentes de cancelamento pelo Sabotador (09/12). */
+  supportCancel?: Record<string, number>;
+  /** Escudo de cura excedente por mascote (09/12). */
+  healShield?: Record<string, number>;
   duelistLock: Record<string, string>;
   hitTaken: string[];
   dramaticSaveUsed: string[];
@@ -603,12 +615,13 @@ function getEffectiveStat(
   return Math.max(1, Math.round(m[stat] * (1 - pct) * boost));
 }
 
-function aliveEncourageBonus(team: ArenaMascot[], hp: Map<string, number>) {
+function aliveEncourageBonus(team: ArenaMascot[], hp: Map<string, number>, consumeCancel?: (id: string) => boolean) {
   const encouragers = team.filter(
     (m) => m.combatRole === "ENCOURAGER" && (hp.get(m.id) ?? 0) > 0,
   );
   if (encouragers.length === 0) return 0;
   const best = encouragers.sort((a, b) => b.charisma - a.charisma)[0];
+  if (consumeCancel?.(best.id)) return 0;
   return getEncouragerBonus(best.charisma);
 }
 
@@ -632,7 +645,7 @@ function chooseRoleTarget(
   }
 
   if (defenders.length > 0) {
-    const pullChance = actor.combatRole === "ATTACKER" ? 0.62 : 0.78;
+    const pullChance = getDefenderPullChance(actor.combatRole === "ATTACKER");
     if (arenaRandom() < pullChance)
       return [...defenders].sort((a, b) => b.vitality - a.vitality)[0];
   }
@@ -690,7 +703,7 @@ function roleDamageMultiplier(actor: ArenaMascot, target: ArenaMascot) {
     );
     mult *= 1 + getSpecialistDamageBonus(maxStat);
   }
-  if (actor.combatRole === "PROVOKER") mult *= 0.92;
+  if (actor.combatRole === "PROVOKER") mult *= getProvokerDamageMult();
   if (actor.combatRole === "SCOUT") mult *= 0.95;
   if (actor.combatRole === "GUARDIAN") mult *= 0.9;
   if (actor.combatRole === "HEALER") mult *= 0.8;
@@ -737,10 +750,19 @@ function tryApplyOpportunistDebuff(
 
 function trySaboteurDisrupt(
   actor: ArenaMascot,
+  attacked: ArenaMascot,
   opponents: ArenaMascot[],
   hp: Map<string, number>,
+  supportCancel: Map<string, number>,
 ): string | null {
   if (actor.combatRole !== "SABOTEUR") return null;
+  if (isUpdate1209Live()) {
+    // Ao atacar um suporte vivo: chance de cancelar a próxima ação de suporte dele (acumula).
+    if (!isSupportRole(attacked.combatRole) || (hp.get(attacked.id) ?? 0) <= 0) return null;
+    if (arenaRandom() >= getSaboteurProcChance(actor.instinct, actor.agility)) return null;
+    supportCancel.set(attacked.id, (supportCancel.get(attacked.id) ?? 0) + 1);
+    return `Sabotador ${actor.name} interferiu: a próxima ação de suporte de ${attacked.name} será cancelada.`;
+  }
   const chance = getSaboteurProcChance(actor.instinct, actor.agility);
   if (arenaRandom() > chance) return null;
   const encouragers = opponents.filter(
@@ -759,6 +781,7 @@ function tryHealerAction(
   hp: Map<string, number>,
   healCount: Map<string, number>,
   healFactor: (id: string) => number = () => 1,
+  support?: { consumeCancel: (id: string) => boolean; shield: Map<string, number> },
 ): {
   effect: string;
   targetId: string;
@@ -780,18 +803,30 @@ function tryHealerAction(
   if (wounded.length === 0) return null;
   wounded.sort((a, b) => (hp.get(a.id) ?? 0) - (hp.get(b.id) ?? 0));
   const target = wounded[0];
+  if (support?.consumeCancel(actor.id)) {
+    return {
+      effect: `Sabotador inimigo interferiu: a cura de ${actor.name} foi cancelada.`,
+      targetId: actor.id,
+      targetName: actor.name,
+      healAmount: 0,
+      targetHpAfter: hp.get(actor.id) ?? 0,
+      suppressionPct: 0,
+    };
+  }
   const suppressionPct = aliveSaboteurSuppression(opponents, hp, actor);
   const heal = Math.max(
     1,
     Math.round(getHealerHealAmount(actor) * (1 - suppressionPct) * healFactor(target.id)),
   );
   const currentHp = hp.get(target.id) ?? 0;
-  const targetHpAfter = Math.min(target.hp, currentHp + heal);
+  const healed = resolveHealWithShield(currentHp, target.hp, heal, support?.shield.get(target.id) ?? 0);
+  const targetHpAfter = healed.newHp;
   const effectiveHeal = targetHpAfter - currentHp;
   hp.set(target.id, targetHpAfter);
+  if (support && healed.shieldGained > 0) support.shield.set(target.id, healed.shield);
   healCount.set(actor.id, count + 1);
   return {
-    effect: `Cuidador ${actor.name} curou ${target.name} em ${effectiveHeal} HP (${count + 1}/${maxHeals}).${suppressionPct > 0 ? ` Sabotador inimigo reduziu a cura em ${Math.round(suppressionPct * 100)}%.` : ""}`,
+    effect: `Cuidador ${actor.name} curou ${target.name} em ${effectiveHeal} HP (${count + 1}/${maxHeals}).${healed.shieldGained > 0 ? ` Cura excedente virou escudo de ${healed.shieldGained}.` : ""}${suppressionPct > 0 ? ` Sabotador inimigo reduziu a cura em ${Math.round(suppressionPct * 100)}%.` : ""}`,
     targetId: target.id,
     targetName: target.name,
     healAmount: effectiveHeal,
@@ -854,6 +889,7 @@ function tryProvokerRedirect(
   target: ArenaMascot,
   opponents: ArenaMascot[],
   hp: Map<string, number>,
+  consumeCancel?: (id: string) => boolean,
 ): ArenaMascot | null {
   const provokers = opponents.filter(
     (m) =>
@@ -865,6 +901,7 @@ function tryProvokerRedirect(
   const provoker = provokers[0];
   const chance = getProvokerChance(provoker.charisma, provoker.instinct);
   if (arenaRandom() > chance) return null;
+  if (consumeCancel?.(provoker.id)) return null;
   return provoker;
 }
 
@@ -916,6 +953,14 @@ function runArenaCombatInternal(
     Object.entries(previous?.healCount ?? {}),
   );
   const survivorUsed = new Set<string>(previous?.survivorUsed ?? []);
+  const supportCancel = new Map<string, number>(Object.entries(previous?.supportCancel ?? {}));
+  const healShield = new Map<string, number>(Object.entries(previous?.healShield ?? {}));
+  const consumeSupportCancel = (id: string) => {
+    const n = supportCancel.get(id) ?? 0;
+    if (n <= 0) return false;
+    supportCancel.set(id, n - 1);
+    return true;
+  };
   const duelistLock = new Map<string, string>(
     Object.entries(previous?.duelistLock ?? {}),
   );
@@ -1063,6 +1108,7 @@ function runArenaCombatInternal(
           hp,
           healCount,
           (id) => st?.healFactor(id) ?? 1,
+          { consumeCancel: consumeSupportCancel, shield: healShield },
         );
         if (healResult) {
           log.push({
@@ -1102,7 +1148,7 @@ function runArenaCombatInternal(
           duelistLock.set(actor.id, target.id);
 
         // PROVOKER: may redirect attacker to self
-        let provoked = tryProvokerRedirect(actor, target, opponents, hp);
+        let provoked = tryProvokerRedirect(actor, target, opponents, hp, consumeSupportCancel);
         // Habilidades: Hélice/Valente ignoram o Provocador (chance).
         const ignoredProvoker = provoked && abilityEngine ? abilityEngine.ignoresProvoker(actor) : null;
         if (ignoredProvoker) provoked = null;
@@ -1200,7 +1246,7 @@ function runArenaCombatInternal(
           bestEncourager,
         );
         let encourage =
-          aliveEncourageBonus(allies, hp) * (1 - saboteurSuppression);
+          aliveEncourageBonus(allies, hp, consumeSupportCancel) * (1 - saboteurSuppression);
         let scoutBonus = aliveScoutBonus(allies, hp);
         // Habilidades: Reforço e Ignorar bônus mexem nos bônus de equipe.
         if (abilityEngine) {
@@ -1228,12 +1274,12 @@ function runArenaCombatInternal(
         // SURVIVOR: extra damage when low HP
         const actorHpPct = (hp.get(actor.id) ?? 0) / actor.hp;
         const survivorDmgBonus =
-          actor.combatRole === "SURVIVOR" && actorHpPct < 0.3 ? 1.15 : 1;
+          actor.combatRole === "SURVIVOR" && actorHpPct < getSurvivorThreshold() ? 1.15 : 1;
 
         // SURVIVOR: extra reduction when low HP (target)
         const targetHpPct = (hp.get(target.id) ?? 0) / target.hp;
         const survivorDefBonus =
-          target.combatRole === "SURVIVOR" && targetHpPct < 0.3 ? 0.75 : 1;
+          target.combatRole === "SURVIVOR" && targetHpPct < getSurvivorThreshold() ? 0.75 : 1;
 
         const persOff = personalityOffenseMult(actor, target, hp, hitTaken);
         // Feedback roxo da personalidade quando o bônus ofensivo ativa. O Dramático
@@ -1297,7 +1343,7 @@ function runArenaCombatInternal(
           damageNeutral = Math.max(1, Math.round(damageNeutral * (1 + CRIT_DAMAGE_BONUS)));
         }
         // PROVOKER: attacker deals less damage when redirected
-        if (provoked) { damage = Math.round(damage * 0.92); damageNeutral = Math.round(damageNeutral * 0.92); }
+        if (provoked) { const pm = getProvokerRedirectMult(); damage = Math.round(damage * pm); damageNeutral = Math.round(damageNeutral * pm); }
         const typeDelta = damage - damageNeutral;
 
         // GUARDIAN: may intercept damage for target
@@ -1320,6 +1366,12 @@ function runArenaCombatInternal(
         }
 
         if (st) { const pre = st.preHit(actor, target, damage); damage = pre.damage; stanceNotes.push(...pre.notes); }
+        const careShield = healShield.get(target.id) ?? 0;
+        if (careShield > 0 && damage > 0) {
+          const ab = absorbWithShield(damage, careShield);
+          damage = ab.damage; healShield.set(target.id, ab.shield);
+          if (ab.absorbed > 0) stanceNotes.push(`Escudo de cura de ${target.name} absorveu ${ab.absorbed}.`);
+        }
         const targetHpBefore = hp.get(target.id) ?? 0;
 
         // SURVIVOR: last stand (survive lethal once)
@@ -1412,7 +1464,7 @@ function runArenaCombatInternal(
           }
         }
         if (debuffEffect) st?.tagOpportunist(target.id);
-        const saboteurEffect = trySaboteurDisrupt(actor, opponents, hp);
+        const saboteurEffect = trySaboteurDisrupt(actor, target, opponents, hp, supportCancel);
         const targetHpAfterMain = hp.get(target.id) ?? newHp;
         const stancePost = st?.postHit(actor, target, targetHpBefore - targetHpAfterMain);
         if (stancePost) stanceNotes.push(...stancePost.notes);
@@ -1529,6 +1581,8 @@ function runArenaCombatInternal(
     debuffs: Object.fromEntries(debuffs),
     healCount: Object.fromEntries(healCount),
     survivorUsed: [...survivorUsed],
+    supportCancel: Object.fromEntries(supportCancel),
+    healShield: Object.fromEntries(healShield),
     duelistLock: Object.fromEntries(duelistLock),
     hitTaken: [...hitTaken],
     dramaticSaveUsed: [...dramaticSaveUsed],
@@ -4924,11 +4978,12 @@ export async function healMascotSus(playerId: string, mascotId: string) {
   );
   const restingUntil = new Date(Date.now() + effectiveRestMs);
 
+  const susUnitCost = await susCostFor(playerId, ARENA_Z_CONFIG.susCost);
   await prisma.$transaction(async (tx) => {
-    await creditCoins(tx, {
+    if (susUnitCost > 0) await creditCoins(tx, {
       playerId,
       type: "ADMIN_ADJUSTMENT",
-      amount: -ARENA_Z_CONFIG.susCost,
+      amount: -susUnitCost,
       description: `Atendimento SUS Arena Z para ${mascot.nickname ?? getPokemonName(mascot.pokemonId)}`,
     });
     await tx.mascot.update({
@@ -4998,11 +5053,12 @@ export async function healMascotsSus(playerId: string, mascotIds: string[]) {
     return { mascot, friends, bonusReductionMs, vitalFactor, friendReductionMs, restingUntil };
   });
 
+  const susUnitCostAll = await susCostFor(playerId, ARENA_Z_CONFIG.susCost);
   await prisma.$transaction(async (tx) => {
-    await creditCoins(tx, {
+    if (susUnitCostAll > 0) await creditCoins(tx, {
       playerId,
       type: "ADMIN_ADJUSTMENT",
-      amount: -(ARENA_Z_CONFIG.susCost * recoveries.length),
+      amount: -(susUnitCostAll * recoveries.length),
       description: `Atendimento SUS Arena Z para ${recoveries.length} mascote${recoveries.length === 1 ? "" : "s"}`,
     });
     for (const recovery of recoveries) {

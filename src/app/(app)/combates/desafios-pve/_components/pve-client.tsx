@@ -31,7 +31,7 @@ const OUTCOME: Record<string, { icon: string; label: string; cls: string }> = {
   MAX: { icon: "🏆", label: "Completou!", cls: "border-emerald-400/50 bg-emerald-400/10 text-emerald-200" },
 };
 
-export function PveClient({ initial, boxes }: { initial: State; boxes: ShopBox[] }) {
+export function PveClient({ initial, boxes, isAdmin = false }: { initial: State; boxes: ShopBox[]; isAdmin?: boolean }) {
   const [s, setS] = useState<State>(initial);
   const [tab, setTab] = useState<Tab>("play");
   const [building, setBuilding] = useState<PveKind | null>(null);
@@ -112,8 +112,8 @@ export function PveClient({ initial, boxes }: { initial: State; boxes: ShopBox[]
         {tab === "rules" && <Rules />}
       </div>
 
-      {/* Ferramentas de admin */}
-      <details className="rounded-2xl border border-sky-400/20 bg-sky-400/5 p-3 text-sm text-slate-300">
+      {/* Ferramentas de admin (só equipe) */}
+      {isAdmin && <details className="rounded-2xl border border-sky-400/20 bg-sky-400/5 p-3 text-sm text-slate-300">
         <summary className="cursor-pointer text-xs font-black uppercase tracking-widest text-sky-300">🛠️ Ferramentas de admin / debug</summary>
         <div className="mt-3 flex flex-wrap items-center gap-4">
           <label className="flex items-center gap-2 text-xs">
@@ -132,7 +132,7 @@ export function PveClient({ initial, boxes }: { initial: State; boxes: ShopBox[]
             Liberar nova participação
           </button>
         </div>
-      </details>
+      </details>}
     </div>
   );
 }

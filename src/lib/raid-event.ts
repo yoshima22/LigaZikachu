@@ -1,4 +1,5 @@
 import { createHash, randomInt } from "crypto";
+import { absorbWithShield, getSurvivorThreshold, resolveHealWithShield } from "@/lib/combat-roles";
 import { ZikaCoinTxType, type Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getPokemonName } from "@/lib/mascot-data";
@@ -1446,6 +1447,7 @@ export async function runOrderRaidBattle(userId: string, selectedMascotIds: stri
     return { ...mascot, combatRole, name: mascot.nickname ?? getPokemonName(mascot.pokemonId), power, hp, maxHp: hp, damage: 0, defeated: false, survivorProcUsed: false };
   });
   const aliveMascots = () => mascotStates.filter((m) => !m.defeated);
+  const careShield = new Map<string, number>();
   // Efeitos iguais não empilham: prevalece o melhor representante vivo da
   // postura, como na Liga/Arena. Encorajador e Batedor são efeitos diferentes.
   const teamDamageAura = () => clamp(
@@ -1479,7 +1481,7 @@ export async function runOrderRaidBattle(userId: string, selectedMascotIds: stri
       const variance = randomInt(85, 121) / 100;
       const critChance = Math.min(38, 4 + Math.floor(mascot.statInstinct / 8) + (mascot.combatRole === "OPPORTUNIST" ? 10 : 0));
       const crit = randomInt(100) < critChance ? (mascot.combatRole === "DUELIST" ? 1.7 : 1.55) : 1;
-      const lowHpMultiplier = mascot.hp / mascot.maxHp <= 0.3 && mascot.combatRole === "SURVIVOR" ? 1.15 : 1;
+      const lowHpMultiplier = mascot.hp / mascot.maxHp <= getSurvivorThreshold() && mascot.combatRole === "SURVIVOR" ? 1.15 : 1;
       const roleAttributeMultiplier: Record<string, number> = {
         ATTACKER: 1 + getAttackerDamageBonus(mascot.statForce),
         FLANK: 1 + getFlankDamageBonus(mascot.statAgility),
@@ -1517,7 +1519,10 @@ export async function runOrderRaidBattle(userId: string, selectedMascotIds: stri
           vitality: healer.statVitality,
           level: healer.level,
         });
-        wounded.hp = Math.min(wounded.maxHp, wounded.hp + heal);
+        // Atualização 09/12: cura excedente vira escudo (até 10% do HP máximo).
+        const healed = resolveHealWithShield(wounded.hp, wounded.maxHp, heal, careShield.get(wounded.id) ?? 0);
+        wounded.hp = healed.newHp;
+        if (healed.shieldGained > 0) careShield.set(wounded.id, healed.shield);
         log.push({ turn, actor: healer.name, actorId: healer.id, actorPokemonId: healer.pokemonId, actorRole: healer.combatRole, action: "HEAL", target: wounded.name, targetId: wounded.id, amount: heal, targetHp: wounded.hp });
       }
     }
@@ -1551,7 +1556,9 @@ export async function runOrderRaidBattle(userId: string, selectedMascotIds: stri
         log.push({ turn, actor: guardian.name, actorId: guardian.id, action: "KO" });
       }
     }
-    target.hp = Math.max(0, target.hp - guardedDamage);
+    const shielded = absorbWithShield(guardedDamage, careShield.get(target.id) ?? 0);
+    careShield.set(target.id, shielded.shield);
+    target.hp = Math.max(0, target.hp - shielded.damage);
     if (target.hp <= 0 && target.combatRole === "SURVIVOR" && !target.survivorProcUsed) {
       target.survivorProcUsed = true;
       target.hp = 1;

@@ -153,8 +153,10 @@ function DustGrantPanel({ onSelfGrant }: { onSelfGrant: (n: number) => void }) {
 }
 
 export function RarityMachine({
-  mascots, dust, onFused, onSelfGrant, isAdmin,
+  mascots, dust, onFused, onSelfGrant, isAdmin, keepStatsCost = 75, keepStatsEnabled = false,
 }: {
+  keepStatsCost?: number;
+  keepStatsEnabled?: boolean;
   mascots: MachineMascot[];
   dust: number;
   isAdmin: boolean;
@@ -192,7 +194,12 @@ export function RarityMachine({
   const visible = filtered.slice(curPage * PAGE_SIZE, (curPage + 1) * PAGE_SIZE);
 
   const selected = ids.map((id) => pool.find((m) => m.id === id)).filter(Boolean) as MachineMascot[];
-  const plan = planFusion(selected);
+  const [keepStats, setKeepStats] = useState(false);
+  const basePlan = planFusion(selected);
+  const useKeep = keepStatsEnabled && keepStats && basePlan.ok && basePlan.mode === "ORIGIN";
+  const plan: Plan = useKeep && basePlan.ok
+    ? { ...basePlan, cost: basePlan.cost + keepStatsCost, summary: `${basePlan.summary} + ${keepStatsCost} para manter nível e status` }
+    : basePlan;
 
   const toggle = (id: string) => setIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < 3 ? [...p, id] : p));
   const makeKeeper = (id: string) => setIds((p) => [id, ...p.filter((x) => x !== id)]);
@@ -204,7 +211,7 @@ export function RarityMachine({
     setError(null);
     setAnim({ phase: "charge", keep, eaten, summary: plan.summary, mode: plan.mode });
     const [res] = await Promise.all([
-      fuseMascotsInLabAction({ mode: plan.mode, survivorId: keep.id, consumedIds: eaten.map((m) => m.id) }),
+      fuseMascotsInLabAction({ mode: plan.mode, survivorId: keep.id, consumedIds: eaten.map((m) => m.id), keepProgress: useKeep }),
       new Promise((r) => setTimeout(r, 3000)), // dá tempo da animação de carga
     ]);
     if (!res.ok) { setAnim(null); setError(res.error); return; }
@@ -268,6 +275,12 @@ export function RarityMachine({
 
         <div className="mt-4 flex flex-col items-center gap-2">
           <p className={`text-center text-xs ${plan.ok ? (dust < plan.cost ? "text-red-300" : "text-fuchsia-200") : "text-slate-500"}`}>{plan.ok ? plan.summary : plan.reason}</p>
+          {keepStatsEnabled && plan.ok && plan.mode === "ORIGIN" && (
+            <label className="flex items-center gap-2 rounded-lg border border-amber-300/40 bg-amber-300/10 px-3 py-1.5 text-xs text-amber-100">
+              <input type="checkbox" checked={keepStats} onChange={(e) => setKeepStats(e.target.checked)} />
+              Manter nível e status do mantido (+{keepStatsCost} Pó de Criação) — sem o reset da fusão
+            </label>
+          )}
           {error && <p className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-xs text-red-300">✗ {error}</p>}
           <button type="button" disabled={!plan.ok || !!anim} onClick={run}
             className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-fuchsia-400 to-amber-300 px-6 py-2.5 text-sm font-black text-slate-950 shadow-[0_0_24px_rgba(217,70,239,0.35)] transition hover:brightness-110 disabled:opacity-40 disabled:shadow-none">

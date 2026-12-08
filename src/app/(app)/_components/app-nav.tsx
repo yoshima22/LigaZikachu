@@ -1,5 +1,6 @@
 "use client";
 
+import { isUpdate1209Live } from "@/lib/update-2026-12-09";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { REI_DO_RIO_PUBLIC } from "@/lib/rei-do-rio/config";
 import Link from "next/link";
@@ -135,8 +136,9 @@ const combatLinks = [
     href: "/combates/desafios-pve",
     label: "Desafios PvE",
     icon: Swords,
-    adminOnly: true,
-    platformAdminOnly: true, // protótipo: só ADMIN, nunca GM
+    // Aberto a todos a partir de 00:00 BRT de 09/12/2026; antes disso, só ADMIN (nunca GM).
+    get adminOnly() { return !isUpdate1209Live(); },
+    get platformAdminOnly() { return !isUpdate1209Live(); },
     beta: true,
   },
   {
@@ -206,7 +208,8 @@ const mercadoLinks = [
   { href: "/zikabet", label: "ZikaBet", icon: Swords, adminOnly: false },
   { href: "/zikaloot", label: "ZikaLoot", icon: Ticket, adminOnly: false },
   { href: "/amigo-oculto", label: "Amigo Oculto", icon: Gift, adminOnly: false },
-  { href: "/black-friday", label: "Black Friday", icon: Ticket, adminOnly: false },
+  // A partir de 09/12/2026 a página some para os jogadores (admin continua vendo).
+  { href: "/black-friday", label: "Black Friday", icon: Ticket, get adminOnly() { return isUpdate1209Live(); } },
   {
     href: "/laboratorio",
     label: "Laboratório",

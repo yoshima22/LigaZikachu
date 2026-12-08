@@ -1,5 +1,6 @@
 "use client";
 
+import { isUpdate1209Live } from "@/lib/update-2026-12-09";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { HelpCircle, X } from "lucide-react";
@@ -12,6 +13,10 @@ import {
   getHealerHealAmount,
   getAttackerDamageBonus,
   getDefenderReduction,
+  getDefenderPullChance,
+  getProvokerDamageMult,
+  getProvokerRedirectMult,
+  getSurvivorThreshold,
   getDuelistDamageBonus,
   getEncouragerBonus,
   getFlankBypassChance,
@@ -57,9 +62,9 @@ function roleNumbers(role: CombatRole, s?: CombatRoleStats) {
   const { statForce: f, statAgility: a, statVitality: v, statInstinct: i, statCharisma: c } = s;
   switch (role) {
     case "DEFENDER":
-      return [`Redução pessoal estimada: ${pct(getDefenderReduction(v))}.`, "Atrai normalmente 78% dos ataques; contra Atacantes, 62%.", "Na Arena, tem 20% de chance de gastar a ação preparando uma defesa de 45%."];
+      return [`Redução pessoal estimada: ${pct(getDefenderReduction(v))}.`, `Atrai normalmente ${pct(getDefenderPullChance(false))} dos ataques; contra Atacantes, ${pct(getDefenderPullChance(true))}.`, "Na Arena, tem 20% de chance de gastar a ação preparando uma defesa de 45%."];
     case "ATTACKER":
-      return [`Bônus pessoal de dano: ${pct(getAttackerDamageBonus(f))}.`, "Contra Defensor, multiplica o resultado novamente por +15%.", "Prefere inimigos de maior Força; Defensores ainda podem puxar seu ataque em 62% das vezes."];
+      return [`Bônus pessoal de dano: ${pct(getAttackerDamageBonus(f))}.`, "Contra Defensor, multiplica o resultado novamente por +15%.", `Prefere inimigos de maior Força; Defensores ainda podem puxar seu ataque em ${pct(getDefenderPullChance(true))} das vezes.`];
     case "FLANK":
       return [`Bônus pessoal de dano: ${pct(getFlankDamageBonus(a))}.`, `Chance de ignorar a atração do Defensor e focar o alvo mais frágil: ${pct(getFlankBypassChance(a))}.`, `Redução defensiva na Arena: até ${pct(cap(a / 360, 0.25))}; +12% de dano contra suportes.`];
     case "OPPORTUNIST":
@@ -71,22 +76,22 @@ function roleNumbers(role: CombatRole, s?: CombatRoleStats) {
     case "DUELIST":
       return [`Bônus de dano base: ${pct(getDuelistDamageBonus(f, i))}.`, "Depois de escolher um alvo, recebe mais +12% enquanto o duelo permanecer no mesmo inimigo.", "Mantém o foco até o alvo cair."];
     case "SABOTEUR":
-      return [`Chance de interferência: ${pct(getSaboteurProcChance(i, a))}.`, `Redução da eficácia de suporte: ${pct(getSaboteurSuppression(i, a))}.`, "Usa a média de Instinto e Agilidade; prefere Encorajadores, Provocadores e Cuidadores."];
+      return [`Chance de interferência: ${pct(getSaboteurProcChance(i, a))}.`, `Redução da eficácia de suporte: ${pct(getSaboteurSuppression(i, a))}.`, isUpdate1209Live() ? "Ao atacar um suporte, a interferência cancela a próxima ação de suporte dele; dois Sabotadores acumulam. Prefere Encorajadores, Provocadores e Cuidadores." : "Usa a média de Instinto e Agilidade; prefere Encorajadores, Provocadores e Cuidadores."];
     case "HEALER": {
       const heal = getHealerHealAmount({ charisma: c, vitality: v, level: s.level ?? 1 });
       const count = 2 + Math.floor((c + v) / 40);
-      return [`Cura individual prevista: ${heal} HP por ação. Fórmula: (35% do Carisma + 25% da Vitalidade + nível) × 2,5.`, `Limite previsto: ${count} curas por combate tradicional.`, "Escolhe um aliado vivo ferido, priorizando o de menor HP; não cura o time inteiro. Na Arena/Liga, troca o ataque pela cura. Em Raid, ataca e pode curar depois."];
+      return [`Cura individual prevista: ${heal} HP por ação. Fórmula: (35% do Carisma + 25% da Vitalidade + nível) × 2,5.`, `Limite previsto: ${count} curas por combate tradicional.`, `Escolhe um aliado vivo ferido, priorizando o de menor HP; não cura o time inteiro. Na Arena/Liga, troca o ataque pela cura. Em Raid, ataca e pode curar depois.${isUpdate1209Live() ? " Cura que passa do HP máximo vira escudo de até 10% do HP máximo do curado." : ""}`];
     }
     case "SCOUT":
       return [`Bônus passivo de dano da equipe: ${pct(getScoutBonus(a, i))}.`, `Chance de furar a atração do Defensor: ${pct(getFlankBypassChance(a))}.`, "Foca o inimigo de menor HP e causa -5% de dano próprio."];
     case "PROVOKER":
-      return [`Chance de redirecionar um ataque para si: ${pct(getProvokerChance(c, i))}.`, "Quando redireciona, o golpe causa 8% menos dano.", "Usa a média de Carisma e Instinto; em seu turno também ataca, causando -8%."];
+      return [`Chance de redirecionar um ataque para si: ${pct(getProvokerChance(c, i))}.`, `Quando redireciona, o golpe causa ${pct(1 - getProvokerRedirectMult())} menos dano.`, `Usa a média de Carisma e Instinto; em seu turno também ataca, causando -${pct(1 - getProvokerDamageMult())}.`];
     case "SPECIALIST": {
       const best = Math.max(f, a, v, i, c);
       return [`Usa o maior atributo (${best}) para obter ${pct(getSpecialistDamageBonus(best))} de dano.`, "É uma postura ofensiva estável: sempre usa sua ação para atacar."];
     }
     case "SURVIVOR":
-      return [`Redução base: ${pct(getSurvivorReduction(v))}.`, "Abaixo de 30% de HP: +15% de dano e mais 25% de redução.", "Uma vez por combate, um golpe fatal o deixa com 1 HP."];
+      return [`Redução base: ${pct(getSurvivorReduction(v))}.`, `Abaixo de ${pct(getSurvivorThreshold())} de HP: +15% de dano e mais 25% de redução.`, "Uma vez por combate, um golpe fatal o deixa com 1 HP."];
     case "EXECUTOR":
       return [`Executa uma vez por round ao atingir inimigo com até ${pct(getExecutorThreshold(f, a))} do HP máximo.`, "A média de Força e Agilidade define o limiar; Sobrevivente e Dramático ainda são verificados."];
     case "COMMANDER":

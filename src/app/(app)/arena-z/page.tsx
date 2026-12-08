@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { susCostFor } from "@/lib/supporter-benefits";
 import Link from "next/link";
 import { ShieldCheck, Swords, Bot, Coins, HeartPulse, History, ChevronDown } from "lucide-react";
 import { prisma } from "@/lib/prisma";
@@ -470,6 +471,7 @@ ALTER TABLE arena_teams ADD COLUMN IF NOT EXISTS "lastPveBattleAt" TIMESTAMPTZ;`
     guia: "📖 Guia",
   };
 
+  const susUnit = await susCostFor(player.id, ARENA_Z_CONFIG.susCost);
   return (
     <div className="space-y-5">
       <ArenaTutorial tutorialClaimed={playerArenaData?.arenaTutorialClaimed ?? false} />
@@ -1245,12 +1247,12 @@ ALTER TABLE arena_teams ADD COLUMN IF NOT EXISTS "lastPveBattleAt" TIMESTAMPTZ;`
               <HeartPulse size={16} /> Atendimento SUS
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              Custo: {ARENA_Z_CONFIG.susCost} ZC. Repouso base: {ARENA_Z_CONFIG.restAfterSusHours}h (reduzível por felicidade, vitalidade e amigos).
+              Custo: {susUnit === 0 ? "grátis para membros do Passe Apoiador" : `${susUnit} ZC`}. Repouso base: {ARENA_Z_CONFIG.restAfterSusHours}h (reduzível por felicidade, vitalidade e amigos).
             </p>
             {injuredMascots.length > 1 && (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FFCB05]/30 bg-[#FFCB05]/5 px-3 py-2">
-                <p className="text-xs text-slate-300">{injuredMascots.length} mascotes feridos · total <b className="text-[#FFCB05]">{injuredMascots.length * ARENA_Z_CONFIG.susCost} ZC</b></p>
-                <SusAllButton mascotIds={injuredMascots.map(m => m.id)} cost={injuredMascots.length * ARENA_Z_CONFIG.susCost} />
+                <p className="text-xs text-slate-300">{injuredMascots.length} mascotes feridos · total <b className="text-[#FFCB05]">{injuredMascots.length * susUnit} ZC</b></p>
+                <SusAllButton mascotIds={injuredMascots.map(m => m.id)} cost={injuredMascots.length * susUnit} />
               </div>
             )}
             <div className="mt-4 space-y-2">

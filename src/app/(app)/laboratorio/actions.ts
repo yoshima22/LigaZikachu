@@ -1,5 +1,7 @@
 "use server";
 
+import { isUpdate1209Live } from "@/lib/update-2026-12-09";
+import { LAB_KEEP_STATS_COST, LAB_KEEP_STATS_COST_SUPPORTER, supporterPerks } from "@/lib/supporter-benefits";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth/permissions";
 import { redirect } from "next/navigation";
@@ -192,7 +194,9 @@ export async function getLabDataAction() {
     ok: true as const,
     creationDust: player?.creationDust ?? 0,
     coinBalance: wallet.balance,
-    analysisCost: ANALYSIS_COST,
+    keepStatsCost: (await supporterPerks(me.id)).supporter ? LAB_KEEP_STATS_COST_SUPPORTER : LAB_KEEP_STATS_COST,
+    keepStatsEnabled: isUpdate1209Live(),
+    analysisCost: Math.round(ANALYSIS_COST * (1 - (await supporterPerks(me.id)).labAnalysisDiscount)),
     canUseRarityMachine: Boolean(sessionUser && isAdmin(sessionUser.role)),
     mascots: mascotList,
     weeklyUsage: {
@@ -271,11 +275,15 @@ export async function buyLabMutationAction(type: GeneticMutationType) {
   } catch (e) { return { ok: false as const, error: e instanceof Error ? e.message : "Não foi possível comprar a mutação." }; }
 }
 
-export async function fuseMascotsInLabAction(input: { mode: "ORIGIN" | "STAR"; survivorId: string; consumedIds: string[] }) {
+export async function fuseMascotsInLabAction(input: { mode: "ORIGIN" | "STAR"; survivorId: string; consumedIds: string[]; keepProgress?: boolean }) {
   const me = await requirePlayer();
   const lockReason = await getLabLockReason();
   if (lockReason) return { ok: false as const, error: lockReason };
   if (new Set([input.survivorId, ...input.consumedIds]).size !== input.consumedIds.length + 1) return { ok: false as const, error: "Selecione mascotes diferentes." };
+  const perks = await supporterPerks(me.id);
+  // Manter nível/atributos ao subir de raridade: opção paga que só existe a partir de 09/12.
+  const keepProgress = Boolean(input.keepProgress) && input.mode === "ORIGIN" && isUpdate1209Live();
+  const keepCost = perks.supporter ? LAB_KEEP_STATS_COST_SUPPORTER : LAB_KEEP_STATS_COST;
   try {
     let cost = 0;
     const result = await prisma.$transaction(async (tx) => {
@@ -293,10 +301,15 @@ export async function fuseMascotsInLabAction(input: { mode: "ORIGIN" | "STAR"; s
         if (consumed.length !== 2) throw new Error("A fusão de origem usa três mascotes.");
         const recipe = getOriginFusionRecipe(survivor.hatchedFromEggType);
         if (!recipe || consumed.some((m) => m.hatchedFromEggType !== recipe.sourceOrigin)) throw new Error("Os três mascotes precisam ter a mesma origem compatível.");
-        const debited = await tx.player.updateMany({ where: { id: me.id, creationDust: { gte: recipe.mutationCost } }, data: { creationDust: { decrement: recipe.mutationCost } } });
-        if (!debited.count) throw new Error(`Pó de Criação insuficiente: a fusão custa ${recipe.mutationCost}.`);
-        cost = recipe.mutationCost;
-        await applyRainbowFeather(me.id, survivor.id, recipe.resultOrigin, tx, false, recipe.resultOrigin);
+        const totalCost = recipe.mutationCost + (keepProgress ? keepCost : 0);
+        const debited = await tx.player.updateMany({ where: { id: me.id, creationDust: { gte: totalCost } }, data: { creationDust: { decrement: totalCost } } });
+        if (!debited.count) throw new Error(`Pó de Criação insuficiente: a fusão custa ${totalCost}.`);
+        cost = totalCost;
+        if (keepProgress) {
+          if (survivor.arenaState !== "FREE") throw new Error("O mascote precisa estar livre.");
+        } else {
+          await applyRainbowFeather(me.id, survivor.id, recipe.resultOrigin, tx, false, recipe.resultOrigin);
+        }
         // Ao virar origem de Evento, o mascote rola o mesmo bônus dos ovos de Evento (+3 a +6 em um atributo).
         if (recipe.resultOrigin === "EVENT") {
           const cur = await tx.mascot.findUniqueOrThrow({ where: { id: survivor.id }, select: { eventBonusStat: true } });
@@ -690,8 +703,10 @@ export async function analyzeMascotAction(
   if (!mascot) return { ok: false as const, error: "Mascote não encontrado." };
   const wallet = await getOrCreateWallet(me.id);
   const firstAnalysis = !mascot.analyzedAt;
-  if (firstAnalysis && wallet.balance < ANALYSIS_COST) {
-    return { ok: false as const, error: `Saldo insuficiente. A análise custa ${ANALYSIS_COST} ZC.` };
+  const perks = await supporterPerks(me.id);
+  const analysisCost = Math.round(ANALYSIS_COST * (1 - perks.labAnalysisDiscount));
+  if (firstAnalysis && wallet.balance < analysisCost) {
+    return { ok: false as const, error: `Saldo insuficiente. A análise custa ${analysisCost} ZC.` };
   }
 
   const clampedTarget = targetLevel ? Math.max(mascot.level, Math.min(100, Math.round(targetLevel))) : undefined;
@@ -717,7 +732,7 @@ export async function analyzeMascotAction(
       await creditCoins(tx, {
         playerId: me.id,
         type: ZikaCoinTxType.LAB_TRADE,
-        amount: -ANALYSIS_COST,
+        amount: -analysisCost,
         description: `Laboratório: desbloqueio da análise de ${getPokemonName(mascot.pokemonId)}`,
       });
     }

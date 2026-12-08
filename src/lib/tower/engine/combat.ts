@@ -4,6 +4,23 @@
 // alcance por papel, escudos, reação de Defensor, multiplicadores de papel e
 // vantagem de tipo). Nada aqui importa o motor da Arena — é código independente.
 
+import { getDefenderPullChance, getProvokerDamageMult, getSaboteurProcChance, isSupportRole, resolveHealWithShield } from "@/lib/combat-roles";
+import { isUpdate1209Live } from "@/lib/update-2026-12-09";
+
+// Atualização 09/12: cancelamento de suporte (Sabotador) e escudo de cura excedente (Cuidador) como efeitos longos.
+const SUPPORT_CANCEL_PREFIX = "support-cancel:";
+const CARE_SHIELD_ID = "care-shield";
+function takeSupportCancel(unit: TowerUnit): boolean {
+  const idx = unit.effects.findIndex((e) => e.id.startsWith(SUPPORT_CANCEL_PREFIX));
+  if (idx < 0) return false;
+  unit.effects.splice(idx, 1);
+  return true;
+}
+function careShieldOf(unit: TowerUnit) { return unit.effects.find((e) => e.id === CARE_SHIELD_ID)?.value ?? 0; }
+function setCareShield(unit: TowerUnit, value: number) {
+  unit.effects = unit.effects.filter((e) => e.id !== CARE_SHIELD_ID);
+  if (value > 0) unit.effects.push({ id: CARE_SHIELD_ID, label: "Escudo de cura", kind: "BUFF", value, duration: 99 });
+}
 import type { CombatRole } from "@/lib/combat-roles";
 import { getAttackerDamageBonus, getDefenderReduction, getDuelistDamageBonus, getEncouragerBonus, getFlankBypassChance, getFlankDamageBonus, getGuardianReduction, getHealerHealAmount, getOpportunistProfile, splitOpportunistDebuff, describeOpportunistSplit, getSaboteurSuppression, getScoutBonus, getSurvivorReduction } from "@/lib/combat-roles";
 import { debuffResistanceFactor } from "@/lib/personality-combat";
@@ -61,7 +78,7 @@ function damageMultiplier(actor: TowerUnit, target: TowerUnit): number {
   if (actor.role === "FLANK" && ["ENCOURAGER", "OPPORTUNIST", "HEALER"].includes(target.role)) m *= 1.12;
   if (actor.role === "OPPORTUNIST" && instinct > effectiveStat(target, "instinct")) m *= 1.1;
   if (actor.role === "DUELIST") m *= 1 + getDuelistDamageBonus(force, instinct);
-  if (actor.role === "PROVOKER") m *= 0.92;
+  if (actor.role === "PROVOKER") m *= getProvokerDamageMult();
   if (actor.role === "SCOUT") m *= 0.95;
   if (actor.role === "GUARDIAN") m *= 0.9;
   if (actor.role === "HEALER") m *= 0.8;
@@ -182,6 +199,10 @@ export function resolveTowerRound(input: TowerRoundInput): TowerRoundResult {
       const wounded = allies
         .filter((a) => a.id !== actor.id && a.hp > 0 && a.hp < a.maxHp && manhattan(actor, a) <= 3)
         .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+      if (wounded && takeSupportCancel(actor)) {
+        events.push({ unitId: actor.id, targetId: actor.id, kind: "DEBUFF", text: `Um Sabotador inimigo interferiu: a cura de ${actor.name} foi cancelada.` });
+        continue;
+      }
       if (wounded) {
         const enemySabotage = sabotageAgainst(enemies, actor);
         const amount = Math.max(1, Math.round(getHealerHealAmount({
@@ -189,8 +210,10 @@ export function resolveTowerRound(input: TowerRoundInput): TowerRoundResult {
           vitality: effectiveStat(actor, "vitality"),
           level: actor.level,
         }) * (1 - enemySabotage)));
-        wounded.hp = Math.min(wounded.maxHp, wounded.hp + amount);
-        events.push({ unitId: actor.id, targetId: wounded.id, kind: "HEAL", text: `${actor.name} curou ${wounded.name}.`, amount });
+        const healed = resolveHealWithShield(wounded.hp, wounded.maxHp, amount, careShieldOf(wounded));
+        wounded.hp = healed.newHp;
+        if (healed.shieldGained > 0) setCareShield(wounded, healed.shield);
+        events.push({ unitId: actor.id, targetId: wounded.id, kind: "HEAL", text: `${actor.name} curou ${wounded.name}.${healed.shieldGained > 0 ? ` Cura excedente virou escudo de ${healed.shieldGained}.` : ""}`, amount });
         continue;
       }
     }
@@ -224,7 +247,7 @@ export function resolveTowerRound(input: TowerRoundInput): TowerRoundResult {
           events.push({ unitId: actor.id, targetId: defender.id, kind: "BYPASS", text: `${actor.name} flanqueou a zona de ${defender.name}.` });
         }
       } else {
-        const base = actor.role === "ATTACKER" ? 0.62 : 0.78;
+        const base = getDefenderPullChance(actor.role === "ATTACKER");
         const chance = Math.min(0.95, base + (orders.get(defender.id)?.type === "DEFEND" ? 0.2 : 0));
         if (towerRoll(seed, round, actor.id, defender.id) < chance) {
           target = defender;
@@ -239,13 +262,20 @@ export function resolveTowerRound(input: TowerRoundInput): TowerRoundResult {
     const variance = 0.9 + towerRoll(seed, round, actor.id, target.id, "dmg") * 0.2;
     const bestEncourager = allies.filter((u) => u.role === "ENCOURAGER").sort((a, b) => effectiveStat(b, "charisma") - effectiveStat(a, "charisma"))[0];
     const enemySabotage = bestEncourager ? sabotageAgainst(enemies, bestEncourager) : 0;
-    const encourage = (bestEncourager ? getEncouragerBonus(effectiveStat(bestEncourager, "charisma")) : 0) * (1 - enemySabotage);
+    const encourageCancelled = bestEncourager ? takeSupportCancel(bestEncourager) : false;
+    const encourage = encourageCancelled ? 0 : (bestEncourager ? getEncouragerBonus(effectiveStat(bestEncourager, "charisma")) : 0) * (1 - enemySabotage);
     const scout = Math.max(0, ...allies.filter((u) => u.role === "SCOUT").map((u) => getScoutBonus(effectiveStat(u, "agility"), effectiveStat(u, "instinct"))));
     let dmg = Math.max(1, Math.round(base * damageMultiplier(actor, target) * typeMult * variance * (1 + encourage + scout)));
     dmg = Math.round(dmg * (1 - target.shield));
     target.shield = 0;
 
     const before = target.hp;
+    const careShield = careShieldOf(target);
+    if (careShield > 0 && dmg > 0) {
+      const absorbed = Math.min(careShield, dmg);
+      dmg -= absorbed;
+      setCareShield(target, careShield - absorbed);
+    }
     let after = Math.max(0, before - dmg);
     // Sobrevivente resiste a um golpe fatal, uma vez.
     if (after <= 0 && target.role === "SURVIVOR" && !target.survivorUsed) {
@@ -272,6 +302,11 @@ export function resolveTowerRound(input: TowerRoundInput): TowerRoundResult {
         }
         events.push({ unitId: actor.id, targetId: target.id, kind: "DEBUFF", text: `${actor.name} reduziu ${describeOpportunistSplit(split)} de ${target.name} após resistência.`, amount: split.reduce((sum, part) => sum + Math.round(part.pct * 100), 0) });
       }
+    }
+    if (actor.role === "SABOTEUR" && after > 0 && isUpdate1209Live() && isSupportRole(target.role)
+        && towerRoll(seed, round, actor.id, target.id, "sabotage") < getSaboteurProcChance(effectiveStat(actor, "instinct"), effectiveStat(actor, "agility"))) {
+      target.effects.push({ id: `${SUPPORT_CANCEL_PREFIX}${actor.id}:${round}:${target.effects.length}`, label: "Próxima ação de suporte cancelada", kind: "DEBUFF", value: 1, duration: 99 });
+      events.push({ unitId: actor.id, targetId: target.id, kind: "DEBUFF", text: `${actor.name} interferiu: a próxima ação de suporte de ${target.name} será cancelada.` });
     }
     if (before > 0 && after <= 0) {
       events.push({ unitId: actor.id, targetId: target.id, kind: "KO", text: `${target.name} foi derrotado.` });

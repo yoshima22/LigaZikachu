@@ -1,6 +1,7 @@
 "use server";
 
-// Protótipo fechado: toda ação exige ADMIN de plataforma (nunca GM).
+// Fechado a ADMIN até 09/12/2026 00:00 BRT; depois, liberado. Debug e reset diário seguem só para ADMIN.
+import { isUpdate1209Live } from "@/lib/update-2026-12-09";
 import { revalidatePath } from "next/cache";
 import { getSessionUser, isAdmin } from "@/lib/auth/permissions";
 import { getSessionPlayer } from "@/lib/session";
@@ -23,10 +24,15 @@ const PATH = "/combates/desafios-pve";
 
 async function adminPlayer() {
   const user = await getSessionUser();
-  if (!user || !isAdmin(user.role)) throw new Error("Acesso restrito à equipe ADMIN.");
+  if (!user || (!isUpdate1209Live() && !isAdmin(user.role))) throw new Error("Acesso restrito à equipe ADMIN.");
   const player = await getSessionPlayer(user.id);
   if (!player) throw new Error("Perfil não encontrado.");
   return player;
+}
+
+async function isStaff() {
+  const user = await getSessionUser();
+  return Boolean(user && isAdmin(user.role));
 }
 
 async function wrap<T>(fn: () => Promise<T>): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
@@ -44,6 +50,8 @@ export async function pveStateAction() {
 export async function pveStartAction(kind: PveKind, mascotIds: string[], opts: { debug?: boolean; startAt?: number; roles?: Record<string, string>; abilities?: { picks?: Record<string, string>; order?: string[] } } = {}) {
   return wrap(async () => {
     const p = await adminPlayer();
+    const staff = await isStaff();
+    if (!staff) { opts = { ...opts, debug: false, startAt: 0 }; }
     if (kind !== "RESISTENCIA" && kind !== "DOPPELGANGER") throw new Error("Modo inválido.");
     await startRun(p.id, kind, mascotIds, { debug: !!opts.debug, startAt: Number(opts.startAt) || 0, roles: opts.roles, abilities: opts.abilities });
     revalidatePath(PATH);
@@ -83,6 +91,7 @@ export async function pveRankingAction(kind: PveKind | "ALL") {
 
 export async function pveResetTodayAction() {
   return wrap(async () => {
+    if (!(await isStaff())) throw new Error("Acesso restrito à equipe ADMIN.");
     await adminResetToday((await adminPlayer()).id);
     revalidatePath(PATH);
   });

@@ -3,6 +3,8 @@
  * Uma luta por chamada, em transação com lock por jogador. Nada é gravado em
  * arena_battles (gargalo conhecido); o estado da run vive em pve_challenge_runs.
  */
+import { UPDATE_1209_AT_MS } from "@/lib/update-2026-12-09";
+import { susCostFor } from "@/lib/supporter-benefits";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { brtDayKey } from "@/lib/arena-neutralization";
@@ -153,7 +155,7 @@ export async function getPveState(playerId: string) {
     maxMegas: BATTLE_MAX_MEGAS,
     runsToday: todayRuns,
     dailyRuns: PVE_CONFIG.dailyRuns,
-    susCost: ARENA_Z_CONFIG.susCost,
+    susCost: await susCostFor(playerId, ARENA_Z_CONFIG.susCost),
     scout,
     nextReward,
     nextIsElite,
@@ -530,7 +532,8 @@ export type RankingEntry = {
 /** Top 20 jogadores, cada um com a sua melhor run (reais: sem debug nem treino). */
 export async function getPveRanking(kind: PveKind | "ALL", viewerId?: string): Promise<RankingEntry[]> {
   const runs = await prisma.pveChallengeRun.findMany({
-    where: { status: "ENDED", debug: false, practice: false, score: { gt: 0 }, ...(kind === "ALL" ? {} : { kind }) },
+    // Ranking zerado na abertura (09/12/2026): só entram runs encerradas depois da liberação.
+    where: { status: "ENDED", debug: false, practice: false, score: { gt: 0 }, endedAt: { gte: new Date(UPDATE_1209_AT_MS) }, ...(kind === "ALL" ? {} : { kind }) },
     orderBy: { score: "desc" },
     take: 300,
     select: { id: true, playerId: true, kind: true, outcome: true, score: true, battles: true, doppelWins: true, settledCoins: true, endedAt: true, mascotIds: true, fightLog: true },

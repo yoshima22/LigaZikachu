@@ -119,6 +119,8 @@ export default async function LaboratorioPage() {
       initialCoinBalance={data.coinBalance}
       analysisCost={data.analysisCost}
       canUseRarityMachine={data.canUseRarityMachine}
+      keepStatsCost={data.keepStatsCost}
+      keepStatsEnabled={data.keepStatsEnabled}
     />
   );
 }

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { isUpdate1209Live } from "@/lib/update-2026-12-09";
 import { getSessionUser, isAdmin } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/prisma";
 import { BF_INVITE_IMAGE, BF_PRIZE_LC, bfActive, bfDrawIfDue, bfSummary } from "@/lib/black-friday";
@@ -11,6 +13,8 @@ const dt = (d: Date) => d.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo
 export default async function BlackFridayPage() {
   await bfDrawIfDue().catch((e) => console.error("[BlackFriday] sorteio", e));
   const user = await getSessionUser();
+  // A partir de 09/12/2026 a página existe só para a equipe.
+  if (isUpdate1209Live() && !(user && isAdmin(user.role))) redirect("/dashboard");
   const player = user ? await prisma.player.findUnique({ where: { userId: user.id }, select: { id: true } }) : null;
   const [summary, mine] = await Promise.all([
     bfSummary(),

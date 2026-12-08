@@ -86,6 +86,8 @@ interface Props {
   initialCoinBalance: number;
   analysisCost: number;
   canUseRarityMachine: boolean;
+  keepStatsCost?: number;
+  keepStatsEnabled?: boolean;
 }
 
 // ── Guide section ─────────────────────────────────────────────────────────────
@@ -126,7 +128,7 @@ function calcSlotDust(slots: LabMascot[]): { total: number; breakdown: { mascot:
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
-export function LabClient({ initialDust, initialMascots, initialWeeklyUsage, initialMonthlyUsage, weeklyEvolutionStone, limits, costs, monthlyCosts, initialFoodTrades, initialCoinBalance, analysisCost, canUseRarityMachine }: Props) {
+export function LabClient({ initialDust, initialMascots, initialWeeklyUsage, initialMonthlyUsage, weeklyEvolutionStone, limits, costs, monthlyCosts, initialFoodTrades, initialCoinBalance, analysisCost, canUseRarityMachine, keepStatsCost, keepStatsEnabled }: Props) {
   const [tab, setTab] = useState<"recycle" | "shop" | "analyze" | "caotico" | "machine">("recycle");
   const [machineIds, setMachineIds] = useState<string[]>([]);
   const rerollOpen = Date.now() < new Date("2026-08-27T00:00:00-03:00").getTime();
@@ -350,6 +352,8 @@ export function LabClient({ initialDust, initialMascots, initialWeeklyUsage, ini
       {tab === "machine" && (
         <RarityMachine
           isAdmin={canUseRarityMachine}
+          keepStatsCost={keepStatsCost}
+          keepStatsEnabled={keepStatsEnabled}
           mascots={mascots}
           dust={dust}
           onSelfGrant={(n) => setDust((d) => d + n)}

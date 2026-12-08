@@ -1,4 +1,5 @@
 import { canSelectTrainingStance } from "./training-journey-state";
+import { isUpdate1209Live } from "./update-2026-12-09";
 
 export const COMBAT_ROLE_VALUES = [
   "DEFENDER",
@@ -30,7 +31,12 @@ export function scaleCombatRoleEffect(stat: number, minimum: number, maximum: nu
   return minimum + (maximum - minimum) * ratio;
 }
 
-export function getDefenderReduction(vitality: number) { return scaleCombatRoleEffect(vitality, 0.08, 0.35); }
+export function getDefenderReduction(vitality: number) { return isUpdate1209Live() ? scaleCombatRoleEffect(vitality, 0.15, 0.40) : scaleCombatRoleEffect(vitality, 0.08, 0.35); }
+/** Chance de o Defensor puxar o ataque inimigo (metade do valor antigo a partir de 09/12). */
+export function getDefenderPullChance(attackerIsAttacker: boolean) {
+  const base = attackerIsAttacker ? 0.62 : 0.78;
+  return isUpdate1209Live() ? base / 2 : base;
+}
 export function getAttackerDamageBonus(force: number) { return scaleCombatRoleEffect(force, 0.08, 0.26); }
 export function getFlankDamageBonus(agility: number) { return scaleCombatRoleEffect(agility, 0.04, 0.18); }
 export function getFlankBypassChance(agility: number) { return scaleCombatRoleEffect(agility, 0.35, 0.82); }
@@ -39,11 +45,37 @@ export function getGuardianIntercept(vitality: number, charisma: number) { retur
 export function getGuardianReduction(vitality: number) { return scaleCombatRoleEffect(vitality, 0.05, 0.20); }
 export function getDuelistDamageBonus(force: number, instinct: number) { return scaleCombatRoleEffect((force + instinct) / 2, 0.06, 0.18); }
 export function getSaboteurSuppression(instinct: number, agility: number) { return scaleCombatRoleEffect((instinct + agility) / 2, 0.15, 0.40); }
-export function getSaboteurProcChance(instinct: number, agility: number) { return scaleCombatRoleEffect((instinct + agility) / 2, 0.18, 0.55); }
+export function getSaboteurProcChance(instinct: number, agility: number) { return isUpdate1209Live() ? scaleCombatRoleEffect((instinct + agility) / 2, 0.05, 0.12) : scaleCombatRoleEffect((instinct + agility) / 2, 0.18, 0.55); }
 export function getScoutBonus(agility: number, instinct: number) { return scaleCombatRoleEffect((agility + instinct) / 2, 0, 0.08); }
-export function getProvokerChance(charisma: number, instinct: number) { return scaleCombatRoleEffect((charisma + instinct) / 2, 0.20, 0.55); }
-export function getSpecialistDamageBonus(bestStat: number) { return scaleCombatRoleEffect(bestStat, 0.06, 0.20); }
+export function getProvokerChance(charisma: number, instinct: number) { return isUpdate1209Live() ? scaleCombatRoleEffect((charisma + instinct) / 2, 0.35, 0.75) : scaleCombatRoleEffect((charisma + instinct) / 2, 0.20, 0.55); }
+/** Multiplicador do golpe redirecionado ao Provocador (dano recebido por ele). */
+export function getProvokerRedirectMult() { return isUpdate1209Live() ? 0.88 : 0.92; }
+/** Multiplicador do dano que o próprio Provocador causa. */
+export function getProvokerDamageMult() { return isUpdate1209Live() ? 0.85 : 0.92; }
+export function getSpecialistDamageBonus(bestStat: number) { return isUpdate1209Live() ? scaleCombatRoleEffect(bestStat, 0.13, 0.30) : scaleCombatRoleEffect(bestStat, 0.06, 0.20); }
 export function getSurvivorReduction(vitality: number) { return scaleCombatRoleEffect(vitality, 0, 0.15); }
+/** Fração de HP abaixo da qual o Sobrevivente ativa seus efeitos. */
+export function getSurvivorThreshold() { return isUpdate1209Live() ? 0.35 : 0.30; }
+
+/** Escudo máximo do Cuidador (fração do HP máximo do curado) quando a cura excede o HP. */
+export const HEALER_OVERHEAL_SHIELD_CAP = 0.10;
+/**
+ * Cura com sobra: a parte que passa do HP máximo vira escudo (até 10% do HP máximo,
+ * acumulado). Antes de 09/12 a sobra é descartada.
+ */
+export function resolveHealWithShield(currentHp: number, maxHp: number, heal: number, currentShield = 0) {
+  const newHp = Math.min(maxHp, currentHp + heal);
+  if (!isUpdate1209Live()) return { newHp, shield: currentShield, shieldGained: 0 };
+  const overflow = Math.max(0, currentHp + heal - maxHp);
+  const cap = Math.round(maxHp * HEALER_OVERHEAL_SHIELD_CAP);
+  const shield = Math.min(cap, currentShield + overflow);
+  return { newHp, shield, shieldGained: shield - currentShield };
+}
+/** Absorve dano com o escudo; devolve dano restante e escudo restante. */
+export function absorbWithShield(damage: number, shield: number) {
+  const absorbed = Math.min(shield, Math.max(0, damage));
+  return { damage: damage - absorbed, shield: shield - absorbed, absorbed };
+}
 
 /**
  * Oportunista: todo ataque aplica o debuff (sem chance). A redução total vem do Instinto,
@@ -101,7 +133,7 @@ export const COMBAT_ROLE_LABELS: Record<CombatRole, string> = {
   UNSHAKABLE: "Inabalável", FORTRESS: "Fortaleza", ACCUMULATOR: "Acumulador", EXPLOSIVE: "Explosivo", TRAPPER: "Armadilheiro",
 };
 
-export const COMBAT_ROLE_DESCRIPTIONS: Record<CombatRole, string> = {
+const BASE_ROLE_DESCRIPTIONS: Record<CombatRole, string> = {
   DEFENDER: "Atributo direto: Vitalidade. Até 250, escala de 8% a 35% de redução de dano. Atrai 78% dos ataques, ou 62% quando o agressor é Atacante.",
   ATTACKER: "Atributo direto: Força. Até 250, escala de +8% a +26% de dano e recebe mais +15% contra Defensores.",
   FLANK: "Atributo direto: Agilidade. Até 250, escala de +4% a +18% de dano e de 35% a 82% de chance de furar a defesa; causa +12% contra suportes.",
@@ -130,15 +162,39 @@ export const COMBAT_ROLE_DESCRIPTIONS: Record<CombatRole, string> = {
   TRAPPER: "No início dos rounds 3 e 5, bloqueia somente as ativações bônus de postura da equipe inimiga durante aquele round. Instinto e Agilidade não alteram os rounds nem a duração; não remove buffs que já estavam ativos e não impede ataques normais.",
 };
 
+/** Textos revisados na atualização de 09/12/2026; valem a partir da virada. */
+const UPDATE_1209_ROLE_DESCRIPTIONS: Partial<Record<CombatRole, string>> = {
+  DEFENDER: "Atributo direto: Vitalidade. Até 250, escala de 15% a 40% de redução de dano. Atrai 39% dos ataques, ou 31% quando o agressor é Atacante.",
+  SABOTEUR: "Atributos diretos: Instinto e Agilidade. Pela média dos dois até 250, reduz de 15% a 40% a eficácia do suporte inimigo. Ao atacar um suporte (Provocador, Encorajador ou Cuidador), tem de 5% a 12% de chance de interferir e cancelar a próxima ação de suporte dele. Dois Sabotadores acumulam cancelamentos.",
+  HEALER: "Atributos diretos: Carisma, Vitalidade e nível. Cura individualmente o aliado vivo ferido de menor HP em (35% do Carisma + 25% da Vitalidade + nível) × 2,5. O número de curas também escala com os atributos. A cura que passa do HP máximo vira escudo de até 10% do HP máximo do curado (o Sabotador reduz a cura e, com ela, o escudo).",
+  PROVOKER: "Atributos diretos: Carisma e Instinto. Pela média dos dois até 250, escala de 35% a 75% de chance de redirecionar ataques, reduzindo o golpe em 12%. Causa 15% menos dano.",
+  SPECIALIST: "Atributo direto: o maior entre Força, Agilidade, Instinto, Vitalidade e Carisma. Recebe de +13% a +30% de dano.",
+  SURVIVOR: "Atributos diretos: Vitalidade e Instinto. Reduz até 15% do dano; abaixo de 35% de HP ganha +15% de dano e mais 25% de redução, além de sobreviver uma vez com 1 HP.",
+  EXECUTOR: "Usa a média de Força e Agilidade (até 250): ela define o limiar de execução de 10% a 25% do HP máximo do alvo. Uma vez por round, se um inimigo estiver nesse limiar antes do dano, o golpe reduz seu HP a zero; Sobrevivente e Dramático ainda podem impedir o K.O.",
+  ARTILLERY: "No primeiro ataque direto de cada round, atinge o alvo normal e causa dano secundário a outro inimigo vivo com menor HP. A média de Força e Agilidade até 250 define 10% a 25% do dano final do golpe; o segundo impacto não rebate, não recalcula tipo e não ativa outra postura.",
+};
+
+// Getters: o texto muda sozinho na virada, sem depender de quando o módulo foi carregado.
+export const COMBAT_ROLE_DESCRIPTIONS = (() => {
+  const out = {} as Record<CombatRole, string>;
+  for (const role of COMBAT_ROLE_VALUES) {
+    Object.defineProperty(out, role, {
+      enumerable: true,
+      get: () => (isUpdate1209Live() ? UPDATE_1209_ROLE_DESCRIPTIONS[role] : undefined) ?? BASE_ROLE_DESCRIPTIONS[role],
+    });
+  }
+  return out;
+})();
+
 export const COMBAT_ROLE_OPTIONS = COMBAT_ROLE_VALUES.map((value) => ({
   value,
   label: COMBAT_ROLE_LABELS[value],
-  description: COMBAT_ROLE_DESCRIPTIONS[value],
+  get description() { return COMBAT_ROLE_DESCRIPTIONS[value]; },
 }));
 
-export function getExecutorThreshold(force: number, agility: number) { return scaleCombatRoleEffect((force + agility) / 2, 0.05, 0.20); }
+export function getExecutorThreshold(force: number, agility: number) { return isUpdate1209Live() ? scaleCombatRoleEffect((force + agility) / 2, 0.10, 0.25) : scaleCombatRoleEffect((force + agility) / 2, 0.05, 0.20); }
 export function getBloodthirstyLifeSteal(force: number, vitality: number) { return scaleCombatRoleEffect((force + vitality) / 2, 0.05, 0.20); }
-export function getArtillerySplashPct(force: number, agility: number) { return scaleCombatRoleEffect((force + agility) / 2, 0.07, 0.11); }
+export function getArtillerySplashPct(force: number, agility: number) { return isUpdate1209Live() ? scaleCombatRoleEffect((force + agility) / 2, 0.10, 0.25) : scaleCombatRoleEffect((force + agility) / 2, 0.07, 0.11); }
 export function getCorrosiveWoundPct(force: number, instinct: number) { return scaleCombatRoleEffect((force + instinct) / 2, 0.30, 0.60); }
 export function getStrategistAgilityPct(instinct: number, agility: number) { return scaleCombatRoleEffect((instinct + agility) / 2, 0.01, 0.02); }
 export function getAccumulatorDamagePct(force: number, agility: number) { return scaleCombatRoleEffect((force + agility) / 2, 0.15, 0.35); }

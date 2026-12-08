@@ -8,6 +8,10 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { UPDATE_1209_AT_MS } from "@/lib/update-2026-12-09";
+
+// Atualização 09/12/2026: Emboar-Mega e Scolipede-Mega entram no jogo na virada.
+const NEW_MEGA_IDS = [10286, 10288];
 
 function isAuthorized(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -30,8 +34,16 @@ export async function GET(req: NextRequest) {
     },
   });
 
+  // Janela única: só liga no disparo da virada (um admin que desligar depois não é sobrescrito).
+  let megasEnabled = 0;
+  const now = Date.now();
+  if (now >= UPDATE_1209_AT_MS - 10 * 60_000 && now < UPDATE_1209_AT_MS + 12 * 3_600_000) {
+    megasEnabled = (await prisma.eggPokemonToggle.updateMany({ where: { pokemonId: { in: NEW_MEGA_IDS }, disabled: true }, data: { disabled: false } })).count;
+  }
+
   return NextResponse.json({
     ok: true,
+    megasEnabled,
     resetCount: result.count,
     resetAt: new Date().toISOString(),
   });

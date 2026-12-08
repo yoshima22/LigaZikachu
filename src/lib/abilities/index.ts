@@ -1,5 +1,6 @@
 // Habilidades passivas dos mascotes (vindas da Pokédex) adaptadas ao combate.
 // Os dados vêm de data.generated.ts (gerado da planilha de balanceamento).
+import { isUpdate1209Live } from "@/lib/update-2026-12-09";
 import { ABILITIES, ABILITY_EFFECTS, SPECIES_ABILITIES } from "./data.generated";
 import { TYPE_LABELS_PT } from "@/lib/mascot-data";
 import { COMBAT_ROLE_STAT_CAP } from "@/lib/combat-roles";
@@ -54,6 +55,15 @@ export type AbilityInfo = {
 const cache = new Map<string, AbilityInfo | null>();
 
 export function getAbilityInfo(slug: string | null | undefined): AbilityInfo | null {
+  const info = baseAbilityInfo(slug);
+  if (!info || !isUpdate1209Live()) return info;
+  // Revisões de 09/12/2026.
+  if (info.slug === "regenerator") return { ...info, activations: 2, min: 0.10, max: 0.25 };
+  if (info.slug === "multitype") return { ...info, extra: "Golpes super efetivos causam +10% de dano, mas os super efetivos recebidos causam +5% a mais." };
+  return info;
+}
+
+function baseAbilityInfo(slug: string | null | undefined): AbilityInfo | null {
   if (!slug) return null;
   if (cache.has(slug)) return cache.get(slug)!;
   const def = ABILITIES[slug];
