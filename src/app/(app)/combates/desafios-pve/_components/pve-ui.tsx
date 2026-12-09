@@ -18,6 +18,12 @@ export function PveStyles() {
       @keyframes pveGrowX { from { transform: scaleX(0) } to { transform: scaleX(1) } }
       @keyframes pveGrow { from { transform: scaleY(0) } to { transform: scaleY(1) } }
       @keyframes pveCount { from { opacity: 0; transform: translateY(8px) scale(.9) } to { opacity: 1; transform: none } }
+      /* Celular: textos de 9-11px ficavam ilegíveis; sobe a escala sem mexer no desktop. */
+      @media (max-width: 639px) {
+        .pve-anim [class*="text-[9px]"] { font-size: 11px !important }
+        .pve-anim [class*="text-[10px]"] { font-size: 12px !important }
+        .pve-anim [class*="text-[11px]"] { font-size: 12.5px !important }
+      }
       @media (prefers-reduced-motion: reduce) { .pve-anim, .pve-anim * { animation: none !important; transition: none !important } }
     `}</style>
   );

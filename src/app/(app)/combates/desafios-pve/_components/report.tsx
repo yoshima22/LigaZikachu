@@ -64,7 +64,7 @@ export function RunReport({ fights, summary, compact = false }: { fights: FightL
       {/* Moedas por luta: mostra a curva de ganho e onde estavam os clones */}
       <div className="rounded-2xl border border-white/10 bg-black/30 p-3">
         <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-slate-400">Moedas por batalha · coluna da direita = debuff da equipe · máx. −{Math.round(t.debuff * 100)}%</p>
-        <div className="space-y-[3px]">
+        <div className="-mx-1 overflow-x-auto px-1 pb-1"><div className="min-w-[400px] space-y-[3px]">
           {fights.slice(fPage * 10, fPage * 10 + 10).map((f, i) => (
             <div key={f.n} className="relative h-6 overflow-hidden rounded bg-slate-800/60">
               <div className={`absolute inset-y-0 left-0 origin-left rounded ${f.won ? (f.elite ? "bg-amber-300/70" : f.clone ? "bg-fuchsia-500/60" : "bg-emerald-500/55") : "bg-rose-500/60"}`} style={{ width: `${f.won ? Math.max(6, (f.coins / t.maxCoins) * 100) : 100}%`, animation: `pveGrowX .5s ease-out ${Math.min(i, 30) * 20}ms both` }} />
@@ -76,7 +76,7 @@ export function RunReport({ fights, summary, compact = false }: { fights: FightL
               </div>
             </div>
           ))}
-        </div>
+        </div></div>
         <Pager page={fPage} pages={Math.ceil(fights.length / 10)} onPage={setFPage} className="mt-2" />
         <div className="mt-1 flex flex-wrap gap-3 text-[10px] text-slate-500"><span><b className="text-emerald-400">■</b> vitória</span><span><b className="text-fuchsia-400">■</b> clone</span><span><b className="text-amber-300">■</b> clone de elite</span><span><b className="text-rose-500">■</b> derrota</span></div>
       </div>

@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { useMemo, useState, useTransition } from "react";
 import { Film, Flag, Swords } from "lucide-react";
 import { ModernReplayModal } from "@/components/replay/modern-replay-modal";
+import { BattleAnimationModal, type AnimTurn, type MascotInfo } from "@/app/(app)/arena-z/_components/arena-z-buttons";
 import { buildModernReplay } from "@/lib/replay-modern";
 import { getCombatRoleLabel, normalizeCombatRole } from "@/lib/combat-roles";
 import { PVE_CONFIG } from "@/lib/pve-challenge/config";
@@ -44,6 +45,34 @@ export function RunStage({
     // Imagens customizadas (e shiny) entram no canvas no lugar do sprite padrão.
     data.teams = data.teams.map((c) => (r.sprites[c.id] ? { ...c, sprite: r.sprites[c.id] } : c));
     return data;
+  }, [fight]);
+
+  // Estilo do replay: preferência do perfil (clássico por padrão); dá para alternar na hora.
+  const [replayModern, setReplayModern] = useState(() => {
+    try { return localStorage.getItem("zc:replayStyle") === "modern"; } catch { return false; }
+  });
+  // Mesmo log, no formato do replay clássico (o mesmo da Arena Z).
+  const classic = useMemo(() => {
+    if (!fight) return null;
+    const r = fight.replay;
+    const toInfo = (list: typeof r.lineA, lv: { level: number }[]): MascotInfo[] => list.map((m, i) => ({
+      id: m.id, pokemonId: m.pokemonId ?? 0, name: m.name ?? "?", level: lv[i]?.level ?? 0, maxHp: m.maxHp ?? 1, slot: m.ability?.slot,
+      ability: m.ability ? { slug: m.ability.slug, state: (m.ability.state ?? "NONE") as "ACTIVE" | "REDUCED" | "OFF" | "NONE", factor: m.ability.factor ?? 0, reason: m.ability.reason ?? null } : null,
+    }));
+    const mine = toInfo(r.lineA, fight.mine);
+    const theirs = toInfo(r.lineB, fight.theirs);
+    const all = new Map([...mine, ...theirs].map((m) => [m.id, m]));
+    const mineIds = new Set(mine.map((m) => m.id));
+    const turns: AnimTurn[] = r.log.map((t) => ({
+      turn: t.turn, action: t.action, hpAfter: t.targetHpAfter,
+      attackerId: t.actorId, attackerName: all.get(t.actorId)?.name ?? "?", attackerPokemonId: all.get(t.actorId)?.pokemonId ?? 0,
+      defenderId: t.targetId, defenderName: all.get(t.targetId)?.name ?? "?", defenderPokemonId: all.get(t.targetId)?.pokemonId ?? 0,
+      damage: t.damage, advantageApplied: !!t.advantageApplied, isPlayerAttacker: mineIds.has(t.actorId),
+      actorRole: t.actorRole, targetRole: t.targetRole, effect: t.effect, attackerType: t.attackerType,
+      typeStep: t.typeStep, typeDelta: t.typeDelta, critical: t.critical, guardianIntercept: t.guardianIntercept ?? null,
+      debuffEvents: (t.debuffEvents ?? undefined) as unknown[] | undefined,
+    }));
+    return { turns, mine, theirs };
   }, [fight]);
 
   const onFight = () => start(async () => {
@@ -170,12 +199,25 @@ export function RunStage({
 
       {/* Portal: o modal é fixed e os painéis animados (transform) o encolhiam para dentro do card. */}
       {replayOpen && replay && fight && typeof document !== "undefined" && createPortal(
-        <ModernReplayModal
-          data={replay}
-          title={`Batalha ${fight.number} — ${fight.botName}`}
-          subtitle={`${theme.title}${fight.doppel ? " · clone" : ""}`}
-          onClose={() => setReplayOpen(false)}
-        />,
+        replayModern ? (
+          <ModernReplayModal
+            data={replay}
+            title={`Batalha ${fight.number} — ${fight.botName}`}
+            subtitle={`${theme.title}${fight.doppel ? " · clone" : ""}`}
+            onClose={() => setReplayOpen(false)}
+            onUseClassic={() => setReplayModern(false)}
+          />
+        ) : classic && (
+          <BattleAnimationModal
+            turns={classic.turns}
+            playerMascots={classic.mine}
+            botMascots={classic.theirs}
+            playerTeamName={fight.replay.sideA}
+            botName={fight.replay.sideB}
+            onFinish={() => setReplayOpen(false)}
+            onUseModern={() => setReplayModern(true)}
+          />
+        ),
         document.body,
       )}
     </div>
@@ -223,13 +265,13 @@ function NextBattle({ state, theme }: { state: State; theme: ModeTheme }) {
           ) : (
             <>
               <p className="mt-1 text-xs text-slate-300">Equipe de outro jogador, com espécies, níveis, habilidades e posturas originais. Poder ≈ <b className="text-white">{sc.powerPct}%</b> do seu. Se achar arriscado, você ainda pode <b>desistir e resgatar</b> o banco (taxa de {Math.round(PVE_CONFIG.quitFeePct * 100)}%).</p>
-              <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-6">
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
                 {sc.team.map((m, i) => (
                   <div key={i} className="rounded-lg border border-white/10 bg-black/30 p-1.5 text-center">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={m.sprite} alt={m.name} className="mx-auto h-12 w-12 object-contain" style={{ imageRendering: "pixelated" }} />
-                    <p className="truncate text-[10px] font-bold text-white">{m.name}</p>
-                    <p className="text-[9px] text-slate-400">Nv. {m.level} · {getCombatRoleLabel(normalizeCombatRole(m.role))}</p>
+                    <p className="break-words text-xs font-bold leading-tight text-white sm:truncate sm:text-[10px]">{m.name}</p>
+                    <p className="text-[11px] text-slate-300 sm:text-[9px] sm:text-slate-400">Nv. {m.level} · {getCombatRoleLabel(normalizeCombatRole(m.role))}</p>
                   </div>
                 ))}
               </div>

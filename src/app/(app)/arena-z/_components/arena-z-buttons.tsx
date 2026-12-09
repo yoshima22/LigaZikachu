@@ -99,7 +99,7 @@ type BotBattleResult = NonNullable<Awaited<ReturnType<typeof runBotBattleAction>
 type ArenaPveBatchReport = NonNullable<Awaited<ReturnType<typeof runArenaPveBatchAction>>["reports"]>;
 type ArenaStaleNotice = NonNullable<Awaited<ReturnType<typeof lockBotAction>>["stale"]>;
 
-type AnimTurn = {
+export type AnimTurn = {
   turn: number;
   action?: "ATTACK" | "DEFEND" | "HEAL" | "ABILITY";
   hpAfter?: number;
@@ -124,7 +124,7 @@ type AnimTurn = {
 };
 
 type MascotAbility = { slug: string; state: "ACTIVE" | "REDUCED" | "OFF" | "NONE"; factor: number; reason: string | null };
-type MascotInfo = { id: string; pokemonId: number; name: string; level: number; maxHp: number; slot?: number; ability?: MascotAbility | null };
+export type MascotInfo = { id: string; pokemonId: number; name: string; level: number; maxHp: number; slot?: number; ability?: MascotAbility | null };
 
 // ── Animação de combate ───────────────────────────────────────────────────────
 function HpBar({ current, max, playbackRate = 1 }: { current: number; max: number; playbackRate?: number }) {
@@ -221,13 +221,15 @@ function MascotPanel({
   );
 }
 
-function BattleAnimationModal({
+/** Replay clássico (reutilizado pelos Desafios PvE). `onUseModern` troca o botão "Moderno" interno por um controle do pai. */
+export function BattleAnimationModal({
   turns,
   playerMascots,
   botMascots,
   playerTeamName,
   botName,
   onFinish,
+  onUseModern,
 }: {
   turns: AnimTurn[];
   playerMascots: MascotInfo[];
@@ -235,12 +237,14 @@ function BattleAnimationModal({
   playerTeamName: string;
   botName: string;
   onFinish: () => void;
+  onUseModern?: () => void;
 }) {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [phase, setPhase] = useState<"wait" | "attack" | "hit" | "recover">("wait");
   const [playbackRate, setPlaybackRate] = useState<1 | 2 | 4>(1);
   const [isPaused, setIsPaused] = useState(false);
   const [mode, setMode] = useState<"classic" | "modern">(() => {
+    if (onUseModern) return "classic";
     try { return localStorage.getItem("zc:replayStyle") === "modern" ? "modern" : "classic"; } catch { return "classic"; }
   });
   const canModern = turns.length > 0 && playerMascots.length > 0 && botMascots.length > 0;
@@ -420,7 +424,7 @@ function BattleAnimationModal({
                 </button>
               ))}
               {canModern && (
-                <button type="button" onClick={() => setMode("modern")} title="Assistir no modo animado"
+                <button type="button" onClick={() => (onUseModern ? onUseModern() : setMode("modern"))} title="Assistir no modo animado"
                   className="ml-1 h-7 shrink-0 rounded-lg border border-cyan-400/40 bg-cyan-500/10 px-2 text-[10px] font-bold text-cyan-200 hover:bg-cyan-500/20">
                   🎬 Moderno
                 </button>
