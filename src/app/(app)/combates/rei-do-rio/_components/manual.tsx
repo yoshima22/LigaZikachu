@@ -90,7 +90,7 @@ export function Manual({ cfg }: { cfg: Cfg }) {
             {cfg.hpMultiplier !== 1 && <li>Neste evento o HP máximo dos mascotes é <B>multiplicado por {cfg.hpMultiplier}</B> (só aqui), para as lutas durarem mais e o time não ser varrido em poucos golpes.</li>}
             <li>A luta é automática, com o motor de combate das arenas: ordem por Agilidade, posturas, vantagem de tipo, personalidade e <B>habilidades passivas</B>.</li>
             <li><B>Não existe substituição no meio da luta.</B> Quando um mascote cai, o lugar dele fica vazio até o fim do combate.</li>
-            <li>{limited ? <>O combate dura no máximo <B>{cfg.maxRounds} rodadas</B>. Se ninguém for eliminado até lá, vence quem tem mais HP total somado.</> : <>O combate termina quando um dos lados fica sem mascotes em pé. Se estourar o limite de rodadas do motor, vence quem tem mais HP total somado.</>}</li>
+            <li>{limited ? <>O combate dura no máximo <B>{cfg.maxRounds} rodadas</B>. Se ninguém for eliminado até lá, vence quem fez <B>mais pontos no combate</B> (dano, KOs, suporte e resistência; o bônus de vitória não conta). O replay mostra o placar.</> : <>O combate termina quando um dos lados fica sem mascotes em pé. Se estourar o limite de rodadas do motor, vence quem fez mais pontos no combate.</>}</li>
             <li>Buffs e debuffs do combate (Encorajador, Oportunista, etc.) valem <B>só naquela luta</B>; não ficam para a próxima.</li>
           </ul>
           <h3 className="pt-2 font-black text-white">Entre um combate e outro</h3>

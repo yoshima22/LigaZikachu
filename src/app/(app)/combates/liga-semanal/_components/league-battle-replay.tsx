@@ -258,6 +258,7 @@ export function LeagueBattleReplayModal({
   arenaBg,
   arenaTv,
   defaultSpeed = 1,
+  resultNote,
 }: {
   playerAName: string;
   playerBName: string;
@@ -283,6 +284,8 @@ export function LeagueBattleReplayModal({
   arenaTv?: { name: string; points: number }[];
   /** Velocidade inicial do replay clássico (1, 2 ou 4). */
   defaultSpeed?: 1 | 2 | 4;
+  /** Explicação de como o resultado foi decidido (mostrada ao fim do replay). */
+  resultNote?: string;
 }) {
   const [mode, setMode] = useState<ReplayStyle>(() => defaultStyle ?? preferredReplayStyle());
   const canModern = towerReplayCanUseModern(replay.length, lineupA.length, lineupB.length, reserveLineupA.length);
@@ -381,7 +384,7 @@ export function LeagueBattleReplayModal({
     return (
       <ModernReplayModal
         title={`${playerAName} × ${playerBName}`}
-        subtitle="Replay animado"
+        subtitle={resultNote ? `Replay animado · ${resultNote}` : "Replay animado"}
         data={modernData}
         onClose={onFinish}
         onUseClassic={() => setMode("classic")}
@@ -526,6 +529,7 @@ export function LeagueBattleReplayModal({
               <div>
                 <p className="text-lg font-bold text-[#FFCB05]">🏁 Batalha Encerrada!</p>
                 <p className="text-xs text-slate-400 mt-1">{resultText}</p>
+                {resultNote && <p className="mx-auto mt-2 max-w-md rounded-lg border border-amber-300/25 bg-amber-300/10 px-3 py-2 text-xs text-amber-100">{resultNote}</p>}
               </div>
             ) : (
               <p className="text-sm text-slate-500">Preparando batalha...</p>

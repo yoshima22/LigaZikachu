@@ -17,8 +17,18 @@ import { ReiIntro } from "./rei-intro";
 import { Manual } from "./manual";
 import { BoxesView } from "./boxes-view";
 import { InviteModal } from "@/app/(app)/amigo-oculto/_components/invite-modal";
+import { fmtPts } from "@/lib/rei-do-rio/config";
 import { REI_ASSETS } from "@/lib/rei-do-rio/assets";
 import { MascotRanking, ScoringExplainer, StandingsTable, TeamsGrid } from "./stats-views";
+
+function decisionNote(r: { playerAName: string; playerBName: string; decision: { kind: string; rounds: number; pointsA: number; pointsB: number } }) {
+  const { kind, rounds, pointsA, pointsB } = r.decision;
+  const placar = `${r.playerAName} ${fmtPts(pointsA)} × ${fmtPts(pointsB)} ${r.playerBName}`;
+  if (kind === "points") return `Ninguém foi eliminado em ${rounds} rodadas, então venceu quem fez mais pontos no combate (dano, KOs, suporte e resistência; o bônus de vitória não entra). Pontos: ${placar}.`;
+  if (kind === "hp") return `Ninguém foi eliminado em ${rounds} rodadas. Nos combates anteriores à regra de pontos, vencia quem tinha mais HP total somado. Pontos do combate: ${placar}.`;
+  if (kind === "walkover") return "Um dos lados não tinha mascotes em condições de lutar.";
+  return `Um dos lados ficou sem mascotes em pé. Pontos do combate: ${placar}.`;
+}
 
 type Tab = "evento" | "equipe" | "ranking" | "mascotes" | "equipes" | "batalhas" | "relatorio" | "caixas" | "manual" | "admin";
 const TABS: { key: Tab; label: string; icon: string }[] = [
@@ -305,7 +315,7 @@ export function ReiClient({ editions: initialEditions, banner = null, isAdmin = 
           playerAName={replay.playerAName} playerBName={replay.playerBName} playerAId={replay.playerAId} winnerId={replay.winnerId} isDraw={replay.isDraw}
           replay={replay.replay} playerASurvivors={replay.survivorsA} playerBSurvivors={replay.survivorsB}
           specialRule={replay.modifiers.length ? { name: "Equilíbrio do Rei do Rio", description: replay.modifiers.join(" · ") } : null}
-          lineupA={replay.lineupA} lineupB={replay.lineupB} onFinish={() => setReplay(null)} defaultSpeed={2}
+          lineupA={replay.lineupA} lineupB={replay.lineupB} onFinish={() => setReplay(null)} defaultSpeed={2} resultNote={decisionNote(replay)}
           arenaBg="https://fwxqywivezsixamietps.supabase.co/storage/v1/object/public/assets/arenas/rei-do-rio-v1.webp"
         />
       )}

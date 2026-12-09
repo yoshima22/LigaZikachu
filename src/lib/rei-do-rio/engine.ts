@@ -31,6 +31,8 @@ export type SideSummary = {
 };
 export type MatchSummary = {
   roundIndex: number; dayIndex: number; rounds: number; winner: "A" | "B" | "DRAW"; exhausted: "A" | "B" | "BOTH" | null;
+  /** Como o combate foi decidido. Ausente nos combates antigos (limite de rodadas decidido por HP total). */
+  decidedBy?: "elimination" | "points";
   A: SideSummary; B: SideSummary | null;
 };
 export type MatchOutcome = {
@@ -117,6 +119,7 @@ export function runMatch(a: Runtime, b: Runtime, ctx: { roundIndex: number; dayI
   let rounds = 0;
   let winner: "A" | "B" | "DRAW";
   let exhausted: MatchSummary["exhausted"] = null;
+  let decidedBy: MatchSummary["decidedBy"] = "elimination";
   if (la.mascots.length === 0 || lb.mascots.length === 0) {
     // Time sem combatentes: o outro vence sem luta (sem dano, sem KOs; só pontos de vitória).
     exhausted = la.mascots.length === 0 && lb.mascots.length === 0 ? "BOTH" : la.mascots.length === 0 ? "A" : "B";
@@ -126,6 +129,14 @@ export function runMatch(a: Runtime, b: Runtime, ctx: { roundIndex: number; dayI
     const startHp = new Map([...la.fighters, ...lb.fighters].map((f) => [f.id, f.startHp]));
     const r = fight(la.mascots, lb.mascots, startHp, seed, { maxRounds: cfg.maxRounds, ...(cfg.abilities ? { abilities: { A: la.abilities, B: lb.abilities } } : {}) });
     log = r.log; finalHp = r.finalHp; rounds = r.rounds; winner = r.winner;
+    // Limite de rodadas sem eliminação: vence quem fez mais pontos no combate (vitória não entra na conta).
+    const alive = (l: typeof la) => l.fighters.some((f) => (finalHp[f.id] ?? f.startHp) > 0);
+    if (alive(la) && alive(lb)) {
+      decidedBy = "points";
+      const probe = analyzeBattle({ log, sideA: la.fighters, sideB: lb.fighters, finalHp, rounds: Math.max(1, rounds), winner: "DRAW", cfg, topStreak });
+      const pa = probe.teams.A.pointsTotal, pb = probe.teams.B.pointsTotal;
+      if (pa !== pb) winner = pa > pb ? "A" : "B"; // empate de pontos: mantém o critério de HP total do motor
+    }
     const notes: string[] = [];
     const why = (p: number, row?: StandRow) => (p > 0 ? `Calor da Lareira +${p}% (${row?.lossStreak ?? 0} derrotas seguidas)` : `Pressão do Trono ${p}% (${row?.winStreak ?? 0} vitórias seguidas)`);
     if (pctA) notes.push(`${a.name}: ${why(pctA, ctx.rowA)}`);
@@ -155,7 +166,7 @@ export function runMatch(a: Runtime, b: Runtime, ctx: { roundIndex: number; dayI
     exhaustedSlots: exhaustedSlots(rt.formation, rt.state), rank: row?.rank ?? 0, modifierPct: pct, topStreak: topStreak[s], winStreak: (s === "A" ? ctx.rowA : ctx.rowB)?.winStreak ?? 0, lossStreak: (s === "A" ? ctx.rowA : ctx.rowB)?.lossStreak ?? 0, team,
   });
   const summary: MatchSummary = {
-    roundIndex: ctx.roundIndex, dayIndex: ctx.dayIndex, rounds, winner, exhausted,
+    roundIndex: ctx.roundIndex, dayIndex: ctx.dayIndex, rounds, winner, exhausted, decidedBy,
     A: side(a, la, beforeA, ctx.rowA, pctA, an.teams.A, "A"),
     B: side(b, lb, beforeB, ctx.rowB, pctB, an.teams.B, "B"),
   };

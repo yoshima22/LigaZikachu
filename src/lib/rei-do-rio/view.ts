@@ -215,6 +215,10 @@ export async function loadReplay(matchId: string) {
   return {
     playerAId: m.participantAId, playerBId: m.participantBId, playerAName: nm.get(m.participantAId) ?? "A", playerBName: nm.get(m.participantBId) ?? "B",
     winnerId: m.winnerId, isDraw: m.isDraw, replay: (m.replayJson ?? []) as never[], lineupA: lineup("A"), lineupB: lineup("B"),
+    decision: {
+      kind: s.exhausted ? "walkover" : s.A?.team?.survivors && s.B?.team?.survivors ? (s.decidedBy === "points" ? "points" : "hp") : "elimination",
+      rounds: s.rounds, pointsA: s.A?.team?.pointsTotal ?? 0, pointsB: s.B?.team?.pointsTotal ?? 0,
+    },
     survivorsA: s.A?.team?.survivors ?? 0, survivorsB: s.B?.team?.survivors ?? 0, modifiers: [s.A?.modifierPct ? `${nm.get(m.participantAId)}: ${s.A.modifierPct > 0 ? "+" : ""}${s.A.modifierPct}%` : null, s.B?.modifierPct ? `${nm.get(m.participantBId)}: ${s.B.modifierPct > 0 ? "+" : ""}${s.B.modifierPct}%` : null].filter(Boolean) as string[],
   };
 }
