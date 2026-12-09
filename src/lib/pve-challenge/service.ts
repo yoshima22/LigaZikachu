@@ -8,7 +8,7 @@ import { susCostFor } from "@/lib/supporter-benefits";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { brtDayKey } from "@/lib/arena-neutralization";
-import { normalizeCombatRole } from "@/lib/combat-roles";
+import { getCombatRoleLabel, normalizeCombatRole } from "@/lib/combat-roles";
 import {
   buildPveChallengeOpponent,
   runArenaCombat,
@@ -140,7 +140,7 @@ export async function getPveState(playerId: string) {
   const earnedToday = account.earnedDay === today ? account.earnedToday : 0;
   const boughtMask = account.expBoughtDay === today ? account.expBoughtMask : 0;
   const run = active
-    ? { id: active.id, debug: active.debug, kind: active.kind as PveKind, battles: active.battles, bank: active.bank, doppelWins: active.doppelWins, mascotIds: active.mascotIds as string[], practice: active.practice, fightLog: ((active.fightLog as FightLogEntry[] | null) ?? []) }
+    ? { id: active.id, debug: active.debug, kind: active.kind as PveKind, battles: active.battles, bank: active.bank, doppelWins: active.doppelWins, mascotIds: active.mascotIds as string[], roles: ((active.roles as Record<string, string> | null) ?? {}), practice: active.practice, fightLog: ((active.fightLog as FightLogEntry[] | null) ?? []) }
     : null;
   const nextNumber = run ? run.battles + 1 : 0;
   const nextIsDoppel = run ? isDoppelBattle(run.kind, nextNumber) : false;
@@ -423,7 +423,7 @@ export async function fightNext(playerId: string, runId: string): Promise<FightV
     turns: log.reduce((mx, t) => Math.max(mx, t.turn), 0), dealt, received, kos, per,
   };
   const line = (m: ArenaMascot, st?: { slug: string; state: string; factor: number; reason: string | null }, slot?: number): ReplayLineMon => ({
-    id: m.id, name: m.name, pokemonId: m.pokemonId, maxHp: m.hp, role: m.combatRole,
+    id: m.id, name: m.name, pokemonId: m.pokemonId, maxHp: m.hp, role: getCombatRoleLabel(m.combatRole),
     ability: st && st.state !== "NONE" ? { slug: st.slug, state: st.state, factor: st.factor, reason: st.reason, slot } : null,
   });
 

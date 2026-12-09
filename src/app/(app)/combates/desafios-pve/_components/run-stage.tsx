@@ -107,7 +107,7 @@ export function RunStage({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={m.sprite} alt={m.name} className="mx-auto h-14 w-14 object-contain" style={{ imageRendering: "pixelated", animation: `pveFloat ${3 + (i % 3) * 0.5}s ease-in-out infinite` }} />
               <p className="truncate text-xs font-bold text-white">{m.name}</p>
-              <p className="text-[10px] text-slate-400">Nv. {m.level} · {getCombatRoleLabel(normalizeCombatRole(m.preferredRole))}</p>
+              <p className="text-[10px] text-slate-400">Nv. {m.level} · {getCombatRoleLabel(normalizeCombatRole(run.roles[m.id] ?? m.preferredRole))}</p>
             </div>
           ))}
         </div>
@@ -229,7 +229,7 @@ function NextBattle({ state, theme }: { state: State; theme: ModeTheme }) {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={m.sprite} alt={m.name} className="mx-auto h-12 w-12 object-contain" style={{ imageRendering: "pixelated" }} />
                     <p className="truncate text-[10px] font-bold text-white">{m.name}</p>
-                    <p className="text-[9px] text-slate-400">Nv. {m.level}</p>
+                    <p className="text-[9px] text-slate-400">Nv. {m.level} · {getCombatRoleLabel(normalizeCombatRole(m.role))}</p>
                   </div>
                 ))}
               </div>
