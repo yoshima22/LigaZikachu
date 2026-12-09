@@ -76,3 +76,4 @@ Simulado com equipes reais da Liga Semanal (17 equipes únicas, 25 runs cada, mo
 - Montagem: bloqueia mascote no Refúgio/Laços (`routine ACTIVE`), em expedição e em cooldown da Arena (mesmas regras do `validateArenaMascots`).
 - Habilidades: `AbilityAllocator` na montagem (escolha + prioridade). Guardadas em `PveChallengeRun.abilities` ({picks, order}) e usadas em `fightNext` via `buildTrainingAbilityPlan(members, order)`; não altera a escolha salva no mascote.
 - Teto do debuff subiu para **-40%** (atingido em 40 vitórias). Habilidades da equipe saíram da coluna lateral e ocupam uma seção de largura total na montagem. Lista de batalhas do relatório paginada (10 por página).
+- Economia: a partir de 10/12/2026 (BRT) moedas de vitória x0,75 (`PVE_CONFIG.coinNerf`); teto diário (1500) e preços da loja inalterados.

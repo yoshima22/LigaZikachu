@@ -146,7 +146,7 @@ export async function getPveState(playerId: string) {
   const nextIsDoppel = run ? isDoppelBattle(run.kind, nextNumber) : false;
   const nextIsElite = run ? isEliteBattle(run.kind, nextNumber) : false;
   const scout = active && nextIsDoppel ? await ensureScout(active, nextIsElite) : null;
-  const nextReward = run ? (run.practice ? { base: 0, mult: 1, bonus: 0, total: 0 } : rewardBreakdown(nextNumber, nextIsDoppel, nextIsElite, run.doppelWins)) : null;
+  const nextReward = run ? (run.practice ? { base: 0, mult: 1, bonus: 0, scale: 1, total: 0 } : rewardBreakdown(nextNumber, nextIsDoppel, nextIsElite, run.doppelWins)) : null;
   return {
     coins: account.coins,
     earnedToday,

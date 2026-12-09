@@ -209,7 +209,7 @@ function NextBattle({ state, theme }: { state: State; theme: ModeTheme }) {
         <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3">
           <p className="text-[11px] font-bold text-amber-200">Prêmio se vencer</p>
           <p className="text-2xl font-black text-amber-300">+{rw.total} 🪙</p>
-          <p className="text-[11px] text-slate-400">base {rw.base}{rw.mult > 1 ? ` × ${rw.mult.toFixed(1)} (clones vencidos)` : ""}{rw.bonus ? ` + ${rw.bonus} (bônus do clone${state.nextIsElite ? " de elite" : ""})` : ""}</p>
+          <p className="text-[11px] text-slate-400">base {rw.base}{rw.mult > 1 ? ` × ${rw.mult.toFixed(1)} (clones vencidos)` : ""}{rw.bonus ? ` + ${rw.bonus} (bônus do clone${state.nextIsElite ? " de elite" : ""})` : ""}{rw.scale < 1 ? ` × ${rw.scale} (ajuste de economia)` : ""}</p>
         </div>
       </div>
       {theme.key === "DOPPELGANGER" && (

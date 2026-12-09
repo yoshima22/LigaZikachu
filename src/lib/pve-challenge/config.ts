@@ -37,6 +37,8 @@ export const PVE_CONFIG = {
   cloneMultCap: 0.5,
   /** Moeda exclusiva: máximo que se pode ganhar por dia (saldo é persistente). */
   dailyCoinCap: 1500,
+  /** Ajuste de economia: a partir de `from` (dia BRT) as moedas ganhas em vitórias valem `factor`. */
+  coinNerf: { from: "2026-12-10", factor: 0.75 },
   /** Recompensas */
   coinsPerWinBase: 6,
   coinsPerWinGrowth: 1.5,
@@ -76,12 +78,19 @@ export function coinMultiplier(clonesDefeated: number): number {
   return 1 + Math.min(PVE_CONFIG.cloneMultCap, Math.max(0, clonesDefeated) * PVE_CONFIG.cloneMultStep);
 }
 
+/** Fator de moedas vigente (BRT = UTC−3, sem horário de verão). */
+export function coinScale(now: number = Date.now()): number {
+  const day = new Date(now - 3 * 3600_000).toISOString().slice(0, 10);
+  return day >= PVE_CONFIG.coinNerf.from ? PVE_CONFIG.coinNerf.factor : 1;
+}
+
 /** Detalhe do prêmio da vitória de número `battleNumber` (1-based). */
 export function rewardBreakdown(battleNumber: number, doppel: boolean, elite: boolean, clonesDefeated: number) {
   const base = Math.round(PVE_CONFIG.coinsPerWinBase + battleNumber * PVE_CONFIG.coinsPerWinGrowth);
   const mult = coinMultiplier(clonesDefeated);
   const bonus = doppel ? PVE_CONFIG.doppelCoinBonus + (elite ? PVE_CONFIG.eliteBonus : 0) : 0;
-  return { base, mult, bonus, total: Math.round(base * mult) + bonus };
+  const scale = coinScale();
+  return { base, mult, bonus, scale, total: Math.round((Math.round(base * mult) + bonus) * scale) };
 }
 
 /** Moedas da vitória de número `battleNumber` (1-based). */

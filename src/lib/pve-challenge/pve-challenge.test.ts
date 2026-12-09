@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   applyDailyCap,
   coinMultiplier,
+  coinScale,
   coinsForWin,
   isEliteBattle,
   rewardBreakdown,
@@ -48,6 +49,11 @@ test("limite diario corta o ganho", () => {
   assert.equal(r.granted, 10);
   assert.equal(r.capped, true);
   assert.equal(applyDailyCap(PVE_CONFIG.dailyCoinCap + 5, 50).granted, 0);
+});
+
+test("ajuste de economia: -25% a partir de 10/12 (BRT)", () => {
+  assert.equal(coinScale(Date.parse("2026-12-10T02:59:00Z")), 1); // ainda 09/12 em BRT
+  assert.equal(coinScale(Date.parse("2026-12-10T03:00:00Z")), 0.75);
 });
 
 test("moedas crescem e doppel paga bonus", () => {
