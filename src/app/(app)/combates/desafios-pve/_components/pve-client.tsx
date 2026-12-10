@@ -58,7 +58,7 @@ export function PveClient({ initial, boxes, isAdmin = false }: { initial: State;
   const usedUp = s.runsToday >= s.dailyRuns && !debug;
 
   return (
-    <div className="pve-anim space-y-5">
+    <div className="pve-anim max-w-full space-y-5 overflow-x-clip">
       <PveStyles />
 
       {/* Hero + carteira */}
@@ -66,12 +66,12 @@ export function PveClient({ initial, boxes, isAdmin = false }: { initial: State;
         <div className="pointer-events-none absolute -right-10 -top-10 h-56 w-56 rounded-full bg-amber-400/10 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-16 left-10 h-48 w-48 rounded-full bg-fuchsia-500/10 blur-3xl" />
         <div className="relative flex flex-wrap items-center gap-4">
-          <div className="min-w-[220px] flex-1">
-            <div className="flex flex-wrap items-center gap-2"><Pill className="border-fuchsia-400/60 bg-fuchsia-400/15 text-fuchsia-100">⚡ LIMITADO · máx. {s.maxMegas} megas por equipe</Pill><Pill className="border-amber-400/50 bg-amber-400/10 text-amber-200">PROTÓTIPO · SÓ ADMIN</Pill><HowToButton /></div>
+          <div className="min-w-0 flex-1 basis-60">
+            <div className="flex flex-wrap items-center gap-2"><Pill className="border-fuchsia-400/60 bg-fuchsia-400/15 text-fuchsia-100">⚡ LIMITADO · máx. {s.maxMegas} megas por equipe</Pill><HowToButton /></div>
             <h1 className="mt-2 bg-gradient-to-r from-amber-200 via-white to-fuchsia-200 bg-clip-text text-3xl font-black text-transparent sm:text-4xl">Desafios PvE</h1>
             <p className="mt-1 max-w-xl text-sm text-slate-300">Monte sua melhor equipe, aguente o máximo de batalhas e troque o banco por EXP e caixas. Qualidade da equipe vale mais que tempo online.</p>
           </div>
-          <div className="grid min-w-[220px] gap-2 text-sm">
+          <div className="grid w-full gap-2 text-sm sm:w-auto sm:min-w-[220px]">
             <div className="flex items-center justify-between gap-6 rounded-2xl border border-amber-400/30 bg-black/40 px-4 py-2">
               <span className="text-xs font-bold text-slate-300">Moedas PvE</span>
               <span key={s.coins} className="text-xl font-black text-amber-300" style={{ animation: "pveCount .5s ease-out both" }}>🪙 {s.coins}</span>
@@ -88,7 +88,7 @@ export function PveClient({ initial, boxes, isAdmin = false }: { initial: State;
       <div className="grid grid-cols-5 gap-1 rounded-2xl border border-white/10 bg-slate-950/70 p-1 sm:gap-1.5 sm:p-1.5" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => { setTab(t.id); setMsg(null); }}
-            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-[11px] font-bold transition sm:flex-row sm:gap-1 sm:px-3 sm:text-sm ${tab === t.id ? "bg-amber-400 text-black shadow" : "text-slate-300 hover:bg-white/5"}`}>
+            className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-2 text-[10.5px] font-bold transition sm:flex-row sm:gap-1 sm:px-3 sm:text-sm ${tab === t.id ? "bg-amber-400 text-black shadow" : "text-slate-300 hover:bg-white/5"}`}>
             <span>{t.icon}</span>{t.label}
           </button>
         ))}
@@ -141,7 +141,7 @@ function ModeSelect({ state, debug, usedUp, onPick, onRefresh, notify }: { state
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
-        <div className={`flex items-center gap-3 rounded-2xl border px-4 py-2 ${state.runsToday >= state.dailyRuns ? "border-rose-400/50 bg-rose-500/15" : "border-emerald-400/50 bg-emerald-500/15"}`}><span className="text-3xl font-black text-white">{Math.max(0, state.dailyRuns - state.runsToday)}<span className="text-lg text-slate-300">/{state.dailyRuns}</span></span><span className="text-xs font-bold leading-tight text-slate-200">participação(ões)<br />restante(s) hoje<br /><span className="font-normal text-slate-400">gasta ao encerrar · renova à meia-noite (BRT)</span></span></div>
+        <div className={`flex w-full items-center gap-3 rounded-2xl border px-4 py-2 sm:w-auto ${state.runsToday >= state.dailyRuns ? "border-rose-400/50 bg-rose-500/15" : "border-emerald-400/50 bg-emerald-500/15"}`}><span className="text-3xl font-black text-white">{Math.max(0, state.dailyRuns - state.runsToday)}<span className="text-lg text-slate-300">/{state.dailyRuns}</span></span><span className="text-xs font-bold leading-tight text-slate-200">participação(ões)<br />restante(s) hoje<br /><span className="font-normal text-slate-400">gasta ao encerrar · renova à meia-noite (BRT)</span></span></div>
         {debug && <Pill className="border-sky-400/50 bg-sky-400/15 text-sky-200">Debug ligado</Pill>}
       </div>
       <SusPanel state={state} onRefresh={onRefresh} notify={notify} />

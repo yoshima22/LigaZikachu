@@ -1409,7 +1409,7 @@ ALTER TABLE arena_teams ADD COLUMN IF NOT EXISTS "lastPveBattleAt" TIMESTAMPTZ;`
               <AdminArenaHistorySelector currentViewAs={params.viewAs ?? ""} />
             )}
           </div>
-          <div className="mt-4 inline-flex rounded-xl border border-border bg-slate-950 p-1">
+          <div className="mt-4 flex w-full flex-wrap gap-1 rounded-xl border border-border bg-slate-950 p-1 sm:inline-flex sm:w-auto">
             <Link
               href="/arena-z?tab=historico"
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${historyView === "mine" ? "bg-[#FFCB05]/15 text-[#FFCB05]" : "text-slate-400 hover:text-white"}`}
@@ -1442,9 +1442,9 @@ ALTER TABLE arena_teams ADD COLUMN IF NOT EXISTS "lastPveBattleAt" TIMESTAMPTZ;`
               const defenderName = battle.type === "BOT" ? (battle.botName ?? "Bot") : (battle.defenderPlayer?.displayName ?? "Defensor");
               const resultLabel = battle.result === "ATTACKER_WIN" ? `${attackerName} venceu` : battle.result === "DEFENDER_WIN" ? `${defenderName} venceu` : "Empate";
               return (
-                <details key={battle.id} className="rounded-xl border border-border bg-slate-900/40 p-3">
+                <details key={battle.id} className="min-w-0 overflow-hidden rounded-xl border border-border bg-slate-900/40 p-3">
                   <summary className="cursor-pointer text-sm font-semibold text-slate-200">
-                    <span className="inline-flex flex-wrap items-center gap-2">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="text-slate-400 text-xs">{battle.createdAt.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span>
                       <span className={`rounded-full border px-2 py-0.5 text-[10px] ${battle.type === "PVP" ? "border-red-500/30 text-red-200" : "border-green-500/30 text-green-200"}`}>{battle.type}</span>
                       <span className="text-slate-400 text-xs">{attackerName} vs {defenderName}</span>

@@ -13,9 +13,9 @@ export const dynamic = "force-dynamic";
 // Guard server-side: ADMIN até 09/12/2026 00:00 BRT; depois, todos os jogadores.
 export default async function DesafiosPvePage() {
   const user = await getSessionUser();
-  if (!user || (!isUpdate1209Live() && !isAdmin(user.role))) redirect("/combates");
+  if (!user || (!isUpdate1209Live() && !isAdmin(user.role))) redirect("/combates/liga-rush");
   const player = await getSessionPlayer(user.id);
-  if (!player) redirect("/combates");
+  if (!player) redirect("/combates/liga-rush");
   const state = await getPveState(player.id);
 
   return (
@@ -24,7 +24,7 @@ export default async function DesafiosPvePage() {
         id: b.id, name: b.name, subtitle: JOHTO_BOXES[b.tier].subtitle, cost: b.cost,
         items: JOHTO_BOXES[b.tier].items.filter((i) => i.chance > 0 && i.max > 0).map((i) => ({ label: i.label, qty: i.min === i.max ? String(i.min) : `${i.min}–${i.max}`, chance: Math.round(i.chance * 100) })),
       }))} />
-      <Link href="/combates" className="text-xs font-bold text-[#FFCB05] hover:underline">← Voltar aos Combates</Link>
+      <Link href="/combates/liga-rush" className="text-xs font-bold text-[#FFCB05] hover:underline">← Voltar aos Combates</Link>
     </main>
   );
 }
