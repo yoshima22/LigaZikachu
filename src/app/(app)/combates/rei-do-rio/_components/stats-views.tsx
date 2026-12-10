@@ -5,7 +5,7 @@ import { fmtPts } from "@/lib/rei-do-rio/config";
 import { CATEGORY_LABELS, type PointCategory } from "@/lib/rei-do-rio/scoring";
 import { modifierPct, type StandRow } from "@/lib/rei-do-rio/standings";
 import type { EditionView, MascotLite } from "@/lib/rei-do-rio/view";
-import { Avatar, CAT_COLORS, CAT_ORDER, Card, Empty, Pill, Sprite, StackBar, Title, roleLabel } from "./rei-ui";
+import { Avatar, CAT_COLORS, CAT_EMOJI, CAT_ORDER, Card, Empty, Pill, Sprite, StackBar, Title, roleLabel } from "./rei-ui";
 import { Delta } from "./views";
 
 type Cfg = EditionView["edition"]["cfg"];
@@ -70,14 +70,45 @@ export function ScoringExplainer({ cfg }: { cfg: Cfg }) {
   );
 }
 
+/** Quem lidera cada categoria de pontos (empate no topo = todos os empatados). */
+function categoryLeaders(rows: StandRow[], breakdown?: Breakdown) {
+  const byPid = new Map<string, PointCategory[]>();
+  const legend: { key: PointCategory; names: string[]; value: number }[] = [];
+  if (!breakdown) return { byPid, legend };
+  for (const key of CAT_ORDER) {
+    const vals = rows.map((r) => ({ r, v: breakdown[r.pid]?.points[key] ?? 0 }));
+    const top = Math.max(0, ...vals.map((x) => x.v));
+    if (top <= 0) continue;
+    const leaders = vals.filter((x) => x.v === top);
+    for (const { r } of leaders) byPid.set(r.pid, [...(byPid.get(r.pid) ?? []), key]);
+    legend.push({ key, names: leaders.map((x) => x.r.name), value: top });
+  }
+  return { byPid, legend };
+}
+
+function LeaderTags({ keys }: { keys?: PointCategory[] }) {
+  if (!keys?.length) return null;
+  return <span className="inline-flex shrink-0 gap-0.5">{keys.map((k) => <span key={k} title={`Líder em ${CATEGORY_LABELS[k]}`} className="rounded-full border px-1 text-[10px] leading-4" style={{ borderColor: `${CAT_COLORS[k]}88`, background: `${CAT_COLORS[k]}22` }}>{CAT_EMOJI[k]}</span>)}</span>;
+}
+
 export function StandingsTable({ rows, cfg, meId, breakdown, avatars }: { rows: StandRow[]; cfg: Cfg; meId?: string; breakdown?: Breakdown; avatars?: EditionView["avatars"] }) {
   const [open, setOpen] = useState<string | null>(null);
   if (!rows.length) return <Empty title="Ninguém inscrito ainda">Quando as equipes forem reveladas a classificação aparece aqui.</Empty>;
   let inversions = 0;
   for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) if (rows[i].losses > rows[j].losses) inversions++;
   const topScore = Math.max(1, rows[0].score);
+  const leaders = categoryLeaders(rows, breakdown);
   return (
     <div>
+      {leaders.legend.length > 0 && (
+        <ul className="mb-3 flex flex-wrap gap-1.5" aria-label="Líderes por categoria">
+          {leaders.legend.map((l) => (
+            <li key={l.key} className="flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] text-slate-200" style={{ borderColor: `${CAT_COLORS[l.key]}66`, background: `${CAT_COLORS[l.key]}14` }}>
+              <span aria-hidden>{CAT_EMOJI[l.key]}</span><span className="text-slate-400">{CATEGORY_LABELS[l.key]}:</span><b className="truncate">{l.names.join(", ")}</b><span className="tabular-nums text-slate-400">{fmtPts(l.value)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {inversions > 0 && breakdown && <p className="mb-2 rounded-lg bg-sky-500/10 px-3 py-1.5 text-[11px] text-sky-200">ℹ️ Em {inversions} comparações, quem está acima tem <b>mais derrotas</b>: a posição segue os pontos, não as vitórias. Toque numa linha para entender.</p>}
       <ul className="space-y-1.5 sm:hidden" aria-label="Classificação geral">
         {rows.map((r) => {
@@ -92,6 +123,7 @@ export function StandingsTable({ rows, cfg, meId, breakdown, avatars }: { rows: 
                   <span className="w-6 shrink-0 text-center text-base font-black tabular-nums text-white">{r.rank}</span>
                   {avatars && <Avatar src={avatars[r.pid]} name={r.name} size={28} />}
                   <span className="min-w-0 flex-1 truncate text-sm font-bold text-white">{r.rank === 1 && <span aria-hidden>👑 </span>}{r.name}{r.pid === meId && <span className="ml-1 text-[10px] text-amber-300">você</span>}</span>
+                  <LeaderTags keys={leaders.byPid.get(r.pid)} />
                   <span className="shrink-0 font-mono text-base font-black tabular-nums text-amber-200">{fmtPts(r.score)}</span>
                 </div>
                 <div className="mt-1.5 flex items-center gap-2 pl-8">
@@ -127,7 +159,7 @@ export function StandingsTable({ rows, cfg, meId, breakdown, avatars }: { rows: 
                 <Fragment key={r.pid}>
                   <tr onClick={() => bd && setOpen(isOpen ? null : r.pid)} className={`cursor-pointer border-t border-slate-800/70 hover:bg-slate-800/30 ${r.pid === meId ? "bg-amber-300/10" : r.rank === 1 ? "bg-amber-300/5" : ""}`} aria-expanded={isOpen}>
                     <td className="py-2 pl-2 font-black tabular-nums text-white">{r.rank}<span className="ml-1 text-[10px]"><Delta row={r} /></span></td>
-                    <td className="font-bold text-white"><span className="flex items-center gap-2">{avatars && <Avatar src={avatars[r.pid]} name={r.name} size={24} />}{r.rank === 1 && <span aria-hidden>👑</span>}<span className="truncate">{r.name}</span>{r.isBot && <span className="ml-1 text-[10px] text-slate-500">teste</span>}{r.pid === meId && <span className="ml-1 text-[10px] text-amber-300">você</span>}</span></td>
+                    <td className="font-bold text-white"><span className="flex items-center gap-2">{avatars && <Avatar src={avatars[r.pid]} name={r.name} size={24} />}{r.rank === 1 && <span aria-hidden>👑</span>}<span className="truncate">{r.name}</span>{r.isBot && <span className="ml-1 text-[10px] text-slate-500">teste</span>}{r.pid === meId && <span className="ml-1 text-[10px] text-amber-300">você</span>}<LeaderTags keys={leaders.byPid.get(r.pid)} /></span></td>
                     <td><div className="flex items-center gap-2"><span className="w-14 text-right font-mono font-black tabular-nums text-amber-200">{fmtPts(r.score)}</span><span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800"><span className="block h-full rounded-full bg-amber-300/80" style={{ width: `${(r.score / topScore) * 100}%` }} /></span></div></td>
                     <td className="text-right font-mono tabular-nums text-slate-300">{fights ? fmtPts(r.score / fights) : "–"}</td>
                     <td className="text-right tabular-nums"><span className="text-emerald-300">{r.wins}</span><span className="text-slate-600">·</span><span className="text-red-300">{r.losses}</span><span className="text-slate-600">·</span><span className="text-slate-400">{r.draws}</span></td>
