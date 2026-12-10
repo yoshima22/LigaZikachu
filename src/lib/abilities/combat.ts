@@ -611,6 +611,7 @@ export function createAbilityEngine(lineup: AbilityLineup, host: AbilityHost, pr
           const v = value(m, h);
           if (!rt.ambient[side] || v > rt.ambient[side]!.v) rt.ambient[side] = { types: abilityTypes(h.info), v };
           if (abilityTypes(h.info).includes("fire")) rt.field.sol = true;
+          if (abilityTypes(h.info).includes("water")) rt.field.chuva = true; // Primordial Sea: chuva forte (Pele hidratada funciona)
           standalone.push({ actor: m, text: say(m, h, `aliados do tipo ${h.info.param} causam ${pct(v)} mais dano nesta rodada.`) });
           // Snow Warning: o granizo pode congelar (1 acúmulo) rivais que não sejam do tipo Gelo.
           if (h.info.slug === "snow-warning") {

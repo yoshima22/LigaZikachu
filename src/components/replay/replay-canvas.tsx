@@ -697,7 +697,12 @@ function applyOutcome(st: St, t: ReplayTurn, _o: { instant: boolean }) {
     if (!_o.instant) { st.shake = 12; st.pops.push({ x: victim.x, y: victim.y - 50, text: "NOCAUTE!", color: "#ff5252", life: 1100, vy: -0.6 }); st.koBanners.push({ id: victim.c.id, t: 0 }); }
   };
   if (t.action === "HEAL") { const tgt = st.actors[t.targetId]; if (tgt) tgt.hp = t.targetHpAfter; return; }
-  if (t.action === "ABILITY" && t.debuff) return; // debuff não altera HP
+  if (t.action === "ABILITY" && t.debuff) {
+    // Sem dano direto, mas veneno/areia/condenação gravam o HP resultante (igual ao atual quando nada muda).
+    const tgt = st.actors[t.targetId];
+    if (tgt) { tgt.hp = Math.max(0, t.targetHpAfter); ko(tgt); }
+    return;
+  }
   if (t.action === "DEFEND") return;
   // O ALVO leva o dano (já reduzido pela absorção); o GUARDIÃO perde o que absorveu.
   const target = st.actors[t.targetId];

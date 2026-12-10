@@ -8,6 +8,7 @@
 //    no turno em que aparecem e somem logo depois.
 import { classify, splitEffect, type EffectKind } from "@/components/replay-effect-chips";
 import type { ReplayData } from "@/components/replay/replay-canvas";
+import { TYPE_LABELS_PT } from "@/lib/mascot-data";
 
 /** Condições (estados alterados das habilidades) que mudam a aparência do mascote no campo. */
 export type CondKind = "FREEZE" | "SLEEP" | "PARALYSIS" | "CONFUSION" | "POISON" | "BURN" | "CURSE" | "FLINCH" | "CHARM" | "DOOM";
@@ -34,6 +35,8 @@ export type ActiveStatus = {
   since: number;
   /** Persistente (debuff de habilidade) ou só do turno em que apareceu. */
   persistent: boolean;
+  /** Efeitos de campo (terreno/clima): duram a rodada toda, não só 2 turnos. */
+  ttl?: number;
 };
 
 const STAT_PT: Record<string, string> = { force: "Força", agility: "Agilidade", instinct: "Instinto", vitality: "Vitalidade" };
@@ -144,11 +147,43 @@ export function statusesAt(data: ReplayData, idx: number): Map<string, ActiveSta
     return false;
   };
 
+  // Terreno/clima (Ambiente, chuva, areia): vale para vários mascotes durante a rodada.
+  const fieldTtl = data.teams.length + 1;
+  const hasType = (c: { types?: string[] }, label: string) => (c.types ?? []).some((ty) => label.toLowerCase().includes((TYPE_LABELS_PT[ty] ?? ty).toLowerCase()));
+  const setField = (id: string, key: string, kind: ActiveStatus["kind"], label: string, detail: string, source: string, i: number) =>
+    bucket(id).set(key, { key, kind, label, detail, source, since: i, persistent: false, ttl: fieldTtl });
+  const applyField = (sentence: string, actorId: string, i: number): boolean => {
+    const actor = data.teams.find((c) => c.id === actorId);
+    if (!actor) return false;
+    const src = names.get(actorId) ?? null;
+    let m = sentence.match(/aliados do tipo (.+?) causam (\d+(?:[.,]\d+)?)% mais dano/);
+    if (m) {
+      for (const c of data.teams) if (c.side === actor.side && hasType(c, m[1])) setField(c.id, `field:ambient:${m[1]}`, "buff", `🌐 Ambiente ${m[1]}`, `+${m[2]}% de dano nesta rodada`, src ?? "", i);
+      return true;
+    }
+    m = sentence.match(/chuva: aliados do tipo (.+?) ganham (\d+(?:[.,]\d+)?)% de Agilidade/);
+    if (m) {
+      for (const c of data.teams) if (c.side === actor.side && hasType(c, m[1])) setField(c.id, "field:rain", "buff", "🌧️ Chuva", `+${m[2]}% de Agilidade nesta rodada`, src ?? "", i);
+      return true;
+    }
+    if (/tempestade de areia: mascotes que não são/i.test(sentence)) {
+      for (const c of data.teams) if (!(c.types ?? []).some((ty) => ["rock", "ground", "steel"].includes(ty))) setField(c.id, "field:sand", "debuff", "🏜️ Tempestade de areia", "Perde HP no fim da rodada", src ?? "", i);
+      return true;
+    }
+    m = sentence.match(/Tempestade de areia: (.+?) perdeu/);
+    if (m) {
+      const c = byLongestName.find((x) => x.name === m![1]);
+      if (c) setField(c.id, "field:sand", "debuff", "🏜️ Tempestade de areia", "Perde HP no fim da rodada", "", i);
+      return false; // a frase também vale como efeito do turno
+    }
+    return false;
+  };
+
   const last = Math.min(idx, data.turns.length - 1);
   for (let i = 0; i <= last; i++) {
     const t = data.turns[i];
     // Efeitos do turno anterior expiram.
-    for (const m of byMon.values()) for (const [k, s] of m) if (!s.persistent && i - s.since >= TRANSIENT_TURNS) m.delete(k);
+    for (const m of byMon.values()) for (const [k, s] of m) if (!s.persistent && i - s.since >= (s.ttl ?? TRANSIENT_TURNS)) m.delete(k);
 
     const events = asDebuffEvents(t.debuffEvents);
     for (const e of events) {
@@ -173,6 +208,7 @@ export function statusesAt(data: ReplayData, idx: number): Map<string, ActiveSta
     if (t.effect) {
       for (const sentence of splitEffect(t.effect)) {
         if (applyCondition(sentence, i)) continue;
+        if (applyField(sentence, t.actorId, i)) continue;
         const kind = classify(sentence);
         if (kind === "neutral") continue;
         // Debuff já veio estruturado nos eventos: não duplica pela frase.

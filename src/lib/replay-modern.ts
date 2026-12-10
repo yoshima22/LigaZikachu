@@ -69,9 +69,12 @@ export function buildModernReplay(
   const hpOf = (id: string) => hp.get(id) ?? maxById.get(id) ?? 1;
   const turns: ReplayTurn[] = [];
   for (const e of log) {
-    const isHeal = e.action === "HEAL";
+    // ABILITY com "damage" > 0 é cura de habilidade (o motor grava a cura nesse campo).
+    const abilityHeal = e.action === "ABILITY" && e.damage > 0;
+    const isHeal = e.action === "HEAL" || abilityHeal;
     const isSelfish = e.action === "DEFEND";
     const debuffOnly = e.action === "ABILITY" && e.damage === 0;
+    const hpAfterLogged = typeof e.targetHpAfter === "number" && e.targetHpAfter >= 0 ? Math.min(e.targetHpAfter, maxById.get(e.targetId) ?? e.targetHpAfter) : undefined;
     const guardianId = e.guardianIntercept?.mascotId ?? null;
     const gDmg = e.guardianIntercept?.damage ?? 0;
 
@@ -81,10 +84,14 @@ export function buildModernReplay(
     let targetHpAfter = hpOf(e.targetId);
     let guardianHpAfter: number | undefined;
     if (isHeal) {
-      targetHpAfter = Math.min(maxById.get(e.targetId) ?? 1, hpOf(e.targetId) + e.damage);
+      targetHpAfter = abilityHeal && hpAfterLogged !== undefined ? hpAfterLogged : Math.min(maxById.get(e.targetId) ?? 1, hpOf(e.targetId) + e.damage);
       hp.set(e.targetId, targetHpAfter);
-    } else if (!isSelfish && !debuffOnly) {
-      targetHpAfter = Math.max(0, hpOf(e.targetId) - e.damage);
+    } else if (debuffOnly) {
+      // Veneno, areia, condenação etc.: dano sem "damage", só com o HP resultante.
+      if (hpAfterLogged !== undefined) { targetHpAfter = hpAfterLogged; hp.set(e.targetId, targetHpAfter); }
+    } else if (!isSelfish) {
+      // O HP gravado pelo motor corrige a deriva por subtração (danos indiretos não aparecem no log).
+      targetHpAfter = hpAfterLogged ?? Math.max(0, hpOf(e.targetId) - e.damage);
       hp.set(e.targetId, targetHpAfter);
       if (guardianId) {
         guardianHpAfter = Math.max(0, hpOf(guardianId) - gDmg);
@@ -96,7 +103,7 @@ export function buildModernReplay(
       turn: e.turn,
       actorId: e.actorId,
       targetId: e.targetId,
-      action: e.action,
+      action: abilityHeal ? "HEAL" : e.action,
       attackerType: e.attackerType,
       damage: e.damage,
       advantageApplied: e.advantageApplied,
@@ -110,7 +117,7 @@ export function buildModernReplay(
       targetRole: e.targetRole,
       effect: e.effect,
       // Só um rótulo curto sobe no campo; a frase completa fica na legenda.
-      abilityName: isHeal ? "Cura" : isSelfish ? "Defesa" : debuffOnly ? shortEffectLabel(e.effect) : undefined,
+      abilityName: abilityHeal ? shortEffectLabel(e.effect) : isHeal ? "Cura" : isSelfish ? "Defesa" : debuffOnly ? shortEffectLabel(e.effect) : undefined,
       guardianInterceptId: guardianId,
       guardianHpAfter,
       guardianInterceptDamage: guardianId ? gDmg : undefined,

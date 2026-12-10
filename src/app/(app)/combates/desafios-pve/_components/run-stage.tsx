@@ -166,8 +166,8 @@ export function RunStage({
               </p>
             )}
             <div className="mt-3 flex flex-wrap gap-2">
-              <button onClick={() => setReplayOpen(true)} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-600 px-4 py-2 text-sm font-bold text-slate-200 hover:bg-slate-800"><Film size={14} /> Rever replay</button>
               <button disabled={busy} onClick={onContinue} className={`rounded-xl px-5 py-2 text-sm font-black ${theme.solid}`}>{fight.ended ? "Concluir" : "Próxima batalha →"}</button>
+              <button onClick={() => setReplayOpen(true)} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-600 px-4 py-2 text-sm font-bold text-slate-200 hover:bg-slate-800"><Film size={14} /> Rever replay</button>
             </div>
           </div>
         </Panel>
