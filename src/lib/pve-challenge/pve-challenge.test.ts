@@ -51,14 +51,14 @@ test("limite diario corta o ganho", () => {
   assert.equal(applyDailyCap(PVE_CONFIG.dailyCoinCap + 5, 50).granted, 0);
 });
 
-test("ajuste de economia: -25% a partir de 10/12 (BRT)", () => {
+test("ajuste de economia: -40% (25% + 20%) a partir de 10/12 (BRT)", () => {
   assert.equal(coinScale(Date.parse("2026-12-10T02:59:00Z")), 1); // ainda 09/12 em BRT
-  assert.equal(coinScale(Date.parse("2026-12-10T03:00:00Z")), 0.75);
+  assert.equal(coinScale(Date.parse("2026-12-10T03:00:00Z")), 0.6);
 });
 
 test("moedas crescem e doppel paga bonus", () => {
   assert.ok(coinsForWin(10, false) > coinsForWin(1, false));
-  assert.equal(coinsForWin(5, true) - coinsForWin(5, false), PVE_CONFIG.doppelCoinBonus);
+  assert.equal(coinsForWin(5, true) - coinsForWin(5, false), Math.round(PVE_CONFIG.doppelCoinBonus * coinScale()));
 });
 
 test("pickDoppel respeita faixa e ignora o proprio jogador", () => {
@@ -83,8 +83,8 @@ test("clones: multiplicador acumula com teto e elite tem bonus extra", () => {
   assert.equal(isEliteBattle("DOPPELGANGER", 5), false);
   assert.equal(isEliteBattle("RESISTENCIA", 15), false);
   const normal = rewardBreakdown(10, true, false, 0).total;
-  assert.equal(rewardBreakdown(10, true, true, 0).total - normal, PVE_CONFIG.eliteBonus);
-  assert.equal(coinsForWin(10, false, false, 5), Math.round(rewardBreakdown(10, false, false, 5).base * 1.5));
+  assert.equal(rewardBreakdown(10, true, true, 0).total - normal, Math.round((PVE_CONFIG.doppelCoinBonus + PVE_CONFIG.eliteBonus) * coinScale()) - Math.round(PVE_CONFIG.doppelCoinBonus * coinScale()));
+  assert.equal(coinsForWin(10, false, false, 5), Math.round(Math.round(rewardBreakdown(10, false, false, 5).base * 1.5) * coinScale()));
 });
 
 import { computeSupport } from "./support";

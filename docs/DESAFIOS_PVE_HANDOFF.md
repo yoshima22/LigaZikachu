@@ -78,3 +78,4 @@ Simulado com equipes reais da Liga Semanal (17 equipes únicas, 25 runs cada, mo
 - Teto do debuff subiu para **-40%** (atingido em 40 vitórias). Habilidades da equipe saíram da coluna lateral e ocupam uma seção de largura total na montagem. Lista de batalhas do relatório paginada (10 por página).
 - Economia: a partir de 10/12/2026 (BRT) moedas de vitória x0,75 (`PVE_CONFIG.coinNerf`); teto diário (1500) e preços da loja inalterados.
 - Replay: agora há o clássico (mesmo da Arena Z, `BattleAnimationModal` exportado) e o moderno, com troca na hora; o padrão segue a preferência do perfil (`zc:replayStyle`). Mobile: textos 9–11px sobem de escala via media query em `PveStyles`; lista de batalhas do relatório rola na horizontal.
+- 2026-12-10: caixas Johto dobraram (3000/8000) e o fator de moedas caiu de 0,75 para 0,60 (mais -20%, total -40% sobre o original), via `PVE_CONFIG.coinNerf`.

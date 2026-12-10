@@ -38,7 +38,7 @@ export const PVE_CONFIG = {
   /** Moeda exclusiva: máximo que se pode ganhar por dia (saldo é persistente). */
   dailyCoinCap: 1500,
   /** Ajuste de economia: a partir de `from` (dia BRT) as moedas ganhas em vitórias valem `factor`. */
-  coinNerf: { from: "2026-12-10", factor: 0.75 },
+  coinNerf: { from: "2026-12-10", factor: 0.6 },
   /** Recompensas */
   coinsPerWinBase: 6,
   coinsPerWinGrowth: 1.5,
@@ -144,8 +144,8 @@ export function expItemAmount(tier: number, expToNext: number): number {
 // ── Caixas da loja (reaproveitam as tabelas de drop das caixas de Johto) ───────
 
 export const PVE_BOXES: { id: string; tier: JohtoBoxTier; cost: number; name: string }[] = [
-  { id: "common", tier: "common", cost: 1500, name: JOHTO_BOXES.common.name },
-  { id: "rare", tier: "rare", cost: 4000, name: JOHTO_BOXES.rare.name },
+  { id: "common", tier: "common", cost: 3000, name: JOHTO_BOXES.common.name },
+  { id: "rare", tier: "rare", cost: 8000, name: JOHTO_BOXES.rare.name },
 ];
 
 export function pveBox(id: string) {
