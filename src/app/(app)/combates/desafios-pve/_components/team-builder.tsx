@@ -178,7 +178,7 @@ export function TeamBuilder({
       </div>
 
       {/* Coluna da equipe */}
-      <aside className="lg:sticky lg:top-4 lg:self-start">
+      <aside className="lg:self-start">
         <div className={`space-y-3 rounded-2xl border ${theme.border} bg-gradient-to-b ${theme.grad} p-3`}>
           <div className="flex items-center justify-between">
             <p className={`flex items-center gap-2 text-xs font-black uppercase tracking-widest ${theme.text}`}><ModeIcon theme={theme} px={28} /> Sua equipe</p>
