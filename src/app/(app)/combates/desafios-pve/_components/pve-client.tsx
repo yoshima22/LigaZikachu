@@ -10,7 +10,7 @@ import { Bar, MODES, ModeIcon, Panel, Pill, PveStyles, type ModeTheme } from "./
 import { HowToButton } from "./how-to-modal";
 import { RankingPanel } from "./ranking-panel";
 import { RunReport } from "./report";
-import { runScore } from "@/lib/pve-challenge/support";
+import { runScore, SCORE_RULES } from "@/lib/pve-challenge/support";
 import { RunStage } from "./run-stage";
 import { ShopPanel, type ShopBox } from "./shop-panel";
 import { SusPanel } from "./sus-panel";
@@ -250,6 +250,25 @@ function Rules() {
           <li>• <b>Desistir:</b> {Math.round(PVE_CONFIG.quitFeePct * 100)}% do banco fica como taxa.</li>
           <li>• <b>Derrota:</b> perde {Math.round(PVE_CONFIG.defeatLossPct * 100)}% do banco e a equipe vai ao SUS.</li>
           <li>• O restante vira Moedas PvE (limite de {PVE_CONFIG.dailyCoinCap} ganhas por dia). As moedas podem ser guardadas para gastar quando quiser.</li>
+        </ul>
+      </Panel>
+      <Panel delay={120} className="md:col-span-2">
+        <h3 className="mb-2 font-black text-white">🏆 Como a pontuação é calculada</h3>
+        <p className="mb-2 text-sm text-slate-300">A pontuação do <b>Ranking</b> é calculada quando o desafio termina, somando todas as batalhas lutadas:</p>
+        <ul className="space-y-1.5 text-sm text-slate-300">
+          <li>• <b>+1 por ponto de dano</b> causado pela sua equipe.</li>
+          <li>• <b>+1 por ponto de suporte</b>: dano absorvido pelo Guardião/Defensor/Sobrevivente, cura feita, buffs dados (Encorajador etc.) e debuffs aplicados nos inimigos.</li>
+          <li>• <b>+{SCORE_RULES.ko} por K.O.</b> em um mascote inimigo.</li>
+          <li>• <b>+{SCORE_RULES.win} por batalha vencida</b> e <b>+{SCORE_RULES.clone} extras por clone vencido</b>.</li>
+          <li>• <b>−{Math.round(SCORE_RULES.receivedPenalty * 100)}% do dano recebido</b> é descontado (a pontuação nunca fica abaixo de 0).</li>
+        </ul>
+        <p className="mt-3 text-[11px] font-black uppercase tracking-widest text-slate-400">Desistir ou ser derrotado</p>
+        <ul className="mt-1 space-y-1.5 text-sm text-slate-300">
+          <li>• <b>Não existe punição direta na pontuação.</b> Nada é subtraído por desistir ou perder: o que você já somou até ali fica.</li>
+          <li>• <b>Desistir</b> encerra antes da próxima batalha: você não arrisca levar dano nem perder a equipe, mas também deixa de ganhar o que ela renderia (dano, K.O.s, +{SCORE_RULES.win} da vitória e o clone).</li>
+          <li>• <b>Ser derrotado</b> conta a batalha perdida: o dano que você causou e os K.O.s dela entram, mas <b>sem o bônus de vitória</b>, e o dano recebido nela é descontado. Fora a pontuação, a derrota custa {Math.round(PVE_CONFIG.defeatLossPct * 100)}% do banco e leva a equipe ao SUS.</li>
+          <li>• Desistir custa só {Math.round(PVE_CONFIG.quitFeePct * 100)}% do banco. Então a decisão é entre o risco de uma nova batalha e o que ela pode render.</li>
+          <li>• Treino e debug não pontuam. O Ranking mostra a melhor run de cada jogador.</li>
         </ul>
       </Panel>
       <Panel delay={160}>

@@ -20,6 +20,9 @@ export const LOYAL_POINTS = 40;
 
 export const supportPoints = (s: Partial<Support> | undefined) => Math.round((s?.guard ?? 0) + (s?.heal ?? 0) + (s?.buff ?? 0) + (s?.debuff ?? 0));
 
+/** Pesos da pontuação (exibidos nas regras). */
+export const SCORE_RULES = { ko: 500, win: 300, clone: 1000, receivedPenalty: 0.2 } as const;
+
 type ScoreFight = { won: boolean; clone: boolean; dealt: number; received: number; kos: number; per: Record<string, Partial<Support>> };
 /** Pontuação da run (ranking): dano + suporte + K.O.s + vitórias + clones − 20% do dano recebido. */
 export function runScore(fights: ScoreFight[]) {
@@ -29,7 +32,7 @@ export function runScore(fights: ScoreFight[]) {
   const received = fights.reduce((s, f) => s + f.received, 0);
   const kos = fights.reduce((s, f) => s + f.kos, 0);
   const support = fights.reduce((s, f) => s + Object.values(f.per).reduce((a, m) => a + supportPoints(m), 0), 0);
-  return Math.max(0, Math.round(dealt + support + kos * 500 + wins * 300 + clones * 1000 - received * 0.2));
+  return Math.max(0, Math.round(dealt + support + kos * SCORE_RULES.ko + wins * SCORE_RULES.win + clones * SCORE_RULES.clone - received * SCORE_RULES.receivedPenalty));
 }
 
 const reduction = (m: SupportMember) =>
