@@ -53,14 +53,28 @@ interface Props {
   viewing?: { id: string; name: string } | null;
   /** Minhas repetidas (cardId → quantidade), usadas no modo de visualização. */
   myDuplicates?: Record<string, number>;
+  /** Envios restantes no mês (null = sem limite). */
+  giftsLeft?: number | null;
+  giftLimit?: number;
 }
 
-export function AlbumCollection({ cards, ownedMap, selectedGen, approvedPlayers = [], viewing = null, myDuplicates = {} }: Props) {
+export function AlbumCollection({ cards, ownedMap, selectedGen, approvedPlayers = [], viewing = null, myDuplicates = {}, giftsLeft = null, giftLimit = 10 }: Props) {
   const [pending, startTransition] = useTransition();
   const [favLoading, setFavLoading] = useState<string | null>(null);
   const [giftCard, setGiftCard] = useState<Card | null>(null);
   const [giftTargetId, setGiftTargetId] = useState("");
   const [sentHere, setSentHere] = useState<Record<string, number>>({});
+  const [result, setResult] = useState<{ kind: "ok" | "limit"; card?: Card; to?: string } | null>(null);
+  const sentCount = Object.values(sentHere).reduce((a, b) => a + b, 0);
+  const left = giftsLeft === null ? null : Math.max(0, giftsLeft - sentCount);
+  const openGift = (card: Card, targetId: string) => {
+    if (left === 0) { setResult({ kind: "limit" }); return; }
+    setGiftCard(card);
+    setGiftTargetId(targetId);
+  };
+  const giftableMissing = viewing
+    ? cards.filter((c) => !ownedMap[c.id] && (myDuplicates[c.id] ?? 0) >= 2 && !sentHere[c.id]).length
+    : 0;
 
   const handleFavorite = (cardId: string) => {
     setFavLoading(cardId);
@@ -78,9 +92,14 @@ export function AlbumCollection({ cards, ownedMap, selectedGen, approvedPlayers 
     startTransition(async () => {
       try {
         const result = await sendStickerGift(giftCard.id, giftTargetId);
-        if (result.error) { toast.error(result.error); return; }
-        toast.success(`${giftCard.displayName} enviada!`);
+        if (result.error) {
+          if (result.error.startsWith("Limite")) { setGiftCard(null); setResult({ kind: "limit" }); }
+          else toast.error(result.error);
+          return;
+        }
+        const to = approvedPlayers.find((p) => p.id === giftTargetId)?.displayName ?? viewing?.name;
         setSentHere((prev) => ({ ...prev, [giftCard.id]: (prev[giftCard.id] ?? 0) + 1 }));
+        setResult({ kind: "ok", card: giftCard, to });
         setGiftCard(null);
         setGiftTargetId("");
       } catch { toast.error("Erro ao enviar."); }
@@ -121,7 +140,55 @@ export function AlbumCollection({ cards, ownedMap, selectedGen, approvedPlayers 
       </div>
     )}
 
+    {result && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onClick={() => setResult(null)}>
+        <div className="w-full max-w-sm rounded-2xl border border-border bg-slate-900 p-6 text-center space-y-3" onClick={(e) => e.stopPropagation()}>
+          {result.kind === "ok" ? (
+            <>
+              {result.card?.imageUrl && (
+                <div className="relative mx-auto h-24 w-24 rounded-xl border border-[#FFCB05]/40 bg-[#FFCB05]/10">
+                  <Image src={result.card.imageUrl} alt={result.card.displayName} fill className="object-contain p-2" sizes="96px" unoptimized />
+                </div>
+              )}
+              <h3 className="font-semibold text-[#7AC74C]">Figurinha enviada! 🎉</h3>
+              <p className="text-sm text-slate-300">
+                <span className="font-semibold text-white">{capitalize(result.card?.displayName ?? "")}</span> foi para a Caixa de Presentes de{" "}
+                <span className="font-semibold text-white">{result.to}</span>.
+              </p>
+              {left !== null && (
+                <p className="text-xs text-slate-400">Envios restantes este mes: <span className="font-bold text-white">{left}/{giftLimit}</span></p>
+              )}
+            </>
+          ) : (
+            <>
+              <h3 className="font-semibold text-red-300">Limite mensal atingido</h3>
+              <p className="text-sm text-slate-300">
+                Voce ja enviou as {giftLimit} figurinhas permitidas neste mes. O limite zera no dia 1.
+              </p>
+            </>
+          )}
+          <button type="button" onClick={() => setResult(null)} className="w-full rounded-lg bg-[#FFCB05] py-2 text-sm font-semibold text-[#1A1A2E] hover:bg-[#FFD700]">
+            OK
+          </button>
+        </div>
+      </div>
+    )}
+
     <div className="space-y-4">
+      {viewing && left === 0 && (
+        <div className="rounded-xl border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+          Voce ja enviou as {giftLimit} figurinhas do mes — novos envios liberam no dia 1.
+        </div>
+      )}
+      {viewing && left !== 0 && giftableMissing > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#FFCB05]/40 bg-[#FFCB05]/10 px-4 py-3 text-sm text-[#FFE680]">
+          <Gift size={16} className="shrink-0" />
+          <span>
+            Voce pode dar <span className="font-bold text-white">{giftableMissing}</span> figurinha(s) que faltam para {viewing.name} nesta pagina — toque em <b>Enviar</b> na carta.
+            {left !== null && <span className="text-xs text-[#FFE680]/70"> ({left}/{giftLimit} envios restantes no mes)</span>}
+          </span>
+        </div>
+      )}
       <div className="flex items-center justify-between">
         <h2 className="font-semibold text-slate-200">
           {selectedGen ? `Geração ${selectedGen}` : "Todos os Pokémon"}
@@ -187,7 +254,7 @@ export function AlbumCollection({ cards, ownedMap, selectedGen, approvedPlayers 
                   <button
                     type="button"
                     title={`Enviar para ${viewing.name} (voce tem ×${myDup})`}
-                    onClick={() => { setGiftCard(card); setGiftTargetId(viewing.id); }}
+                    onClick={() => openGift(card, viewing.id)}
                     className="absolute inset-0 flex items-end justify-center pb-1"
                   >
                     <span className="flex items-center gap-1 rounded-full border border-[#FFCB05]/50 bg-[#1A1A2E]/90 px-2 py-0.5 text-[9px] font-bold text-[#FFCB05]">
@@ -217,7 +284,7 @@ export function AlbumCollection({ cards, ownedMap, selectedGen, approvedPlayers 
                   <button
                     type="button"
                     title={`Enviar duplicata (×${owned.quantity})`}
-                    onClick={() => { setGiftCard(card); setGiftTargetId(""); }}
+                    onClick={() => openGift(card, "")}
                     className="absolute bottom-1 right-1 flex items-center gap-0.5 rounded-full bg-[#FFCB05]/20 border border-[#FFCB05]/40 px-1.5 py-0.5 text-[9px] font-bold text-[#FFCB05] hover:bg-[#FFCB05]/40"
                   >
                     ×{owned.quantity} <Gift size={10} />

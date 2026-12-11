@@ -489,6 +489,8 @@ export default async function AlbumPage({
             approvedPlayers={otherPlayers}
             viewing={viewed ? { id: viewed.id, name: viewed.displayName } : null}
             myDuplicates={myDuplicateMap}
+            giftsLeft={giftLimited ? Math.max(0, STICKER_GIFT_MONTHLY_LIMIT - sentThisMonth) : null}
+            giftLimit={STICKER_GIFT_MONTHLY_LIMIT}
           />
           {totalPages > 1 && (
             <div className="flex flex-wrap items-center gap-2">
