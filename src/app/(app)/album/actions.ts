@@ -1,6 +1,6 @@
 "use server";
 
-import { isUpdate1209Live } from "@/lib/update-2026-12-09";
+import { isUpdate1209Live, STICKER_GIFT_MONTHLY_LIMIT, brtMonthStart } from "@/lib/update-2026-12-09";
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -190,9 +190,6 @@ export async function toggleFavoriteSticker(cardId: string): Promise<{ error?: s
 
 // ── Enviar figurinha duplicada para outro jogador ──────────────────────────────
 
-/** Máximo de figurinhas que um jogador pode enviar a outros por mês (a partir de 09/12/2026). */
-const STICKER_GIFT_MONTHLY_LIMIT = 10;
-
 export async function sendStickerGift(cardId: string, targetPlayerId: string): Promise<{ error?: string }> {
   try {
     const actor = await getSessionUser();
@@ -215,8 +212,7 @@ export async function sendStickerGift(cardId: string, targetPlayerId: string): P
     if (!targetPlayer) return { error: "Jogador destino não encontrado." };
 
     const limited = isUpdate1209Live();
-    const brtNow = new Date(Date.now() - 3 * 3_600_000);
-    const monthStart = new Date(Date.UTC(brtNow.getUTCFullYear(), brtNow.getUTCMonth(), 1, 3)); // 00:00 BRT do dia 1
+    const monthStart = brtMonthStart();
     const blocked = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"sticker-gift:" + player.id}))`;
       if (limited) {

@@ -5,7 +5,9 @@ import { getActiveStickerPacks } from "@/lib/shop-cache";
 import { getOrCreateWallet } from "@/lib/zikacoins";
 import { isAdmin } from "@/lib/auth/permissions";
 import Link from "next/link";
-import { BookOpen, Coins, Search, Settings } from "lucide-react";
+import { ArrowLeft, BookOpen, Coins, Eye, Gift, Search, Settings } from "lucide-react";
+import { isUpdate1209Live, STICKER_GIFT_MONTHLY_LIMIT, brtMonthStart } from "@/lib/update-2026-12-09";
+import { PlayerAlbumPicker } from "./_components/player-album-picker";
 import { TYPE_LABELS_PT } from "@/lib/mascot-data";
 import { AlbumCollection } from "./_components/album-collection";
 import { PackShelf } from "./_components/pack-shelf";
@@ -74,6 +76,8 @@ export default async function AlbumPage({
     q?: string;
     type?: string;
     rarity?: string;
+    ver?: string;
+    missing?: string;
   }>;
 }) {
   const [session, sp] = await Promise.all([getAppSession(), searchParams]);
@@ -83,7 +87,7 @@ export default async function AlbumPage({
   const selectedGen = parseNumber(sp.gen);
   const currentPage = Math.max(1, parseNumber(sp.page) ?? 1);
   const onlyOwned = sp.owned === "1";
-  const onlyMascot = sp.mascot === "1";
+  const onlyMissing = sp.missing === "1";
   const searchText = (sp.q ?? "").trim();
   const selectedType = TYPE_OPTIONS.some(([value]) => value === sp.type) ? sp.type ?? "" : "";
   const selectedRarity = RARITY_OPTIONS.some(([value]) => value === sp.rarity) ? sp.rarity ?? "" : "";
@@ -93,9 +97,22 @@ export default async function AlbumPage({
     select: { id: true },
   });
 
-  if (player) {
+  // Álbum de outro jogador (?ver=<playerId>): só leitura, mostra o que falta pra ele.
+  const viewed =
+    player && sp.ver && sp.ver !== player.id
+      ? await prisma.player.findFirst({ where: { id: sp.ver, active: true }, select: { id: true, displayName: true } })
+      : null;
+  const subjectId = viewed?.id ?? player?.id;
+  const onlyMascot = !viewed && sp.mascot === "1";
+
+  if (player && !viewed) {
     await syncPokemonDexFromOwnedMascots(player.id);
   }
+
+  const giftLimited = isUpdate1209Live();
+  const stickerGiftWhere = player
+    ? { type: "STICKER" as const, payload: { path: ["senderId"], equals: player.id } }
+    : null;
 
   const [
     wallet,
@@ -104,12 +121,15 @@ export default async function AlbumPage({
     dexRows,
     otherPlayers,
     genStats,
+    myDuplicates,
+    sentTotal,
+    sentThisMonth,
   ] = await Promise.all([
     player ? getOrCreateWallet(player.id) : null,
     getActiveStickerPacks(),
-    player
+    subjectId
       ? prisma.playerSticker.findMany({
-          where: { playerId: player.id },
+          where: { playerId: subjectId },
           select: {
             cardId: true,
             quantity: true,
@@ -118,7 +138,7 @@ export default async function AlbumPage({
           },
         })
       : [],
-    player
+    player && !viewed
       ? prisma.playerPokemonDex.findMany({
           where: { playerId: player.id },
           select: { pokemonId: true },
@@ -137,6 +157,16 @@ export default async function AlbumPage({
       _count: { id: true },
       orderBy: { generation: "asc" },
     }),
+    player && viewed
+      ? prisma.playerSticker.findMany({
+          where: { playerId: player.id, quantity: { gte: 2 } },
+          select: { cardId: true, quantity: true },
+        })
+      : [],
+    stickerGiftWhere ? prisma.playerGift.count({ where: stickerGiftWhere }) : 0,
+    stickerGiftWhere
+      ? prisma.playerGift.count({ where: { ...stickerGiftWhere, createdAt: { gte: brtMonthStart() } } })
+      : 0,
   ]);
 
   const ownedMap = new Map(
@@ -152,7 +182,8 @@ export default async function AlbumPage({
     ...(selectedGen ? { generation: selectedGen } : {}),
     ...(selectedRarity ? { rarity: selectedRarity as never } : {}),
     ...(selectedType ? { types: { has: selectedType } } : {}),
-    ...(onlyOwned && player ? { stickers: { some: { playerId: player.id } } } : {}),
+    ...(onlyOwned && subjectId ? { stickers: { some: { playerId: subjectId } } } : {}),
+    ...(onlyMissing && subjectId ? { stickers: { none: { playerId: subjectId } } } : {}),
     ...(onlyMascot && player ? { nationalId: { in: [...discoveredPokemonIds] } } : {}),
     ...(searchText
       ? {
@@ -214,7 +245,11 @@ export default async function AlbumPage({
     q: searchText,
     type: selectedType,
     rarity: selectedRarity,
+    ver: viewed?.id,
+    missing: onlyMissing ? "1" : null,
   };
+  const myDuplicateMap = Object.fromEntries(myDuplicates.map((d) => [d.cardId, d.quantity]));
+  const firstName = viewed?.displayName.split(" ")[0];
 
   return (
     <div className="space-y-8">
@@ -243,18 +278,53 @@ export default async function AlbumPage({
           </div>
         </div>
 
+        {viewed && (
+          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-4 py-3">
+            <Eye size={16} className="shrink-0 text-cyan-300" />
+            <p className="min-w-0 flex-1 text-sm text-cyan-100">
+              Voce esta vendo o album de <span className="font-bold text-white">{viewed.displayName}</span>.
+              <span className="block text-xs text-cyan-200/70">
+                Cartas com <Gift size={10} className="inline" /> sao repetidas suas que faltam pra {firstName} — toque para enviar.
+              </span>
+            </p>
+            <Link href="/album" className="flex items-center gap-1 rounded-lg border border-cyan-400/40 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-400/20">
+              <ArrowLeft size={12} /> Meu album
+            </Link>
+          </div>
+        )}
+
+        {player && (
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <PlayerAlbumPicker players={otherPlayers} selectedId={viewed?.id ?? ""} />
+            <div
+              className="flex items-center gap-2 self-start rounded-xl border border-[#FFCB05]/25 bg-[#FFCB05]/5 px-3 py-2 text-xs text-slate-300 sm:self-auto"
+              title="Figurinhas repetidas que voce ja enviou para outros jogadores"
+            >
+              <Gift size={14} className="text-[#FFCB05]" />
+              <span>
+                Enviadas: <span className="font-bold text-white">{sentTotal.toLocaleString("pt-BR")}</span>
+              </span>
+              {giftLimited && (
+                <span className={`rounded-full px-2 py-0.5 font-semibold ${sentThisMonth >= STICKER_GIFT_MONTHLY_LIMIT ? "bg-red-500/20 text-red-300" : "bg-slate-800 text-slate-300"}`}>
+                  {sentThisMonth}/{STICKER_GIFT_MONTHLY_LIMIT} no mes
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
         {player && totalCards > 0 && (
-          <div className="mt-4 grid gap-4 border-t border-border/50 pt-4 md:grid-cols-2">
+          <div className={`mt-4 grid gap-4 border-t border-border/50 pt-4 ${viewed ? "" : "md:grid-cols-2"}`}>
             <div>
               <div className="mb-1.5 flex items-center justify-between text-xs text-slate-400">
-                <span className="flex items-center gap-1"><BookOpen size={12} /> Figurinhas</span>
+                <span className="flex items-center gap-1"><BookOpen size={12} /> {viewed ? `Figurinhas de ${firstName}` : "Figurinhas"}</span>
                 <span className="font-semibold text-white">{totalOwned}/{totalCards}</span>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-slate-800">
                 <div className="h-2 rounded-full bg-gradient-to-r from-[#FFCB05] to-[#7AC74C]" style={{ width: `${(totalOwned / totalCards) * 100}%` }} />
               </div>
             </div>
-            <div>
+            {!viewed && <div>
               <div className="mb-1.5 flex items-center justify-between text-xs text-slate-400">
                 <span>Mascotes ja obtidos</span>
                 <span className="font-semibold text-white">{totalMascotSpecies}/{totalCards}</span>
@@ -262,7 +332,7 @@ export default async function AlbumPage({
               <div className="h-2 overflow-hidden rounded-full bg-slate-800">
                 <div className="h-2 rounded-full bg-gradient-to-r from-cyan-400 to-purple-400" style={{ width: `${(totalMascotSpecies / totalCards) * 100}%` }} />
               </div>
-            </div>
+            </div>}
           </div>
         )}
       </div>
@@ -273,6 +343,8 @@ export default async function AlbumPage({
             {selectedGen && <input type="hidden" name="gen" value={selectedGen} />}
             {onlyOwned && <input type="hidden" name="owned" value="1" />}
             {onlyMascot && <input type="hidden" name="mascot" value="1" />}
+            {onlyMissing && <input type="hidden" name="missing" value="1" />}
+            {viewed && <input type="hidden" name="ver" value={viewed.id} />}
             <label className="space-y-1 text-xs text-slate-400">
               <span>Buscar</span>
               <span className="flex items-center gap-2 rounded-xl border border-border bg-slate-900 px-3 py-2">
@@ -298,17 +370,20 @@ export default async function AlbumPage({
           </form>
 
           <div className="mt-3 flex flex-wrap gap-2">
-            <Link href={albumUrl({ ...baseParams, owned: null, mascot: null, page: null })} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${!onlyOwned && !onlyMascot ? "border-[#FFCB05]/50 bg-[#FFCB05]/10 text-[#FFCB05]" : "border-border text-slate-400 hover:text-slate-200"}`}>
+            <Link href={albumUrl({ ...baseParams, owned: null, mascot: null, missing: null, page: null })} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${!onlyOwned && !onlyMascot && !onlyMissing ? "border-[#FFCB05]/50 bg-[#FFCB05]/10 text-[#FFCB05]" : "border-border text-slate-400 hover:text-slate-200"}`}>
               Todos
             </Link>
-            <Link href={albumUrl({ ...baseParams, owned: "1", mascot: null, page: null })} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${onlyOwned ? "border-[#7AC74C]/50 bg-[#7AC74C]/10 text-[#7AC74C]" : "border-border text-slate-400 hover:text-slate-200"}`}>
-              Minhas figurinhas ({totalOwned})
+            <Link href={albumUrl({ ...baseParams, owned: "1", mascot: null, missing: null, page: null })} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${onlyOwned ? "border-[#7AC74C]/50 bg-[#7AC74C]/10 text-[#7AC74C]" : "border-border text-slate-400 hover:text-slate-200"}`}>
+              {viewed ? `Tem (${totalOwned})` : `Minhas figurinhas (${totalOwned})`}
             </Link>
-            <Link href={albumUrl({ ...baseParams, owned: null, mascot: "1", page: null })} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${onlyMascot ? "border-cyan-400/50 bg-cyan-400/10 text-cyan-300" : "border-border text-slate-400 hover:text-slate-200"}`}>
+            <Link href={albumUrl({ ...baseParams, owned: null, mascot: null, missing: "1", page: null })} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${onlyMissing ? "border-red-400/50 bg-red-400/10 text-red-300" : "border-border text-slate-400 hover:text-slate-200"}`}>
+              {viewed ? "Faltam" : "Faltando"} ({Math.max(0, totalCards - totalOwned)})
+            </Link>
+            {!viewed && <Link href={albumUrl({ ...baseParams, owned: null, mascot: "1", missing: null, page: null })} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${onlyMascot ? "border-cyan-400/50 bg-cyan-400/10 text-cyan-300" : "border-border text-slate-400 hover:text-slate-200"}`}>
               Meus mascotes ({totalMascotSpecies})
-            </Link>
-            {(searchText || selectedType || selectedRarity || selectedGen || onlyOwned || onlyMascot) && (
-              <Link href="/album" className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-slate-400 hover:text-slate-200">
+            </Link>}
+            {(searchText || selectedType || selectedRarity || selectedGen || onlyOwned || onlyMascot || onlyMissing) && (
+              <Link href={albumUrl({ ver: viewed?.id })} className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-slate-400 hover:text-slate-200">
                 Limpar filtros
               </Link>
             )}
@@ -364,7 +439,7 @@ export default async function AlbumPage({
         </div>
       )}
 
-      {packs.length > 0 && (
+      {!viewed && packs.length > 0 && (
         <PackShelf
           packs={packs.map((p) => ({ ...p, description: p.description ?? null, imageUrl: p.imageUrl ?? null }))}
           balance={wallet?.balance ?? 0}
@@ -412,6 +487,8 @@ export default async function AlbumPage({
             generations={cards.map((card) => card.generation)}
             selectedGen={selectedGen}
             approvedPlayers={otherPlayers}
+            viewing={viewed ? { id: viewed.id, name: viewed.displayName } : null}
+            myDuplicates={myDuplicateMap}
           />
           {totalPages > 1 && (
             <div className="flex flex-wrap items-center gap-2">

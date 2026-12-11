@@ -49,13 +49,18 @@ interface Props {
   generations: number[];
   selectedGen: number | null;
   approvedPlayers?: { id: string; displayName: string }[];
+  /** Quando definido, o álbum mostrado é de outro jogador (só leitura). */
+  viewing?: { id: string; name: string } | null;
+  /** Minhas repetidas (cardId → quantidade), usadas no modo de visualização. */
+  myDuplicates?: Record<string, number>;
 }
 
-export function AlbumCollection({ cards, ownedMap, selectedGen, approvedPlayers = [] }: Props) {
+export function AlbumCollection({ cards, ownedMap, selectedGen, approvedPlayers = [], viewing = null, myDuplicates = {} }: Props) {
   const [pending, startTransition] = useTransition();
   const [favLoading, setFavLoading] = useState<string | null>(null);
   const [giftCard, setGiftCard] = useState<Card | null>(null);
   const [giftTargetId, setGiftTargetId] = useState("");
+  const [sentHere, setSentHere] = useState<Record<string, number>>({});
 
   const handleFavorite = (cardId: string) => {
     setFavLoading(cardId);
@@ -75,6 +80,7 @@ export function AlbumCollection({ cards, ownedMap, selectedGen, approvedPlayers 
         const result = await sendStickerGift(giftCard.id, giftTargetId);
         if (result.error) { toast.error(result.error); return; }
         toast.success(`${giftCard.displayName} enviada!`);
+        setSentHere((prev) => ({ ...prev, [giftCard.id]: (prev[giftCard.id] ?? 0) + 1 }));
         setGiftCard(null);
         setGiftTargetId("");
       } catch { toast.error("Erro ao enviar."); }
@@ -128,9 +134,12 @@ export function AlbumCollection({ cards, ownedMap, selectedGen, approvedPlayers 
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10">
         {cards.map((card) => {
           const owned = ownedMap[card.id];
-          const isDuplicate = owned && owned.quantity > 1;
+          const isDuplicate = !viewing && owned && owned.quantity > 1;
+          // Modo visita: repetida minha que falta pra ele (descontando o que já enviei agora).
+          const myDup = (myDuplicates[card.id] ?? 0) - (sentHere[card.id] ?? 0);
+          const canGiftToViewed = Boolean(viewing && !owned && myDup >= 2 && !sentHere[card.id]);
           const discoveredByMascot = Boolean(card.hasMascot);
-          const visible = Boolean(owned || discoveredByMascot);
+          const visible = Boolean(owned || discoveredByMascot || (viewing && (myDuplicates[card.id] ?? 0) > 0));
 
           return (
             <div
@@ -140,7 +149,9 @@ export function AlbumCollection({ cards, ownedMap, selectedGen, approvedPlayers 
                   ? `${RARITY_COLORS[card.rarity]} ${RARITY_GLOW[card.rarity]}`
                   : discoveredByMascot
                     ? "border-cyan-400/40 bg-cyan-950/10 opacity-85"
-                    : "border-slate-800 opacity-40 grayscale"
+                    : canGiftToViewed
+                      ? "border-dashed border-[#FFCB05]/60 bg-[#FFCB05]/5"
+                      : "border-slate-800 opacity-40 grayscale"
               }`}
             >
               {/* Número da Pokédex */}
@@ -170,7 +181,26 @@ export function AlbumCollection({ cards, ownedMap, selectedGen, approvedPlayers 
                   </span>
                 )}
 
-                {owned && (
+                {canGiftToViewed && viewing && (
+                  <button
+                    type="button"
+                    title={`Enviar para ${viewing.name} (voce tem ×${myDup})`}
+                    onClick={() => { setGiftCard(card); setGiftTargetId(viewing.id); }}
+                    className="absolute inset-0 flex items-end justify-center pb-1"
+                  >
+                    <span className="flex items-center gap-1 rounded-full border border-[#FFCB05]/50 bg-[#1A1A2E]/90 px-2 py-0.5 text-[9px] font-bold text-[#FFCB05]">
+                      <Gift size={10} /> Enviar
+                    </span>
+                  </button>
+                )}
+
+                {viewing && sentHere[card.id] && !owned && (
+                  <span className="absolute inset-x-0 bottom-1 mx-auto w-fit rounded-full bg-[#7AC74C]/20 px-2 py-0.5 text-[9px] font-bold text-[#7AC74C]">
+                    Enviada ✓
+                  </span>
+                )}
+
+                {owned && !viewing && (
                   <button
                     type="button"
                     disabled={pending && favLoading === card.id}
