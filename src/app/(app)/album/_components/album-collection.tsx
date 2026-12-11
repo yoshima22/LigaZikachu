@@ -151,7 +151,9 @@ export function AlbumCollection({ cards, ownedMap, selectedGen, approvedPlayers 
                     ? "border-cyan-400/40 bg-cyan-950/10 opacity-85"
                     : canGiftToViewed
                       ? "border-dashed border-[#FFCB05]/60 bg-[#FFCB05]/5"
-                      : "border-slate-800 opacity-40 grayscale"
+                      : viewing
+                        ? "border-slate-700 bg-slate-900/80"
+                        : "border-slate-800 opacity-40 grayscale"
               }`}
             >
               {/* Número da Pokédex */}
@@ -165,7 +167,7 @@ export function AlbumCollection({ cards, ownedMap, selectedGen, approvedPlayers 
                     src={card.imageUrl}
                     alt={visible ? card.displayName : "Pokémon não descoberto"}
                     fill
-                    className={`object-contain p-1 ${visible ? "" : "brightness-0 invert opacity-40"}`}
+                    className={`object-contain p-1 ${visible ? "" : viewing ? "brightness-0 opacity-70 drop-shadow-[0_0_1px_rgba(148,163,184,0.8)]" : "brightness-0 invert opacity-40"}`}
                     sizes="120px"
                     unoptimized
                   />
@@ -224,8 +226,11 @@ export function AlbumCollection({ cards, ownedMap, selectedGen, approvedPlayers 
               </div>
               <div className="px-1 pb-1 text-center">
                 <p className="truncate text-[9px] text-slate-300 leading-tight">
-                  {visible ? capitalize(card.displayName) : "???"}
+                  {visible || viewing ? capitalize(card.displayName) : "???"}
                 </p>
+                {viewing && !owned && (
+                  <p className="mt-0.5 text-[8px] font-semibold uppercase text-red-300/80">Falta</p>
+                )}
                 {owned && discoveredByMascot && (
                   <p className="mt-0.5 truncate text-[8px] text-cyan-300">Figurinha + mascote</p>
                 )}
