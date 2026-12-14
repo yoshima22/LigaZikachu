@@ -160,8 +160,10 @@ function MascotPanel({
   playbackRate,
   isPaused,
   abilityFlash = false,
+  role,
 }: {
   abilityFlash?: boolean;
+  role?: string;
   mascot: MascotInfo;
   currentHp: number;
   isActive: boolean;
@@ -207,6 +209,7 @@ function MascotPanel({
       <span className={`block truncate text-center text-[8px] font-semibold sm:text-[9px] ${isPlayer ? "text-blue-300" : "text-red-300"}`}>
         {mascot.name} - Nv.{mascot.level}
       </span>
+      {role && <span className="block text-center"><span className="rounded-full border border-[#FFCB05]/30 bg-[#FFCB05]/10 px-1.5 text-[7px] font-bold text-[#FFCB05]">{role}</span></span>}
       {mascot.ability && (
         <div className="text-center">
           {mascot.slot !== undefined && <span className="text-[7px] font-bold text-slate-500">slot {mascot.slot} </span>}
@@ -271,6 +274,16 @@ export function BattleAnimationModal({
     }));
     return buildModernReplay(playerMascots.map(toLine), botMascots.map(toLine), turnsOut, { winnerName, sideNames: playerTeamName === botName ? { A: `${playerTeamName} · ataque`, B: `${botName} · defesa` } : { A: playerTeamName, B: botName } });
   }, [turns, playerMascots, botMascots, winnerName, canModern, playerTeamName, botName]);
+
+  // Postura por mascote, tirada do log (igual ao moderno).
+  const roleById = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const t of turns) {
+      if (t.actorRole && !m.has(t.attackerId)) m.set(t.attackerId, t.actorRole);
+      if (t.targetRole && !m.has(t.defenderId)) m.set(t.defenderId, t.targetRole);
+    }
+    return m;
+  }, [turns]);
 
   // HP tracking keyed by stable mascot id; names can repeat.
   const [hpMap, setHpMap] = useState<Record<string, number>>(() => {
@@ -454,6 +467,7 @@ export function BattleAnimationModal({
                   <MascotPanel
                     key={m.id}
                     mascot={m}
+                    role={roleById.get(m.id)}
                     currentHp={hpMap[m.id] ?? m.maxHp}
                     isActive={turn?.isPlayerAttacker ? turn.attackerId === m.id : turn?.defenderId === m.id}
                     isAttacking={phase === "attack" && turn?.isPlayerAttacker === true && turn.attackerId === m.id}
@@ -497,6 +511,7 @@ export function BattleAnimationModal({
                   <MascotPanel
                     key={m.id}
                     mascot={m}
+                    role={roleById.get(m.id)}
                     currentHp={hpMap[m.id] ?? m.maxHp}
                     isActive={turn?.isPlayerAttacker ? turn.defenderId === m.id : turn?.attackerId === m.id}
                     isAttacking={phase === "attack" && turn?.isPlayerAttacker === false && turn.attackerId === m.id}
