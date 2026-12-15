@@ -54,7 +54,7 @@ export function BoxesView({ onToast }: { onToast: (ok: boolean, text: string) =>
         </ul>
       </Card>
 
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {boxes.map((b) => {
           const costC = b.cost * PT;
           const can = data.balance >= costC && !b.claimed;

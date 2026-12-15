@@ -165,7 +165,7 @@ export function ReportView({ editionId, participantId, doneDays, onReplay }: { e
             </ol>
           </Card>
 
-          <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
             <Card><Title>Pontos por dia</Title><MiniBars data={report.comparison.map((c) => ({ label: c.label, value: c.points }))} fmt={(v) => fmtPts(v)} /></Card>
             <Card><Title>Posição ao fim de cada dia</Title><MiniBars color="#38bdf8" data={report.comparison.map((c) => ({ label: c.label, value: c.rank ? Math.max(1, 21 - c.rank) : 0 }))} fmt={(v) => (v ? `${21 - v}º` : "–")} /><p className="mt-1 text-[10px] text-slate-500">Barra maior = posição melhor.</p></Card>
             <Card className="md:col-span-2"><Title>Comparação semanal</Title>

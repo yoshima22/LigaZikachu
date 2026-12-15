@@ -15,7 +15,7 @@ const nm = (m: MascotSnap) => m.nickname || m.speciesNameOverride || getPokemonN
 export function FormationBoard({ formation, state, roster }: { formation: Formation; state: DayState | null; roster: MascotSnap[] }) {
   const by = new Map(roster.map((m) => [m.id, m]));
   return (
-    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
       {formation.slots.map((slot, i) => {
         const active = state?.active[i] ?? slot.mascotIds[0];
         const queue = slot.mascotIds;

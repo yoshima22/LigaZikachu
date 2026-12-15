@@ -172,7 +172,7 @@ export function TeamBuilder({
         </Card>
       )}
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-4">
           <Card>
             <Title sub={mode === "rest" ? "Toque em ⇄ Mover (ou arraste) num mascote e depois em outro, de qualquer slot: os dois trocam de lugar. Vale só para os 18 inscritos; mascotes do banco não entram. A troca por vida só acontece entre combates." : "Quando o mascote em campo deve dar lugar ao próximo da fila. Só acontece entre combates."} right={
@@ -194,7 +194,7 @@ export function TeamBuilder({
             </div>
           )}
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {f.slots.map((slot, si) => {
               return (
                 <Card key={si} className="!p-3">
@@ -301,7 +301,7 @@ export function TeamBuilder({
                 <span className="ml-auto text-[11px] text-slate-400">{filtered.length} de {pool.length - used.size} disponíveis</span>
               </div>
               {bench.length === 0 ? <Empty orn="gift" title="Nada para mostrar">Todos os mascotes já estão na equipe ou nenhum bate com os filtros.</Empty> : (
-                <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
                   {bench.map((m) => (
                     <li key={m.id}>
                       <button draggable onDragStart={(e) => { setSel({ from: "bench", id: m.id }); e.dataTransfer.setData("text/plain", m.id); }} onClick={() => setSel(sel?.id === m.id ? null : { from: "bench", id: m.id })}

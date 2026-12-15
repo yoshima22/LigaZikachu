@@ -32,7 +32,7 @@ export function Manual({ cfg }: { cfg: Cfg }) {
   const topPct = Math.round(cfg.pressure.topFraction * 100);
   const limited = cfg.maxRounds < 150;
   return (
-    <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[220px_1fr]">
       <nav aria-label="Índice do manual" className="lg:sticky lg:top-4 lg:self-start">
         <Card>
           <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-sky-200/70">Manual</p>

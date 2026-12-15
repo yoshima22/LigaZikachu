@@ -243,7 +243,7 @@ function TeamCards({ teams, meId, restDay }: { teams: EditionView["teams"]; meId
   return (
     <div className="space-y-3">
       <p className="rounded-xl bg-slate-900/60 px-3 py-2 text-xs text-slate-400">Formação {day ? `de ${["", "terça", "quarta", "quinta", "sexta"][day]}` : "do dia"}, já congelada. {restDay ? "As formações do próximo dia seguem ocultas até as 08h." : "A vida e o estado dos mascotes adversários não são revelados."}</p>
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {teams.map((t) => {
           const map = by(t.mascots);
           return (

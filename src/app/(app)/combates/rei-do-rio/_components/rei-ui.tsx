@@ -140,14 +140,14 @@ const STEPS = [
 export function PhaseStepper({ phase, restDay }: { phase: string; restDay: number | null }) {
   const idx = phase === "PREPARATION" ? 0 : phase === "FINISHED" ? 2 : 1;
   return (
-    <ol className="flex items-center gap-1 text-[11px]" aria-label="Fase do evento">
+    <ol className="flex flex-wrap items-center gap-1 text-[11px]" aria-label="Fase do evento">
       {STEPS.map((s, i) => (
         <li key={s.key} className="flex items-center gap-1">
-          <span className={`rounded-full px-2.5 py-1 font-bold ${i === idx ? "bg-amber-400 text-slate-900" : i < idx ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-800 text-slate-500"}`}>{s.label} · {s.sub}</span>
+          <span className={`rounded-full px-2.5 py-1 font-bold ${i === idx ? "bg-amber-400 text-slate-900" : i < idx ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-800 text-slate-500"}`}>{s.label}<span className="hidden sm:inline"> · {s.sub}</span></span>
           {i < STEPS.length - 1 && <span className="text-slate-600">›</span>}
         </li>
       ))}
-      <li className="ml-2 text-slate-400">{PHASE_LABELS[phase as Phase] ?? phase}{phase === "REST" && restDay ? ` · edita ${DAY_LABELS[restDay]}` : ""}</li>
+      <li className="w-full text-slate-400 sm:ml-2 sm:w-auto">{PHASE_LABELS[phase as Phase] ?? phase}{phase === "REST" && restDay ? ` · edita ${DAY_LABELS[restDay]}` : ""}</li>
     </ol>
   );
 }

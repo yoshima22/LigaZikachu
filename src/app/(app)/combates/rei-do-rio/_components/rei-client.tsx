@@ -51,6 +51,8 @@ export function ReiClient({ editions: initialEditions, banner = null, isAdmin = 
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(!!initialEditions.length);
   const [tab, setTab] = useState<Tab>(initialEditions.length || !isAdmin ? "evento" : "admin");
+  // Celular: mantém a aba ativa visível na barra rolável (e volta ao topo ao trocar de seção).
+  useEffect(() => { document.getElementById(`rdr-tab-${tab}`)?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" }); }, [tab]);
   const [replay, setReplay] = useState<ReplayData | null>(null);
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, start] = useTransition();
@@ -140,9 +142,9 @@ export function ReiClient({ editions: initialEditions, banner = null, isAdmin = 
         </label>
       )}
 
-      <nav className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Seções do Rei do Rio">
+      <nav className="-mx-1 flex snap-x gap-1 overflow-x-auto scroll-px-3 px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Seções do Rei do Rio">
         {TABS.filter((t) => isAdmin || t.key !== "admin").map((t) => (
-          <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)} className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-bold transition ${tab === t.key ? "bg-amber-400 text-slate-900 shadow-lg shadow-amber-500/20" : "bg-slate-800/80 text-slate-300 hover:text-white"}`}>
+          <button key={t.key} id={`rdr-tab-${t.key}`} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)} className={`shrink-0 snap-start rounded-full px-3.5 py-2.5 text-xs font-bold transition ${tab === t.key ? "bg-amber-400 text-slate-900 shadow-lg shadow-amber-500/20" : "bg-slate-800/80 text-slate-300 hover:text-white"}`}>
             <span aria-hidden>{t.icon}</span> {t.label}
           </button>
         ))}
@@ -182,8 +184,8 @@ export function ReiClient({ editions: initialEditions, banner = null, isAdmin = 
       ) : (
         <>
           {tab === "evento" && (
-            <div className="grid gap-4 lg:grid-cols-3">
-              <div className="space-y-4 lg:col-span-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              <div className="min-w-0 space-y-4 lg:col-span-2">
                 {ed.phase === "PREPARATION" && ed.registrationOpen && (() => {
                   const ready = !!me?.formationReady;
                   const tone = !me ? "border-amber-300/70 bg-gradient-to-br from-amber-400/25 via-amber-300/10 to-slate-950" : ready ? "border-emerald-400/50 bg-gradient-to-br from-emerald-500/15 to-slate-950" : buildOpen ? "border-amber-300/70 bg-gradient-to-br from-amber-400/25 via-amber-300/10 to-slate-950" : "border-sky-300/40 bg-gradient-to-br from-sky-500/15 to-slate-950";
@@ -235,7 +237,7 @@ export function ReiClient({ editions: initialEditions, banner = null, isAdmin = 
                 {view.today && <TodayCard today={view.today} meId={me?.participantId} avatars={view.avatars} onReplay={openReplay} onSeeAll={() => setTab("batalhas")} />}
                 <HighlightsCard highlights={view.highlights} avatars={view.avatars} />
               </div>
-              <div className="space-y-4">
+              <div className="min-w-0 space-y-4">
                 <Card>
                   <Title orn="snowflake" sub="Horários em Brasília.">Calendário</Title>
                   <div className="mb-3 rounded-xl border border-amber-300/40 bg-amber-300/10 p-2.5 text-sm"><p className="text-[10px] font-black uppercase tracking-widest text-amber-200/80">🚀 Início das lutas</p><p className="font-black text-white">Terça, {dayDm(ed.mondayDate, 1)} às 09h</p><p className="text-[11px] text-slate-400">Semana de {dayDm(ed.mondayDate, 0)} a {dayDm(ed.mondayDate, 4)} · coroação na sexta às 21h</p></div>
