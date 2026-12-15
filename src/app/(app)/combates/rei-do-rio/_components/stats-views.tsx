@@ -58,7 +58,7 @@ export function ScoringExplainer({ cfg }: { cfg: Cfg }) {
         <ul className="mt-1 list-disc space-y-0.5 pl-4">
           <li><b>Sua posição</b> e, na sexta às 21h, o título.</li>
           <li><b>Seus adversários:</b> o pareamento aproxima quem tem pontuação parecida.</li>
-          <li><b>Bônus de topo:</b> estando entre os líderes, mascotes em campo que sobrevivem ganham até {cfg.leadershipCap} pontos extras por combate.</li>
+          <li><b>Bônus de topo:</b> estando entre os líderes, mascotes em campo que sobrevivem ganham {cfg.leadershipPerStreak} pontos por rodada seguida no topo, até {cfg.leadershipCap} por combate.</li>
           <li><b>Não mudam</b> atributos, HP nem a força dos seus mascotes. Os ajustes de combate vêm só de sequências: {cfg.pressure.minStreak} vitórias seguidas ativam a Pressão do Trono (de −{cfg.pressure.steps[1]}% até −{cfg.pressure.steps[cfg.pressure.steps.length - 1]}%) e {cfg.current.minStreak} derrotas seguidas ativam o Calor da Lareira (de +{cfg.current.steps[1]}% até +{cfg.current.steps[cfg.current.steps.length - 1]}%). Quebrou a sequência, o ajuste some.</li>
         </ul>
       </div>

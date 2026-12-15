@@ -142,7 +142,7 @@ export function Manual({ cfg }: { cfg: Cfg }) {
           <ul className="list-disc space-y-1.5 pl-5">
             <li>Cura acima do HP que faltava, dano além do necessário para derrotar e efeitos sem efeito real <B>não geram pontos</B>.</li>
             <li>Mascotes que estão na reserva, fora de combate, <B>não pontuam</B>.</li>
-            <li><B>Permanência no topo:</B> enquanto o jogador está entre os líderes, mascotes que estão em campo <B>e sobrevivem</B> recebem um pequeno bônus (até {cfg.leadershipCap} pontos por combate para a equipe), para premiar consistência sem valer mais do que jogar bem.</li>
+            <li><B>Permanência no topo:</B> enquanto o jogador está entre os líderes, mascotes que estão em campo <B>e sobrevivem</B> recebem um bônus que cresce a cada rodada seguida no topo: <B>{cfg.leadershipPerStreak} pontos</B> na 1ª, o dobro na 2ª e assim por diante, até <B>{cfg.leadershipCap} por combate</B> para a equipe. Ninguém ganha esse bônus antes de jogar: ele só vale depois de uma rodada terminada entre os líderes.</li>
             <li>Os pontos definem a <B>posição</B> e o <B>pareamento</B> (adversários de pontuação parecida); não mudam atributos nem HP. Existe também o <B>ranking de mascotes</B>, que ordena cada mascote por pontos, KOs, dano, suporte ou sobrevivência.</li>
           </ul>
         </Sec>

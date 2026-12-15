@@ -52,8 +52,8 @@ export type ReiConfig = {
 export const DEFAULT_CONFIG: ReiConfig = {
   budget: { damage: 25, ko: 20, support: 25, resilience: 15, win: 30 },
   supportNormFraction: 0.35,
-  leadershipPerStreak: 1,
-  leadershipCap: 3,
+  leadershipPerStreak: 10, // era 1 (teto 3) na Semana 1; 10 por rodada seguida no topo, teto 30, a partir da Semana 2
+  leadershipCap: 30,
   pressure: { enabled: true, steps: [0, 2, 4, 6], minStreak: 2, topFraction: 0.2 },
   current: { enabled: true, steps: [0, 2, 4], minStreak: 2 },
   balanceMinPlayers: 4,
