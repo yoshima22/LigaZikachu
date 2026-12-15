@@ -67,8 +67,6 @@ import { AmigoOcultoInviteGate } from "./_components/amigo-oculto-invite-gate";
 import { getAmigoInviteState } from "@/lib/amigo-oculto/invite";
 import { BlackFridayInviteGate } from "./_components/black-friday-invite-gate";
 import { bfActive } from "@/lib/black-friday-core";
-import { ReiDoRioInviteGate } from "./_components/rei-do-rio-invite-gate";
-import { getReiInviteState } from "@/lib/rei-do-rio/invite";
 import { getOccurrenceNoticesForPlayer } from "@/lib/mascot-occurrences";
 
 const ACCESS_OBSERVATION_USER_IDS = new Set([
@@ -318,11 +316,9 @@ export default async function AppLayout({
 
   const santaOn = player?.id ? await isSantaActive().catch(() => false) : false;
 
-  const reiInvite = player?.id ? await getReiInviteState(player.id).catch(() => null) : null;
 
   return (
     <>
-      {reiInvite && <ReiDoRioInviteGate editionId={reiInvite.editionId} waitForKey={amigoInvite ? `ao-invite-seen-${amigoInvite.editionId}` : undefined} />}
       {amigoInvite && <AmigoOcultoInviteGate editionId={amigoInvite.editionId} />}
       {player?.id && bfActive() && <BlackFridayInviteGate />}
       {johtoInvitation?.available && <JohtoInvitationGate initialState={johtoInvitation} />}

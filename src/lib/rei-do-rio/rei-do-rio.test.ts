@@ -9,6 +9,7 @@ import { megaOverflow, repairMegaSlots, typeChoiceOf, applyBattleToState, choose
 import { sumAggs } from "./scoring";
 import { buildStandings, modifierPct, type Result, type StandRow } from "./standings";
 import { mergeConfig } from "./config";
+import { initialStandings } from "./engine";
 
 const roster = makeBotRoster("t", "MEDIO", 20);
 const pool = new Map(roster.map((m) => [m.id, m]));
@@ -311,4 +312,9 @@ test("descanso: trocar mascotes entre slots vale (só os 18 inscritos); trazer d
   const g: Formation = structuredClone(base.formation);
   g.slots[0].mascotIds[0] = bench.id;
   assert.ok(validateFormation(g, allUnlocked, locked).some((e) => e.includes("não faz parte dos 18")));
+});
+
+test("classificação inicial não dá Permanência no topo a ninguém antes da primeira partida", () => {
+  const ps = Array.from({ length: 10 }, (_, i) => ({ pid: `p${i}`, name: `P${i}`, isBot: false }));
+  assert.ok(initialStandings(ps, mergeConfig({})).every((r) => r.topStreak === 0));
 });

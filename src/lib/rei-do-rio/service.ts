@@ -9,7 +9,8 @@ import { getSessionPlayer } from "@/lib/session";
 import { COMPETITION_DAYS, REI_DO_RIO_PUBLIC, TOTAL_ROUNDS, mergeConfig, type ReiConfig } from "./config";
 import { SEASON_MONDAYS } from "./rewards";
 import { creditEditionPoints } from "./wallet";
-import { notifyIncompleteTeams, notifyParticipants } from "./notify";
+import { announceTicker, notifyIncompleteTeams, notifyParticipants } from "./notify";
+import { fmtPts } from "./config";
 import { buildOpensAt, buildRoundPlan, canTransition, freezeAt, isLastRoundOfDay, lockAt, type Phase } from "./schedule";
 import { autoBuild, type Preset } from "./auto-build";
 import { initialStandings, runRound, type MatchSummary, type Runtime } from "./engine";
@@ -179,11 +180,13 @@ export async function lockEdition(editionId: string) {
   if (remaining < min) {
     // Poucos inscritos: o evento da semana é cancelado (nada é processado, ninguém perde nada).
     await setPhase(editionId, "PREPARATION", "CANCELED", { lockedAt: new Date(), registrationOpen: false, finishedAt: new Date(), configJson: J({ ...cfg, lockDropped: dropped, canceledReason: `Apenas ${remaining} de ${min} inscritos necessários.` }) });
+    void announceTicker(editionId, "canceled", "O Rei do Rio — Trono de Natal desta semana foi cancelado por falta de inscritos. A próxima edição já abre!");
     void notifyParticipants(editionId, "canceled", { title: "👑 Rei do Rio cancelado esta semana", body: `Poucos inscritos (${remaining} de ${min}). Nada foi descontado — a próxima edição já abre.` });
     return { dropped, canceled: true as const };
   }
   await setPhase(editionId, "PREPARATION", "LOCKED", { lockedAt: new Date(), registrationOpen: false, configJson: J({ ...cfg, lockDropped: dropped }) });
   await ensureDayStates(editionId, 1);
+  void announceTicker(editionId, "locked", "Equipes reveladas no Rei do Rio — Trono de Natal! As lutas começam terça às 9h. Acompanhe a classificação.");
   void notifyParticipants(editionId, "locked", { title: "👑 Rei do Rio: equipes reveladas!", body: "Inscrições encerradas e os 18 mascotes travados. As lutas começam terça às 09h — acompanhe a classificação." });
   return { dropped, canceled: false as const };
 }
@@ -326,6 +329,9 @@ export async function processNextRound(editionId: string, now = new Date()): Pro
         await tx.reiRioEdition.update({ where: { id: editionId }, data: { phase: "REST", restDay: next.dayIndex + 1 } });
       }
     }, { timeout: 120_000, maxWait: 15_000 });
+    const top = res.standings[0];
+    if (next.roundIndex >= TOTAL_ROUNDS) void announceTicker(editionId, "final", `Fim do Rei do Rio — Trono de Natal! ${top?.name ?? "O campeão"} conquistou o Trono com ${top ? fmtPts(top.score) : "–"} pontos.`, 24);
+    else if (lastOfDay) void announceTicker(editionId, `day${next.dayIndex}`, `Rei do Rio — fim do dia ${next.dayIndex}: ${top?.name ?? "—"} lidera com ${top ? fmtPts(top.score) : "–"} pontos. Veja o relatório e ajuste a equipe até as 8h.`, 14);
     if (next.roundIndex >= TOTAL_ROUNDS) void notifyParticipants(editionId, "final", { title: "🏆 Rei do Rio: resultado final!", body: "O Trono tem dono. Seus pontos da semana viraram saldo: confira as caixas de prêmios." });
     else if (lastOfDay) void notifyParticipants(editionId, `day${next.dayIndex}`, { title: `👑 Rei do Rio: relatório do dia ${next.dayIndex}`, body: "As 5 lutas de hoje terminaram. Veja sua posição, o relatório e os replays — e ajuste a equipe até as 08h." });
     return { status: "done", round: next.roundIndex };
@@ -404,9 +410,11 @@ export async function tickAutoEditions(now = new Date()) {
   const recent = await prisma.reiRioEdition.findMany({ where: { isTest: false, phase: "FINISHED", finishedAt: { gte: new Date(now.getTime() - 14 * 86_400_000) } }, select: { id: true } });
   for (const r of recent) await prisma.$transaction((tx) => creditEditionPoints(tx, r.id)).catch((e) => console.error("[ReiDoRio] crédito", e));
   // Lembrete 1h antes do fechamento (segunda 20h–21h) para quem ainda não confirmou o time.
-  const preps = await prisma.reiRioEdition.findMany({ where: { isTest: false, phase: "PREPARATION", registrationOpen: true }, select: { id: true, mondayDate: true } });
+  const preps = await prisma.reiRioEdition.findMany({ where: { isTest: false, phase: "PREPARATION", registrationOpen: true }, select: { id: true, name: true, mondayDate: true } });
   for (const e of preps) {
     const lock = lockAt(e.mondayDate).getTime();
+    if (now.getTime() < lock) void announceTicker(e.id, "open", `Inscrições abertas para o ${e.name}! Monte seus 18 mascotes até segunda às 21h.`, Math.min(96, Math.max(1, Math.ceil((lock - now.getTime()) / 3_600_000))));
+    if (now.getTime() >= lock - 3_600_000 && now.getTime() < lock) void announceTicker(e.id, "lastHour", "Falta 1 hora para fechar as inscrições do Rei do Rio — Trono de Natal! Confirme sua equipe.", 1);
     if (now.getTime() >= lock - 3_600_000 && now.getTime() < lock) await notifyIncompleteTeams(e.id);
   }
   const eds = await prisma.reiRioEdition.findMany({ where: { autoRun: true, phase: { notIn: ["FINISHED", "CANCELED"] } }, select: { id: true } });

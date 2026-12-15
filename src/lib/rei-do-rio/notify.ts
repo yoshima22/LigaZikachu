@@ -3,12 +3,25 @@
 // de inscrição é manual (botão no painel admin) para nunca sair sem querer.
 import { prisma } from "@/lib/prisma";
 import { sendNotificationToPlayers, sendNotificationToUsers } from "@/lib/notifications";
+import { publishLeagueTicker } from "@/lib/league-ticker";
 
 const URL = "/combates/rei-do-rio";
 
 async function once(eventKey: string) {
   const { count } = await prisma.pushNotificationMarker.createMany({ data: [{ eventKey }], skipDuplicates: true });
   return count === 1;
+}
+
+/** Aviso no topo do site ("Professor Enguiça informa:") para todos os jogadores — 1 vez por (edição, evento). Nunca lança. */
+export async function announceTicker(editionId: string, event: string, message: string, ttlHours = 12) {
+  try {
+    const ed = await prisma.reiRioEdition.findUnique({ where: { id: editionId }, select: { isTest: true } });
+    if (!ed || ed.isTest) return;
+    if (!(await once(`rdr-ticker:${editionId}:${event}`))) return;
+    await publishLeagueTicker({ type: "REI_DO_RIO", message, href: URL, eventKey: `rdr:${editionId}:${event}`, priority: 15, ttlHours });
+  } catch (e) {
+    console.error("[ReiDoRio] aviso no topo falhou", event, e);
+  }
 }
 
 /** Avisa os inscritos (jogadores reais) de uma edição — 1 vez por (edição, evento). Nunca lança. */

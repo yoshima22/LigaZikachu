@@ -213,7 +213,8 @@ export function runRound(input: RoundInput): RoundResult {
 
 /** Classificação inicial (todos zerados) usada na 1ª rodada. */
 export function initialStandings(players: Pick<Runtime, "pid" | "name" | "isBot">[], cfg: ReiConfig): StandRow[] {
-  return buildStandings(players.map((p) => ({ pid: p.pid, name: p.name, isBot: p.isBot, score: 0, wins: 0, losses: 0, draws: 0, byes: 0, damage: 0 })), null, cfg);
+  // Sem partidas jogadas ninguém está "no topo": a ordem inicial é só desempate arbitrário e não pode render Permanência no topo.
+  return buildStandings(players.map((p) => ({ pid: p.pid, name: p.name, isBot: p.isBot, score: 0, wins: 0, losses: 0, draws: 0, byes: 0, damage: 0 })), null, cfg).map((r) => ({ ...r, topStreak: 0 }));
 }
 
 export function nightlyRecovery(rt: Runtime, formation: Formation, fresh: DayState) {
