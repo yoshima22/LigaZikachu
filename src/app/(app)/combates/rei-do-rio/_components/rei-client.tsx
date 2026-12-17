@@ -7,6 +7,7 @@ import type { Formation } from "@/lib/rei-do-rio/team";
 import type { EditionSummary, EditionView } from "@/lib/rei-do-rio/view";
 import { adminSendInviteAction, clearRestPlanAction, joinAction, loadEditionAction, loadReplayAction, registerAction, saveRestPlanAction, withdrawAction } from "../actions";
 import { AdminPanel } from "./admin-panel";
+import { PointsReportModal } from "./points-report";
 import { ReportView } from "./report-view";
 import { TeamBuilder } from "./team-builder";
 import { Avatar, Card, Countdown, Empty, Hero, Ornament, Pill, Skeleton, Title } from "./rei-ui";
@@ -24,7 +25,7 @@ import { MascotRanking, ScoringExplainer, StandingsTable, TeamsGrid } from "./st
 function decisionNote(r: { playerAName: string; playerBName: string; decision: { kind: string; rounds: number; pointsA: number; pointsB: number } }) {
   const { kind, rounds, pointsA, pointsB } = r.decision;
   const placar = `${r.playerAName} ${fmtPts(pointsA)} × ${fmtPts(pointsB)} ${r.playerBName}`;
-  if (kind === "points") return `Ninguém foi eliminado em ${rounds} rodadas, então venceu quem fez mais pontos no combate (dano, KOs, suporte e resistência; o bônus de vitória não entra). Pontos: ${placar}.`;
+  if (kind === "points") return `Ninguém foi eliminado em ${rounds} rodadas, então venceu quem fez mais pontos no combate (dano, KOs, suporte e resistência; vitória e Permanência no topo são bônus pós-combate e não entram). Pontos: ${placar}.`;
   if (kind === "hp") return `Ninguém foi eliminado em ${rounds} rodadas. Nos combates anteriores à regra de pontos, vencia quem tinha mais HP total somado. Pontos do combate: ${placar}.`;
   if (kind === "walkover") return "Um dos lados não tinha mascotes em condições de lutar.";
   return `Um dos lados ficou sem mascotes em pé. Pontos do combate: ${placar}.`;
@@ -54,6 +55,7 @@ export function ReiClient({ editions: initialEditions, banner = null, isAdmin = 
   // Celular: mantém a aba ativa visível na barra rolável (e volta ao topo ao trocar de seção).
   useEffect(() => { document.getElementById(`rdr-tab-${tab}`)?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" }); }, [tab]);
   const [replay, setReplay] = useState<ReplayData | null>(null);
+  const [reportOf, setReportOf] = useState<ReplayData | null>(null); // relatório de pontos, aberto ao fechar o replay
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, start] = useTransition();
   const [builderKey, setBuilderKey] = useState(0);
@@ -312,12 +314,14 @@ export function ReiClient({ editions: initialEditions, banner = null, isAdmin = 
 
       {ed && <ReiIntro cfg={ed.cfg} forceKey={introKey} />}
 
+      {reportOf?.report && <PointsReportModal report={reportOf.report} nameA={reportOf.playerAName} nameB={reportOf.playerBName} winnerSide={reportOf.isDraw ? null : reportOf.winnerId === reportOf.playerAId ? "A" : "B"} onClose={() => setReportOf(null)} />}
+
       {replay && (
         <LeagueBattleReplayModal
           playerAName={replay.playerAName} playerBName={replay.playerBName} playerAId={replay.playerAId} winnerId={replay.winnerId} isDraw={replay.isDraw}
           replay={replay.replay} playerASurvivors={replay.survivorsA} playerBSurvivors={replay.survivorsB}
           specialRule={replay.modifiers.length ? { name: "Equilíbrio do Rei do Rio", description: replay.modifiers.join(" · ") } : null}
-          lineupA={replay.lineupA} lineupB={replay.lineupB} onFinish={() => setReplay(null)} defaultSpeed={2} resultNote={decisionNote(replay)}
+          lineupA={replay.lineupA} lineupB={replay.lineupB} onFinish={() => { setReportOf(replay.report ? replay : null); setReplay(null); }} defaultSpeed={2} resultNote={decisionNote(replay)}
           arenaBg="https://fwxqywivezsixamietps.supabase.co/storage/v1/object/public/assets/arenas/rei-do-rio-v1.webp"
         />
       )}

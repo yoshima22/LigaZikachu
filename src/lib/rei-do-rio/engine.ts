@@ -33,6 +33,8 @@ export type MatchSummary = {
   roundIndex: number; dayIndex: number; rounds: number; winner: "A" | "B" | "DRAW"; exhausted: "A" | "B" | "BOTH" | null;
   /** Como o combate foi decidido. Ausente nos combates antigos (limite de rodadas decidido por HP total). */
   decidedBy?: "elimination" | "points";
+  /** Placar usado no desempate por pontos (sem vitória e sem Permanência no topo, que são bônus pós-combate). */
+  decisionPoints?: { A: number; B: number };
   A: SideSummary; B: SideSummary | null;
 };
 export type MatchOutcome = {
@@ -120,6 +122,7 @@ export function runMatch(a: Runtime, b: Runtime, ctx: { roundIndex: number; dayI
   let winner: "A" | "B" | "DRAW";
   let exhausted: MatchSummary["exhausted"] = null;
   let decidedBy: MatchSummary["decidedBy"] = "elimination";
+  let decisionPoints: MatchSummary["decisionPoints"];
   if (la.mascots.length === 0 || lb.mascots.length === 0) {
     // Time sem combatentes: o outro vence sem luta (sem dano, sem KOs; só pontos de vitória).
     exhausted = la.mascots.length === 0 && lb.mascots.length === 0 ? "BOTH" : la.mascots.length === 0 ? "A" : "B";
@@ -133,8 +136,9 @@ export function runMatch(a: Runtime, b: Runtime, ctx: { roundIndex: number; dayI
     const alive = (l: typeof la) => l.fighters.some((f) => (finalHp[f.id] ?? f.startHp) > 0);
     if (alive(la) && alive(lb)) {
       decidedBy = "points";
-      const probe = analyzeBattle({ log, sideA: la.fighters, sideB: lb.fighters, finalHp, rounds: Math.max(1, rounds), winner: "DRAW", cfg, topStreak });
+      const probe = analyzeBattle({ log, sideA: la.fighters, sideB: lb.fighters, finalHp, rounds: Math.max(1, rounds), winner: "DRAW", cfg, topStreak: { A: 0, B: 0 } }); // sem vitória (DRAW) e sem Permanência no topo: são bônus pós-combate
       const pa = probe.teams.A.pointsTotal, pb = probe.teams.B.pointsTotal;
+      decisionPoints = { A: pa, B: pb };
       if (pa !== pb) winner = pa > pb ? "A" : "B"; // empate de pontos: mantém o critério de HP total do motor
     }
     const notes: string[] = [];
@@ -166,7 +170,7 @@ export function runMatch(a: Runtime, b: Runtime, ctx: { roundIndex: number; dayI
     exhaustedSlots: exhaustedSlots(rt.formation, rt.state), rank: row?.rank ?? 0, modifierPct: pct, topStreak: topStreak[s], winStreak: (s === "A" ? ctx.rowA : ctx.rowB)?.winStreak ?? 0, lossStreak: (s === "A" ? ctx.rowA : ctx.rowB)?.lossStreak ?? 0, team,
   });
   const summary: MatchSummary = {
-    roundIndex: ctx.roundIndex, dayIndex: ctx.dayIndex, rounds, winner, exhausted, decidedBy,
+    roundIndex: ctx.roundIndex, dayIndex: ctx.dayIndex, rounds, winner, exhausted, decidedBy, ...(decisionPoints ? { decisionPoints } : {}),
     A: side(a, la, beforeA, ctx.rowA, pctA, an.teams.A, "A"),
     B: side(b, lb, beforeB, ctx.rowB, pctB, an.teams.B, "B"),
   };

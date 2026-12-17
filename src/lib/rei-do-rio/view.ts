@@ -205,19 +205,27 @@ export async function loadReport(editionId: string, participantId: string, day: 
   return buildDailyReport(participantId, day, matches, rounds.map((r) => ({ roundIndex: r.roundIndex, dayIndex: r.dayIndex, standings: r.standingsJson as unknown as StandRow[] | null })), (p.scoresJson ?? {}) as Record<string, MascotAgg>, board, mascotNames);
 }
 
-export async function loadReplay(matchId: string) {
-  const m = await prisma.reiRioMatch.findUnique({ where: { id: matchId }, select: { editionId: true, participantAId: true, participantBId: true, winnerId: true, isDraw: true, replayJson: true, summaryJson: true } });
+type StatLine = { id: string; name: string; pokemonId: number; role: string; slot: number; survived: boolean; kos: number; assists: number; damageDealt: number; healing: number; points: Record<string, number>; total: number };
+export async function loadReplay(matchId: string, isAdmin = false) {
+  const m = await prisma.reiRioMatch.findUnique({ where: { id: matchId }, select: { editionId: true, participantAId: true, participantBId: true, winnerId: true, isDraw: true, replayJson: true, summaryJson: true, statsJson: true } });
   if (!m || !m.participantBId) return null;
   const parts = await prisma.reiRioParticipant.findMany({ where: { id: { in: [m.participantAId, m.participantBId] } }, select: { id: true, displayName: true } });
   const nm = new Map(parts.map((p) => [p.id, p.displayName]));
   const s = m.summaryJson as unknown as MatchSummary;
   const lineup = (side: "A" | "B") => (s[side]?.lineup ?? []).map((f, i) => ({ id: f.id, name: f.name, pokemonId: f.pokemonId, role: f.role, maxHp: f.maxHp, startHp: f.startHp < f.maxHp ? f.startHp : undefined, ownerId: side === "A" ? m.participantAId : m.participantBId!, ...(f.ability && f.ability.state !== "NONE" ? { ability: { slug: f.ability.slug, state: f.ability.state, factor: f.ability.factor, reason: f.ability.reason, slot: i + 1 } } : {}) }));
+  const st = m.statsJson as { A?: StatLine[]; B?: StatLine[] } | null;
+  const line = (l: StatLine) => ({ id: l.id, name: l.name, pokemonId: l.pokemonId, role: l.role, slot: l.slot, survived: l.survived, kos: l.kos, assists: l.assists, damageDealt: l.damageDealt, healing: l.healing, points: l.points, total: l.total });
+  // Relatório de pontos por mascote: só para o admin.
+  const report = isAdmin && st?.A && st?.B
+    ? { A: st.A.map(line), B: st.B.map(line), decided: s.decisionPoints ?? null }
+    : null;
   return {
+    report,
     playerAId: m.participantAId, playerBId: m.participantBId, playerAName: nm.get(m.participantAId) ?? "A", playerBName: nm.get(m.participantBId) ?? "B",
     winnerId: m.winnerId, isDraw: m.isDraw, replay: (m.replayJson ?? []) as never[], lineupA: lineup("A"), lineupB: lineup("B"),
     decision: {
       kind: s.exhausted ? "walkover" : s.A?.team?.survivors && s.B?.team?.survivors ? (s.decidedBy === "points" ? "points" : "hp") : "elimination",
-      rounds: s.rounds, pointsA: s.A?.team?.pointsTotal ?? 0, pointsB: s.B?.team?.pointsTotal ?? 0,
+      rounds: s.rounds, pointsA: s.decisionPoints?.A ?? s.A?.team?.pointsTotal ?? 0, pointsB: s.decisionPoints?.B ?? s.B?.team?.pointsTotal ?? 0,
     },
     survivorsA: s.A?.team?.survivors ?? 0, survivorsB: s.B?.team?.survivors ?? 0, modifiers: [s.A?.modifierPct ? `${nm.get(m.participantAId)}: ${s.A.modifierPct > 0 ? "+" : ""}${s.A.modifierPct}%` : null, s.B?.modifierPct ? `${nm.get(m.participantBId)}: ${s.B.modifierPct > 0 ? "+" : ""}${s.B.modifierPct}%` : null].filter(Boolean) as string[],
   };

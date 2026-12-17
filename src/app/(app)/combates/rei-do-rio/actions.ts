@@ -53,8 +53,9 @@ export async function loadReportAction(editionId: string, participantId: string,
 }
 
 export async function loadReplayAction(matchId: string) {
-  if (!(await getReiPlayer())) return DENIED;
-  try { const replay = await loadReplay(matchId); return replay ? { ok: true as const, replay } : { ok: false as const, error: "Replay indisponível." }; } catch (e) { return fail(e); }
+  const me = await getReiPlayer();
+  if (!me) return DENIED;
+  try { const replay = await loadReplay(matchId, me.isAdmin); return replay ? { ok: true as const, replay } : { ok: false as const, error: "Replay indisponível." }; } catch (e) { return fail(e); }
 }
 
 // ── Jogador (admin) ───────────────────────────────────────────────────────────
