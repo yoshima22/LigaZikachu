@@ -106,6 +106,7 @@ interface MascotData {
   operationsLocked: boolean;
   primordialBoundPlayerId?: string | null;
   isShiny: boolean;
+  season?: number;
   ivRating?: string | null;
   ivScore?: number | null;
   performanceTag?: string | null;
@@ -1057,8 +1058,11 @@ export function MascotCard({ mascot, isAdmin = false, compactView = false, onRef
       })()}
 
       {/* Status badges */}
-      {(mascot.bazarListed || mascot.arenaState !== "FREE" || (mascot.socialCooldownUntil && new Date(mascot.socialCooldownUntil) > new Date())) && (
+      {(
         <div className="flex flex-wrap gap-1.5 border-b border-border/40 px-4 py-2 bg-slate-900/30">
+          <span className="flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[9px] font-semibold text-sky-300">
+            🗓️ Temporada {mascot.season ?? 1}
+          </span>
           {mascot.bazarListed && (
             <span className="flex items-center gap-1 rounded-full border border-[#FFCB05]/30 bg-[#FFCB05]/10 px-2 py-0.5 text-[9px] font-semibold text-[#FFCB05]">
               🛒 No Bazar

@@ -2874,6 +2874,9 @@ model Mascot {
   expLocked                 Boolean                   @default(false)
   operationsLocked          Boolean                   @default(false) // impede envio ao Bazar e uso no Laboratório
   isShiny                   Boolean                   @default(false) // variante shiny — sprite diferente e marcador visual
+  // Temporada em que o mascote nasceu. O default do banco É a temporada atual:
+  // ao virar a temporada, rodar ALTER TABLE "Mascot" ALTER COLUMN "season" SET DEFAULT <n> e atualizar aqui.
+  season                    Int                       @default(1)
   primordialBoundPlayerId   String? // conta fixada pela Pena Primordial; o banco impede troca de playerId
   // Bônus sorteado de mascotes de Ovo de Evento (+3 a +6 em um atributo). Fixo: a Pena Arco-Íris o preserva.
   eventBonusStat            String?
