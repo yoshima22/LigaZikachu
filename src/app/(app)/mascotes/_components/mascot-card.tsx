@@ -1058,11 +1058,8 @@ export function MascotCard({ mascot, isAdmin = false, compactView = false, onRef
       })()}
 
       {/* Status badges */}
-      {(
+      {(mascot.bazarListed || mascot.arenaState !== "FREE" || (mascot.socialCooldownUntil && new Date(mascot.socialCooldownUntil) > new Date())) && (
         <div className="flex flex-wrap gap-1.5 border-b border-border/40 px-4 py-2 bg-slate-900/30">
-          <span className="flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[9px] font-semibold text-sky-300">
-            🗓️ Temporada {mascot.season ?? 1}
-          </span>
           {mascot.bazarListed && (
             <span className="flex items-center gap-1 rounded-full border border-[#FFCB05]/30 bg-[#FFCB05]/10 px-2 py-0.5 text-[9px] font-semibold text-[#FFCB05]">
               🛒 No Bazar
@@ -1143,6 +1140,12 @@ export function MascotCard({ mascot, isAdmin = false, compactView = false, onRef
             />
             <span className="absolute -top-1 -right-1 text-base leading-none select-none">
               {MOOD_EMOJI[mascot.mood] ?? "😐"}
+            </span>
+            <span
+              className="absolute -bottom-1 -left-1 rounded-md border border-sky-400/40 bg-slate-950/90 px-1 py-px font-mono text-[9px] font-bold leading-none text-sky-300 select-none"
+              title={`Temporada ${mascot.season ?? 1}`}
+            >
+              T{mascot.season ?? 1}
             </span>
           </div>
 
