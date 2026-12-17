@@ -700,10 +700,14 @@ export function runLeagueCombat(
       const raw = (force * 1.8 + actor.level * 2 + instinct * 0.7 + rand(0, 12))
         * (1 + encourage + scoutBonus) * roleMult * duelistMult * survivorDmg * persOff * loyalMult * stanceDmgMult + stanceRawAdd;
       const mitigation = vitality * 0.8 + target.level;
-      let damage = Math.max(1, Math.round((raw * multiplier - mitigation) * survivorDef * persDef));
+      // Mitigação fixa sai antes das porcentagens (tipo e função defensiva), senão
+      // ela come quase todo golpe já reduzido e o dano despenca para ~0.
+      const defMult = roleDefenseMult(target);
+      const afterArmor = Math.max(0, raw - mitigation);
+      let damage = Math.max(1, Math.round(afterArmor * multiplier * defMult * survivorDef * persDef));
       // Dano paralelo SEM vantagem/resistência de tipo, p/ medir quanto o tipo
       // somou/removeu (mostrado entre parênteses no log/replay).
-      let damageNeutral = Math.max(1, Math.round((raw - mitigation) * survivorDef * persDef));
+      let damageNeutral = Math.max(1, Math.round(afterArmor * defMult * survivorDef * persDef));
       const eligibleBondFamilies = (mascotId: string) => {
         const eligible = bondLinks.filter((link) => (link.mascotAId === mascotId || link.mascotBId === mascotId) && (hp.get(link.mascotAId === mascotId ? link.mascotBId : link.mascotAId) ?? 0) > 0);
         const friendship = eligible.filter((link) => ["COLLEAGUE", "FRIEND", "SUPER_FRIEND"].includes(link.kind)).sort((a, b) => (b.damagePct + b.defensePct) - (a.damagePct + a.defensePct))[0];
@@ -943,10 +947,16 @@ function roleDamageMult(actor: LeagueMascot, target: LeagueMascot) {
   if (actor.combatRole === "SCOUT") mult *= 0.95;
   if (actor.combatRole === "GUARDIAN") mult *= 0.90;
   if (actor.combatRole === "HEALER") mult *= 0.80;
-  if (target.combatRole === "DEFENDER") mult *= 1 - getDefenderReduction(target.vitality);
-  if (target.combatRole === "GUARDIAN") mult *= 1 - getGuardianReduction(target.vitality);
-  if (target.combatRole === "SURVIVOR") mult *= 1 - getSurvivorReduction(target.vitality);
   return mult;
+}
+
+// Reduções percentuais do alvo: aplicadas DEPOIS da mitigação fixa, para que
+// Defensor/Guardião/Sobrevivente cortem uma fatia proporcional e não zerem o golpe.
+function roleDefenseMult(target: LeagueMascot) {
+  if (target.combatRole === "DEFENDER") return 1 - getDefenderReduction(target.vitality);
+  if (target.combatRole === "GUARDIAN") return 1 - getGuardianReduction(target.vitality);
+  if (target.combatRole === "SURVIVOR") return 1 - getSurvivorReduction(target.vitality);
+  return 1;
 }
 
 // Supressão do Sabotador: reduz a eficácia dos SUPORTES inimigos (Provocador,
