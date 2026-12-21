@@ -154,7 +154,7 @@ export type RewardCatalog = {
   packs: { name: string; imageUrl: string | null }[];
   cards: { id: string; name: string; imageUrl: string | null }[];
 };
-export type RewardDisplay = { label: string; image: string | null; icon: string };
+export type RewardDisplay = { label: string; name: string; qty: string | null; image: string | null; icon: string };
 
 const EGG_SHOP: Record<string, string> = { COMMON: "EGG_COMMON", RARE: "EGG_RARE", SPECIAL: "EGG_SPECIAL", LAB: "EGG_LAB", EVENT: "EGG_EVENT" };
 const EGG_FALLBACK: Record<string, string> = {
@@ -171,32 +171,42 @@ const FOOD_SHOP: Record<string, { type: string; name: string; icon: string }> = 
 // Mesmos símbolos que a ZikaShop usa quando o item não tem imagem.
 const SHOP_EMOJI: Record<string, string> = { MASCOT_FOOD: "🍖", MASCOT_SWEET: "🍬", MASCOT_BUFF_EXP: "⚡", MASCOT_BUFF_STAT: "💊", MASCOT_BUFF_HAPPY: "🍯", MASCOT_BUFF_LUCK: "🍀", MASCOT_BUFF_MOOD: "💧", TITLE: "🏷️", BANNER: "🖼️", FRAME: "🖼️" };
 
-export function rewardDisplay(r: Zl27Reward, c: RewardCatalog): RewardDisplay {
-  const qty = (n: number) => (n > 1 ? ` x${n}` : "");
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const eggName = (t: string) => EGG_NAME[t] ?? (t.startsWith("EGG_GEN") ? `Ovo de Geração ${t.replace("EGG_GEN", "").replace("PLUS", "+")}` : "Ovo");
+/** "Pacote de Figurinhas - 1ª Geração Deluxe" → "Pacote 1ª Geração Deluxe". */
+const packName = (n: string) => n.replace(/^Pacote de Figurinhas\s*-\s*/i, "Pacote ");
+const EMPTY_CATALOG: RewardCatalog = { shopItems: [], packs: [], cards: [] };
+
+/** Nome em português, quantidade separada e imagem original de um prêmio. */
+export function rewardDisplay(r: Zl27Reward, c: RewardCatalog = EMPTY_CATALOG): RewardDisplay {
+  const out = (name: string, n: number | null, image: string | null, icon: string, amount = false): RewardDisplay => {
+    const qty = n === null ? null : amount ? n.toLocaleString("pt-BR") : n > 1 ? `x${n}` : null;
+    return { name, qty, image, icon, label: amount ? `${qty} ${name}` : qty ? `${name} ${qty}` : name };
+  };
   switch (r.kind) {
-    case "ZC": return { label: `${r.amount.toLocaleString("pt-BR")} ZikaCoins`, image: null, icon: "🪙" };
-    case "LC": return { label: `${r.amount.toLocaleString("pt-BR")} LigaCash`, image: null, icon: "💎" };
+    case "ZC": return out("ZikaCoins", r.amount, null, "🪙", true);
+    case "LC": return out("LigaCash", r.amount, null, "💎", true);
     case "EGG": {
       const shop = c.shopItems.find((i) => i.type === EGG_SHOP[r.eggType]);
-      return { label: `${shop?.name ?? EGG_NAME[r.eggType] ?? `Ovo ${r.eggType}`}${qty(r.qty)}`, image: shop?.imageUrl ?? EGG_FALLBACK[r.eggType] ?? "/mascot/egg-common.webp", icon: "🥚" };
+      return out(shop?.name ?? eggName(r.eggType), r.qty, shop?.imageUrl ?? EGG_FALLBACK[r.eggType] ?? "/mascot/egg-common.webp", "🥚");
     }
     case "FOOD": {
       const f = FOOD_SHOP[r.foodType];
       const shop = c.shopItems.find((i) => i.type === f.type);
-      return { label: `${shop?.name ?? f.name}${qty(r.qty)}`, image: shop?.imageUrl ?? null, icon: f.icon };
+      return out(shop?.name ?? f.name, r.qty, shop?.imageUrl ?? null, f.icon);
     }
     case "ITEM": {
       const shop = c.shopItems.find((i) => i.id === r.shopItemId);
-      return { label: `${shop?.name ?? r.name}${qty(r.qty)}`, image: shop?.imageUrl ?? null, icon: (shop && SHOP_EMOJI[shop.type]) ?? "🎁" };
+      return out(shop?.name ?? r.name, r.qty, shop?.imageUrl ?? null, (shop && SHOP_EMOJI[shop.type]) ?? "🎁");
     }
     case "STICKER": {
       const card = c.cards.find((x) => x.id === r.cardId);
-      return { label: `Figurinha ${card?.name ?? r.name}`, image: card?.imageUrl ?? null, icon: "🃏" };
+      return out(`Figurinha ${cap(card?.name ?? r.name)}`, null, card?.imageUrl ?? null, "🃏");
     }
     case "STICKER_PACK": {
       const pack = c.packs.find((p) => p.name === r.packName);
-      return { label: r.packName, image: pack?.imageUrl ?? null, icon: "📦" };
+      return out(packName(r.packName), null, pack?.imageUrl ?? null, "📦");
     }
-    case "RANDOM_MEGA": return { label: `Pedra de Mega aleatória${qty(r.qty)}`, image: null, icon: "🔮" };
+    case "RANDOM_MEGA": return out("Pedra de Mega aleatória", r.qty, null, "🔮");
   }
 }

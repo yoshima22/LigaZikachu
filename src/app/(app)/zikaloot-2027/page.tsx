@@ -4,7 +4,7 @@ import { getSessionUser, isAdmin } from "@/lib/auth/permissions";
 import { getSessionPlayer } from "@/lib/session";
 import {
   DRAW_COUNT, EVENT_DAYS, EVENT_END, EVENT_START, MAX_NUMBER, MIN_NUMBER, OBJECTIVES, PICK_COUNT, WELCOME_TICKETS,
-  currentOpenSlot, dayKeyBR, scratchItemsView, getZl27Config, isTestMode, objectiveProgress, oddsFor, rewardLabel, settleDueDraws, slotDrawAt, ticketBalance,
+  currentOpenSlot, dayKeyBR, scratchItemsView, loadRewardCatalog, rewardDisplay, getZl27Config, isTestMode, objectiveProgress, oddsFor, settleDueDraws, slotDrawAt, ticketBalance,
 } from "@/lib/zikaloot-2027";
 import { Zl27Client, type Zl27View } from "./_components/zl27-client";
 
@@ -49,7 +49,11 @@ export default async function ZikaLoot2027Page() {
   // Admin joga no modo teste antes do início; jogadores veem só a vitrine.
   const phase: Zl27View["phase"] = ended ? "ENDED" : testMode ? (admin ? "TEST" : "BEFORE") : "LIVE";
   const current = slot !== null ? betBySlot.get(slot) : undefined;
-  const scratchItems = await scratchItemsView(cfg);
+  const [scratchItems, prizeCatalog] = await Promise.all([
+    scratchItemsView(cfg),
+    loadRewardCatalog([...cfg.tiers.flatMap((t) => t.rewards), ...cfg.consolation.rewards]),
+  ]);
+  const show = (rs: typeof cfg.consolation.rewards) => rs.map((r) => rewardDisplay(r, prizeCatalog));
 
   const view: Zl27View = {
     phase,
@@ -77,8 +81,8 @@ export default async function ZikaLoot2027Page() {
       const bet = betBySlot.get(d.slot);
       return { slot: d.slot, numbers: d.numbers, jackpot: d.jackpot, drawAtMs: slotDrawAt(d.slot).getTime(), myNumbers: bet?.numbers ?? null, myHits: bet?.hits ?? null };
     }),
-    prizes: cfg.tiers.map((t, i) => ({ hits: i + 1, name: t.name, rewards: t.rewards.map(rewardLabel), odds: oddsFor(i + 1) })).reverse(),
-    consolationPrize: { name: cfg.consolation.name, rewards: cfg.consolation.rewards.map(rewardLabel) },
+    prizes: cfg.tiers.map((t, i) => ({ hits: i + 1, name: t.name, rewards: show(t.rewards), odds: oddsFor(i + 1) })).reverse(),
+    consolationPrize: { name: cfg.consolation.name, rewards: show(cfg.consolation.rewards) },
     scratch: {
       winChancePct: cfg.scratch.winChancePct,
       items: scratchItems,

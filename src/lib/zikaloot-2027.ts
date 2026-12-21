@@ -167,17 +167,9 @@ export function rollScratch(cfg: Zl27Config, rand: (max: number) => number = ran
 const shopEggType = (t: string) => (t in EggType ? t : t.replace(/^EGG_/, "")) as EggType;
 const SHOP_FOOD: Record<string, FoodType> = { MASCOT_FOOD: "FOOD", MASCOT_SWEET: "SWEET", MASCOT_RARE_SWEET: "RARE_SWEET" };
 
+/** Texto do prêmio (mesmos nomes em português da tela; sem imagem). */
 export function rewardLabel(r: Zl27Reward): string {
-  switch (r.kind) {
-    case "ZC": return `${r.amount.toLocaleString("pt-BR")} ZikaCoins`;
-    case "LC": return `${r.amount.toLocaleString("pt-BR")} LigaCash`;
-    case "ITEM": return `${r.name}${r.qty > 1 ? ` x${r.qty}` : ""}`;
-    case "EGG": return `Ovo ${r.eggType}${r.qty > 1 ? ` x${r.qty}` : ""}`;
-    case "FOOD": return `${{ FOOD: "Comida", SWEET: "Doce", RARE_SWEET: "Doce Raro" }[r.foodType]} x${r.qty}`;
-    case "STICKER": return `Figurinha ${r.name}`;
-    case "STICKER_PACK": return `Pacote ${r.packName}`;
-    case "RANDOM_MEGA": return `Pedra de Mega aleatória${r.qty > 1 ? ` x${r.qty}` : ""}`;
-  }
+  return rewardDisplay(r).label;
 }
 
 export async function rewardGifts(

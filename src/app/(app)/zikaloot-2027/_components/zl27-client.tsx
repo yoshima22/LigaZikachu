@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { claimTicketAction, placeBetAction } from "../actions";
-import type { ObjectiveKey } from "@/lib/zikaloot-2027-config";
+import type { ObjectiveKey, RewardDisplay } from "@/lib/zikaloot-2027-config";
+import { PrizeTiles } from "./zl27-prizes";
 import { ScratchCard, type ScratchItems } from "./zl27-scratch";
 import { Zl27Manual } from "./zl27-manual";
 import { Zl27Debug } from "./zl27-debug";
@@ -29,8 +30,8 @@ export type Zl27View = {
   currentBet: { id: string; numbers: number[]; scratch: string[]; scratchWin: string | null } | null;
   objectives: { key: ObjectiveKey; label: string; icon: string; status: "CLAIMED" | "READY" | "PENDING" }[];
   draws: { slot: number; numbers: number[]; jackpot: boolean; drawAtMs: number; myNumbers: number[] | null; myHits: number | null }[];
-  prizes: { hits: number; name: string; rewards: string[]; odds: number }[];
-  consolationPrize: { name: string; rewards: string[] };
+  prizes: { hits: number; name: string; rewards: RewardDisplay[]; odds: number }[];
+  consolationPrize: { name: string; rewards: RewardDisplay[] };
   scratch: { winChancePct: number; items: ScratchItems; pool: { id: string; chancePct: number }[] };
   jackpotWinners: string[];
   consolation: { winner: string | null; eligibleCount: number } | null;
@@ -62,20 +63,29 @@ export function Zl27Client({ view }: { view: Zl27View }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [picks, setPicks] = useState<number[]>([]);
   const latest = view.draws[0] ?? null;
-  const [show, setShow] = useState<{ numbers: number[]; mine: number[] | null; key: number; label: string } | null>(null);
+  type Shown = { slot: number; numbers: number[]; mine: number[] | null; key: number; label: string; sealed: boolean };
+  const [show, setShow] = useState<Shown | null>(null);
+  const prizeFor = (hits: number | null) => (hits ? view.prizes.find((p) => p.hits === hits) ?? null : null);
+  const open = (d: Zl27View["draws"][number], sealed = false): Shown =>
+    ({ slot: d.slot, numbers: d.numbers, mine: d.myNumbers, key: Date.now(), label: `Sorteio #${d.slot + 1}`, sealed });
+  const reveal = () => {
+    if (!show) return;
+    localStorage.setItem(SEEN_KEY, String(show.slot));
+    setShow({ ...show, sealed: false, key: Date.now() });
+  };
   const t = view.ticket;
   const playing = view.phase === "LIVE" || view.phase === "TEST";
 
   const target = view.phase === "BEFORE" ? view.startMs : view.nextDrawMs;
   const cd = useCountdown(target, view.nowMs);
 
-  // Sorteio novo desde a última visita → toca a animação.
+  // Sorteio novo desde a última visita fica "lacrado": o jogador toca para revelar.
   useEffect(() => {
     if (!latest) { setShow(null); return; }
     const seenRaw = localStorage.getItem(SEEN_KEY);
     const fresh = seenRaw === null || latest.slot !== Number(seenRaw);
-    setShow({ numbers: latest.numbers, mine: latest.myNumbers, key: fresh ? Date.now() : 0, label: `Sorteio #${latest.slot + 1}` });
-    localStorage.setItem(SEEN_KEY, String(latest.slot));
+    setShow({ ...open(latest, fresh), key: fresh ? Date.now() : 0 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [latest]);
 
   // Quando o relógio zera, busca o resultado (a página liquida o sorteio).
@@ -104,7 +114,7 @@ export function Zl27Client({ view }: { view: Zl27View }) {
   };
 
   const testAnimation = () =>
-    setShow({ numbers: randomSet(view.drawCount).sort((a, b) => a - b), mine: picks.length ? picks : view.currentBet?.numbers ?? null, key: Date.now(), label: "Teste de animação (admin)" });
+    setShow({ numbers: randomSet(view.drawCount).sort((a, b) => a - b), mine: picks.length ? picks : view.currentBet?.numbers ?? null, key: Date.now(), label: "Teste de animação (admin)", slot: -1, sealed: false });
 
   const progress = Math.min(1, view.usedTickets / view.eventDays);
   const canBet = playing && !view.currentBet && view.tickets > 0;
@@ -178,16 +188,29 @@ export function Zl27Client({ view }: { view: Zl27View }) {
         </section>
 
         {/* Palco do sorteio */}
-        <section className="zl27-stage relative rounded-3xl p-6 text-center">
+        <section id="zl27-stage" className="zl27-stage relative scroll-mt-4 rounded-3xl p-6 text-center">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-lg font-bold text-amber-100">{show?.label ?? "Palco do sorteio"}</h2>
-            {latest && (
-              <button className="zl27-btn-ghost" onClick={() => setShow({ numbers: latest.numbers, mine: latest.myNumbers, key: Date.now(), label: `Sorteio #${latest.slot + 1}` })}>
-                ↻ Rever
-              </button>
+            {show && !show.sealed && (
+              <button className="zl27-btn-ghost" onClick={() => setShow({ ...show, key: Date.now() })}>↻ Rever animação</button>
             )}
           </div>
-          {show ? <DrawReveal key={show.key} numbers={show.numbers} mine={show.mine} animate={show.key !== 0} /> : (
+          {show?.sealed ? (
+            <button onClick={reveal} className="zl27-sealed group mx-auto my-6 flex w-full max-w-md flex-col items-center gap-3 rounded-3xl px-6 py-8">
+              <span className="zl27-globe zl27-float relative block h-24 w-24 rounded-full" />
+              <span className="text-xl font-black text-amber-100">🎇 O {show.label.toLowerCase()} saiu!</span>
+              <span className="zl27-btn pointer-events-none">Toque para revelar os números</span>
+              {show.mine && <span className="text-xs text-indigo-200">Você tem uma aposta neste sorteio. Boa sorte!</span>}
+            </button>
+          ) : show ? (
+            <DrawReveal
+              key={show.key}
+              numbers={show.numbers}
+              mine={show.mine}
+              animate={show.key !== 0}
+              prize={prizeFor(show.mine ? show.numbers.filter((n) => show.mine!.includes(n)).length : null)}
+            />
+          ) : (
             <p className="py-12 text-indigo-200/80">O primeiro sorteio acontece às {fmtTime(view.startMs + 2 * 3600_000)}. Prepare seus números!</p>
           )}
         </section>
@@ -287,30 +310,45 @@ export function Zl27Client({ view }: { view: Zl27View }) {
               <p className="mt-1 text-sm">
                 {view.usedTickets}/{view.eventDays} {t.plural} usados {progress >= 1 && <span className="font-bold text-emerald-300">· Você está concorrendo! ✓</span>}
               </p>
-              <p className="mt-2 text-xs text-amber-100/90">Prêmio: {view.consolationPrize.rewards.join(" + ")}</p>
+              <p className="mb-2 mt-3 text-xs font-semibold text-amber-100/90">Prêmio:</p>
+              <PrizeTiles rewards={view.consolationPrize.rewards} size="sm" />
             </section>
           </div>
         </div>
 
         {/* Prêmios */}
         <section className="zl27-glass rounded-3xl p-5">
-          <h2 className="mb-3 text-lg font-bold">🎁 Prêmios por aposta</h2>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {view.prizes.map((p) => (
-              <div key={p.hits} className={`rounded-2xl p-3 ${p.hits === view.drawCount ? "zl27-jackpot sm:col-span-2 lg:col-span-3" : "bg-white/5"}`}>
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className={`font-black ${p.hits === view.drawCount ? "text-2xl text-amber-950" : "text-amber-200"}`}>
-                    {p.hits} {p.hits === 1 ? "acerto" : "acertos"} · {p.name}
-                  </span>
-                  <span className={`text-xs ${p.hits === view.drawCount ? "text-amber-900" : "text-indigo-200/70"}`}>1 em {p.odds.toLocaleString("pt-BR")}</span>
+          <h2 className="mb-1 text-lg font-bold">🎁 Prêmios por aposta</h2>
+          <p className="mb-4 text-xs text-indigo-200/70">Você recebe o prêmio da faixa que acertar. Tudo chega na Caixa de Presentes logo após o sorteio.</p>
+          <div className="space-y-3">
+            {view.prizes.filter((p) => p.hits >= 4).map((p) => {
+              const jackpot = p.hits === view.drawCount;
+              return (
+                <div key={p.hits} className={`rounded-2xl p-4 ${jackpot ? "zl27-jackpot" : "bg-white/5 ring-1 ring-white/10"}`}>
+                  <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                    <span className={`font-black ${jackpot ? "text-2xl text-amber-950" : "text-lg text-amber-200"}`}>
+                      {p.hits} acertos · {p.name}
+                    </span>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${jackpot ? "bg-amber-950/15 text-amber-950" : "bg-white/10 text-indigo-100"}`}>
+                      chance de 1 em {p.odds.toLocaleString("pt-BR")}{jackpot && " · encerra o evento"}
+                    </span>
+                  </div>
+                  <PrizeTiles rewards={p.rewards} size={jackpot ? "lg" : "md"} dark={jackpot} />
                 </div>
-                <p className={`text-sm ${p.hits === view.drawCount ? "font-semibold text-amber-950" : "text-indigo-50"}`}>
-                  {p.rewards.join(" + ") || "—"}{p.hits === view.drawCount && " · e encerra o evento!"}
-                </p>
-              </div>
-            ))}
+              );
+            })}
+            <div className="grid gap-3 md:grid-cols-3">
+              {view.prizes.filter((p) => p.hits < 4).map((p) => (
+                <div key={p.hits} className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
+                  <div className="mb-2 flex items-baseline justify-between gap-2">
+                    <span className="font-black text-amber-200">{p.hits} acerto{p.hits > 1 ? "s" : ""} · {p.name}</span>
+                    <span className="text-[11px] text-indigo-200/70">1 em {p.odds.toLocaleString("pt-BR")}</span>
+                  </div>
+                  <PrizeTiles rewards={p.rewards} size="sm" />
+                </div>
+              ))}
+            </div>
           </div>
-          <p className="mt-2 text-xs text-indigo-200/70">Prêmios entregues na Caixa de Presentes logo após cada sorteio.</p>
         </section>
 
         {/* Histórico */}
@@ -327,6 +365,12 @@ export function Zl27Client({ view }: { view: Zl27View }) {
                     <span className="ml-auto text-sm">
                       {d.myHits === null ? <span className="text-indigo-200/60">sem aposta</span> : <b className={d.myHits >= 3 ? "text-amber-200" : ""}>{d.myHits} acerto{d.myHits === 1 ? "" : "s"}</b>}
                     </span>
+                    <button
+                      className="zl27-btn-ghost !px-3 !py-1 text-xs"
+                      onClick={() => { setShow(open(d)); document.getElementById("zl27-stage")?.scrollIntoView({ behavior: "smooth", block: "center" }); }}
+                    >
+                      ▶ Ver
+                    </button>
                   </li>
                 );
               })}
@@ -359,7 +403,7 @@ function Ball({ n, small, hit }: { n: number; small?: boolean; hit?: boolean }) 
   );
 }
 
-function DrawReveal({ numbers, mine, animate }: { numbers: number[]; mine: number[] | null; animate: boolean }) {
+function DrawReveal({ numbers, mine, animate, prize }: { numbers: number[]; mine: number[] | null; animate: boolean; prize: Zl27View["prizes"][number] | null }) {
   const mineSet = useMemo(() => new Set(mine ?? []), [mine]);
   const hits = numbers.filter((n) => mineSet.has(n)).length;
   const [done, setDone] = useState(!animate);
@@ -390,8 +434,16 @@ function DrawReveal({ numbers, mine, animate }: { numbers: number[]; mine: numbe
           ) : (
             <p className="text-xl font-bold">
               {hits === 0 ? "Nenhum acerto desta vez" : `Você acertou ${hits} número${hits === 1 ? "" : "s"}!`}
-              {hits > 0 && <span className="block text-sm font-normal text-amber-200">Prêmio na sua Caixa de Presentes 🎁</span>}
             </p>
+          )}
+          {prize && (
+            <div className="zl27-won mx-auto mt-4 max-w-3xl rounded-2xl p-4 text-left">
+              <p className="mb-3 text-center font-black text-emerald-200">🎁 Você ganhou a faixa {prize.name}:</p>
+              <div className="flex justify-center"><PrizeTiles rewards={prize.rewards} size="md" /></div>
+              <p className="mt-3 text-center text-sm text-indigo-100">
+                Tudo foi enviado para a sua <Link href="/caixa-de-presentes" className="font-bold text-amber-200 underline underline-offset-2">Caixa de Presentes</Link>. Abra lá para resgatar.
+              </p>
+            </div>
           )}
           {animate && hits >= 3 && <Confetti />}
         </div>
@@ -458,6 +510,11 @@ function Styles() {
       .zl27-scratch-win { border-color: #34d399; box-shadow: 0 0 18px rgba(52,211,153,.8); animation: zl27-pulse 1s ease-in-out infinite; }
       .zl27-input { background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.2); border-radius: .6rem; padding: .35rem .6rem; font-size: .85rem; color: #fff; }
       @keyframes zl27-pulse { 50% { transform: scale(1.05); } }
+      .zl27-sealed { background: radial-gradient(circle at 50% 20%, rgba(251,191,36,.25), rgba(76,29,149,.35) 70%); border: 2px dashed rgba(251,191,36,.6); transition: transform .2s; }
+      .zl27-sealed:hover { transform: scale(1.02); }
+      .zl27-float { animation: zl27-float 2.4s ease-in-out infinite; }
+      .zl27-won { background: rgba(16,185,129,.12); border: 1px solid rgba(52,211,153,.45); }
+      @keyframes zl27-float { 50% { transform: translateY(-8px) rotate(8deg); } }
       .zl27-spin { animation: zl27-spin .6s linear infinite; }
       .zl27-drop { display: inline-block; opacity: 0; animation: zl27-drop .8s cubic-bezier(.2,1.4,.4,1) forwards; }
       .zl27-fade { animation: zl27-fade .6s ease-out both; }

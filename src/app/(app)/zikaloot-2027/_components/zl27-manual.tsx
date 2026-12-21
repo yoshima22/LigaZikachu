@@ -50,7 +50,7 @@ export function Zl27Manual({ view }: { view: Zl27View }) {
           <p>• Você recebe o prêmio da faixa que acertou (só da maior, não acumula faixas):</p>
           <ul className="ml-5 list-disc">
             {view.prizes.map((p) => (
-              <li key={p.hits}><b>{p.hits} acerto{p.hits > 1 ? "s" : ""} · {p.name}:</b> {p.rewards.join(" + ") || "—"} <span className="text-indigo-300/80">(1 em {p.odds.toLocaleString("pt-BR")})</span></li>
+              <li key={p.hits}><b>{p.hits} acerto{p.hits > 1 ? "s" : ""} · {p.name}:</b> {p.rewards.map((r) => r.label).join(" + ") || "—"} <span className="text-indigo-300/80">(1 em {p.odds.toLocaleString("pt-BR")})</span></li>
             ))}
           </ul>
           <p>• Os prêmios chegam na <b>Caixa de Presentes</b> logo após o sorteio. Abra a caixa para resgatar.</p>
@@ -74,7 +74,7 @@ export function Zl27Manual({ view }: { view: Zl27View }) {
           <p>• Se <b>ninguém acertar os {view.drawCount} números</b> até o último sorteio, acontece um sorteio de consolação logo depois dele.</p>
           <p>• Participa quem usou pelo menos <b>{view.eventDays} {t.plural}</b> no evento (um por dia de evento), em dias seguidos ou não.</p>
           <p>• Cada jogador elegível tem <b>exatamente uma chance</b>. Usar mais {t.plural} não aumenta sua chance.</p>
-          <p>• Prêmio: <b>{view.consolationPrize.rewards.join(" + ")}</b>.</p>
+          <p>• Prêmio: <b>{view.consolationPrize.rewards.map((r) => r.label).join(" + ")}</b>.</p>
         </Block>
 
         <Block icon="⚖️" title="Regras gerais">
