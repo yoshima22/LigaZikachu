@@ -5958,3 +5958,49 @@ model PveChallengeRun {
   @@index([score(sort: Desc)])
   @@map("pve_challenge_runs")
 }
+
+// ── ZikaLoot 2027 (evento especial 26/12/2026 → 10/01/2027) ──────────────────
+// Sem relação com Player de propósito: tabelas do evento ficam isoladas.
+
+model Zl27Draw {
+  slot     Int      @id
+  numbers  Int[]
+  jackpot  Boolean  @default(false)
+  drawnAt  DateTime @default(now())
+
+  @@map("zl27_draws")
+}
+
+model Zl27Bet {
+  id        String   @id @default(cuid())
+  playerId  String
+  slot      Int
+  numbers   Int[]
+  hits      Int?
+  scratch    String[] @default([])
+  scratchWin String?
+  createdAt DateTime @default(now())
+
+  @@unique([playerId, slot])
+  @@index([slot])
+  @@map("zl27_bets")
+}
+
+model Zl27TicketGrant {
+  playerId  String
+  dayKey    String
+  objective String
+  createdAt DateTime @default(now())
+
+  @@id([playerId, dayKey, objective])
+  @@map("zl27_ticket_grants")
+}
+
+model Zl27Consolation {
+  id            Int      @id @default(1)
+  playerId      String?
+  eligibleCount Int
+  drawnAt       DateTime @default(now())
+
+  @@map("zl27_consolation")
+}

@@ -29,6 +29,7 @@ const PROTECTED_PATHS = [
   "/mascotes",
   "/album",
   "/zikaloot",
+  "/zikaloot-2027",
 ];
 
 function normalizePath(path: string) {

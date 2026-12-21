@@ -207,6 +207,8 @@ const mercadoLinks = [
   { href: "/shop", label: "ZikaShop", icon: ShoppingBag, adminOnly: false },
   { href: "/zikabet", label: "ZikaBet", icon: Swords, adminOnly: false },
   { href: "/zikaloot", label: "ZikaLoot", icon: Ticket, adminOnly: false },
+  // Aparece para os jogadores a partir de 26/12/2026 00:00 BRT (admin vê antes).
+  { href: "/zikaloot-2027", label: "ZikaLoot 2027", icon: Ticket, get adminOnly() { return Date.now() < Date.parse("2026-12-26T00:00:00-03:00"); } },
   { href: "/amigo-oculto", label: "Amigo Oculto", icon: Gift, adminOnly: false },
   // A partir de 09/12/2026 a página some para os jogadores (admin continua vendo).
   { href: "/black-friday", label: "Black Friday", icon: Ticket, get adminOnly() { return isUpdate1209Live(); } },
