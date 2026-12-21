@@ -9,6 +9,8 @@ import {
 import { Zl27Client, type Zl27View } from "./_components/zl27-client";
 
 export const dynamic = "force-dynamic";
+// Ações (sorteio/aposta) fazem várias consultas; folga além dos 10–15 s padrão.
+export const maxDuration = 60;
 export const metadata = { title: "ZikaLoot 2027 · Início da Temporada 2" };
 
 export default async function ZikaLoot2027Page() {

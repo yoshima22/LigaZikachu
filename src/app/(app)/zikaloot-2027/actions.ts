@@ -60,7 +60,7 @@ export async function placeBetAction(numbers: number[]): Promise<Result<{ scratc
       const item = cfg.scratch.items.find((i) => i.id === winId);
       if (item) await tx.playerGift.createMany({ data: await rewardGifts(tx, a.player.id, item.rewards, `🎫 Raspadinha ${cfg.eventName} · ${rewardLabel(item.rewards[0])}`, { zl27Scratch: created.id }) });
       return created;
-    });
+    }, { timeout: 30_000, maxWait: 10_000 });
     revalidatePath("/zikaloot-2027");
     return { scratch: bet.scratch, scratchWin: bet.scratchWin };
   } catch (e) {
@@ -162,7 +162,7 @@ export async function debugResetAction(): Promise<Result> {
   if (a.error !== undefined) return { error: a.error };
   const blocked = testOnly();
   if (blocked) return blocked;
-  await prisma.$transaction((tx) => wipeTestData(tx, new Date(Date.now() + 60_000)));
+  await prisma.$transaction((tx) => wipeTestData(tx, new Date(Date.now() + 60_000)), { timeout: 30_000, maxWait: 10_000 });
   revalidatePath("/zikaloot-2027");
   return {};
 }

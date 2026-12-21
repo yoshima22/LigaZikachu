@@ -20,13 +20,13 @@ export function Zl27Debug({ testMode, items, onTestAnimation }: { testMode: bool
   const say = (line: string) => setLog((l) => [`${new Date().toLocaleTimeString("pt-BR")} · ${line}`, ...l].slice(0, 20));
   const act = <T,>(fn: () => Promise<{ error: string } | ({ error?: undefined } & T)>, ok: (r: T) => string) =>
     start(async () => {
-      const r = await fn();
+      const r = await fn().catch((e: unknown) => ({ error: `falha no servidor (${e instanceof Error ? e.message : "erro"})` }));
       if (r.error !== undefined) say(`❌ ${r.error}`);
       else { say(`✅ ${ok(r)}`); router.refresh(); }
     });
   const testScratch = (forceWin?: boolean) =>
     start(async () => {
-      const r = await debugScratchAction(forceWin);
+      const r = await debugScratchAction(forceWin).catch(() => ({ error: "falha no servidor" }) as const);
       if (r.error !== undefined) say(`❌ ${r.error}`);
       else setScratch({ cells: r.scratch, win: r.scratchWin, key: crypto.randomUUID() });
     });

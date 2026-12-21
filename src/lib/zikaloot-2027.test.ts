@@ -38,7 +38,12 @@ test("scratch: win = exactly one symbol 3x, loss = no symbol 3x", () => {
     const triples = [...counts(cells)].filter(([, n]) => n >= 3);
     if (winId) { wins++; assert.deepEqual(triples, [[winId, 3]]); } else assert.equal(triples.length, 0);
   }
-  assert.ok(wins > 300 && wins < 500, `~20% wins, got ${wins}`); // 20% de 2000
+  assert.ok(wins > 400 && wins < 600, `~25% wins, got ${wins}`); // 25% de 2000
   assert.ok(rollScratch(DEFAULT_ZL27_CONFIG, randomInt, true).winId);
   assert.equal(rollScratch({ ...DEFAULT_ZL27_CONFIG, scratch: { winChancePct: 100, items: [] } }, randomInt).winId, null);
+});
+
+test("default config passes its own schema (admin save would block otherwise)", async () => {
+  const { zl27ConfigSchema } = await import("./zikaloot-2027-config");
+  assert.ok(zl27ConfigSchema.safeParse(DEFAULT_ZL27_CONFIG).success);
 });

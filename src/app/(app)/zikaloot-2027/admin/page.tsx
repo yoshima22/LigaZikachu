@@ -7,6 +7,8 @@ import { Zl27AdminEditor } from "./zl27-admin-editor";
 const urlOnly = (u: string | null) => (u && (u.startsWith("http") || u.startsWith("/")) ? u : null);
 
 export const dynamic = "force-dynamic";
+// Ações (sorteio/aposta) fazem várias consultas; folga além dos 10–15 s padrão.
+export const maxDuration = 60;
 export const metadata = { title: "ZikaLoot 2027 · Configuração" };
 
 export default async function ZikaLoot2027AdminPage() {

@@ -176,6 +176,7 @@ export function rewardLabel(r: Zl27Reward): string {
     case "FOOD": return `${{ FOOD: "Comida", SWEET: "Doce", RARE_SWEET: "Doce Raro" }[r.foodType]} x${r.qty}`;
     case "STICKER": return `Figurinha ${r.name}`;
     case "STICKER_PACK": return `Pacote ${r.packName}`;
+    case "RANDOM_MEGA": return `Pedra de Mega aleatória${r.qty > 1 ? ` x${r.qty}` : ""}`;
   }
 }
 
@@ -184,6 +185,11 @@ export async function rewardGifts(
 ): Promise<Prisma.PlayerGiftCreateManyInput[]> {
   const rows: Prisma.PlayerGiftCreateManyInput[] = [];
   const base = { playerId, title, description: "" };
+  // Uma consulta só para todos os itens da loja (antes era uma por prêmio).
+  const itemIds = rewards.flatMap((r) => (r.kind === "ITEM" ? [r.shopItemId] : []));
+  const itemTypes = new Map(
+    itemIds.length ? (await db.shopItem.findMany({ where: { id: { in: itemIds } }, select: { id: true, type: true } })).map((i) => [i.id, { type: String(i.type) }]) : [],
+  );
   for (const r of rewards) {
     const label = rewardLabel(r);
     const gift = (payload: Record<string, unknown>, type: "CUSTOM" | "STICKER" = "CUSTOM") =>
@@ -194,9 +200,10 @@ export async function rewardGifts(
     else if (r.kind === "FOOD") gift({ rewardKind: "MASCOT_FOOD", foodType: r.foodType, quantity: r.qty });
     else if (r.kind === "STICKER") gift({ cardId: r.cardId }, "STICKER");
     else if (r.kind === "STICKER_PACK") gift({ rewardKind: "STICKER_PACK", packName: r.packName });
+    else if (r.kind === "RANDOM_MEGA") gift({ rewardKind: "TOURNAMENT_BOX", randomMegaStones: r.qty });
     else {
       // Ovos/comidas da loja viram o recurso real (como no "conceder item" do admin).
-      const item = await db.shopItem.findUnique({ where: { id: r.shopItemId }, select: { type: true } });
+      const item = itemTypes.get(r.shopItemId);
       if (!item) continue;
       if (item.type.startsWith("EGG_")) for (let i = 0; i < r.qty; i++) gift({ rewardKind: "MASCOT_EGG", eggType: shopEggType(item.type), origin: "ZikaLoot 2027" });
       else if (SHOP_FOOD[item.type]) gift({ rewardKind: "MASCOT_FOOD", foodType: SHOP_FOOD[item.type], quantity: r.qty });
@@ -287,13 +294,13 @@ export async function debugDrawNow(numbers: number[]) {
   const cfg = await getZl27Config();
   const notify: Notify[] = [];
   const result = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('zl27-settle'))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('zl27-settle'))`;
     if (await tx.zl27Draw.findFirst({ where: { jackpot: true } })) throw new Error("Já houve jackpot no teste. Zere os dados para continuar.");
     const slot = await currentOpenSlot(new Date(), tx);
     if (slot === null) throw new Error("Todos os sorteios de teste já foram feitos. Zere os dados.");
     const jackpot = await drawSlot(tx, slot, [...numbers].sort((a, b) => a - b), cfg, notify);
     return { slot, jackpot };
-  });
+  }, { timeout: 30_000, maxWait: 10_000 });
   await sendNotifications(notify, cfg);
   return result;
 }
@@ -307,10 +314,10 @@ export async function debugConsolation(dryRun: boolean) {
   }
   const notify: Notify[] = [];
   const res = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('zl27-settle'))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('zl27-settle'))`;
     if (await tx.zl27Consolation.findUnique({ where: { id: 1 } })) throw new Error("Consolação de teste já executada. Zere os dados para repetir.");
     return runConsolation(tx, cfg, notify);
-  });
+  }, { timeout: 30_000, maxWait: 10_000 });
   await sendNotifications(notify, cfg);
   const winner = res.winner ? (await prisma.player.findUnique({ where: { id: res.winner }, select: { displayName: true } }))?.displayName ?? null : null;
   return { eligibleCount: res.eligibleCount, names: [], winner };

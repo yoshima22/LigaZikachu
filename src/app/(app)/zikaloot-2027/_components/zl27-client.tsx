@@ -88,7 +88,8 @@ export function Zl27Client({ view }: { view: Zl27View }) {
 
   const run = (fn: () => Promise<{ error?: string }>, ok: string, onOk?: () => void) =>
     start(async () => {
-      const r = await fn();
+      // Erro de rede/servidor vira mensagem, nunca derruba a página.
+      const r = await fn().catch(() => ({ error: "Falha de conexão com o servidor. Tente de novo." }));
       setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: ok });
       if (!r.error) { onOk?.(); router.refresh(); }
     });
