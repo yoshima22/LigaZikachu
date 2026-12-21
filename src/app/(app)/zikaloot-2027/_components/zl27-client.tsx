@@ -40,6 +40,7 @@ export type Zl27View = {
 
 const SEEN_KEY = "zl27-seen-slot";
 const BALL_DELAY = 0.9; // s entre bolas
+const HIST_PAGE = 8;
 
 const fmtTime = (ms: number) => new Date(ms).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -73,6 +74,9 @@ export function Zl27Client({ view }: { view: Zl27View }) {
     localStorage.setItem(SEEN_KEY, String(show.slot));
     setShow({ ...show, sealed: false, key: Date.now() });
   };
+  const [histPage, setHistPage] = useState(0);
+  const histPages = Math.ceil(view.draws.length / HIST_PAGE);
+  useEffect(() => { if (histPage >= histPages) setHistPage(Math.max(0, histPages - 1)); }, [histPage, histPages]);
   const t = view.ticket;
   const playing = view.phase === "LIVE" || view.phase === "TEST";
 
@@ -213,11 +217,55 @@ export function Zl27Client({ view }: { view: Zl27View }) {
           ) : (
             <p className="py-12 text-indigo-200/80">O primeiro sorteio acontece às {fmtTime(view.startMs + 2 * 3600_000)}. Prepare seus números!</p>
           )}
+
+          {view.phase !== "ENDED" && (
+            <div className="zl27-nextbar mt-2 grid gap-3 rounded-2xl p-4 text-left sm:grid-cols-[auto_1fr] sm:items-center">
+              <div className="flex items-center gap-3">
+                <span className="text-3xl">⏳</span>
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-widest text-amber-200">
+                    {view.phase === "BEFORE" ? "1º sorteio" : `Próximo sorteio · #${(view.openSlot ?? 0) + 1}`}
+                  </p>
+                  {view.phase === "TEST" ? (
+                    <p className="text-sm font-semibold text-cyan-200">Modo teste: sorteie pelo painel 🧪</p>
+                  ) : (
+                    <>
+                      <p className="text-sm text-indigo-100">às <b>{fmtTime(view.phase === "BEFORE" ? view.startMs + 2 * 3600_000 : view.nextDrawMs ?? 0)}</b></p>
+                      {cd && (zero ? (
+                        <p className="animate-pulse font-mono text-2xl font-black text-amber-200">Girando…</p>
+                      ) : (
+                        <p className="font-mono text-2xl font-black tabular-nums text-white">
+                          {cd.d > 0 && `${cd.d}d `}{pad(cd.h)}:{pad(cd.m)}:{pad(cd.s)}
+                        </p>
+                      ))}
+                    </>
+                  )}
+                </div>
+              </div>
+              <div className="rounded-xl bg-black/25 px-3 py-2 sm:justify-self-end">
+                {view.currentBet ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-emerald-300">✓ Seu {t.name} está neste sorteio:</span>
+                    <span className="flex flex-wrap gap-1">{view.currentBet.numbers.map((n) => <Ball key={n} n={n} small />)}</span>
+                  </div>
+                ) : playing && view.tickets > 0 ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-amber-100">Você ainda não apostou neste sorteio.</span>
+                    <a href="#zl27-bet" className="zl27-btn !px-3 !py-1 text-xs">Escolher números</a>
+                  </div>
+                ) : playing ? (
+                  <span className="text-xs text-amber-100">Sem {t.plural} para este sorteio: complete os objetivos do dia.</span>
+                ) : (
+                  <span className="text-xs text-indigo-200">As apostas abrem quando o evento começar.</span>
+                )}
+              </div>
+            </div>
+          )}
         </section>
 
         <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
           {/* Aposta */}
-          <section className="zl27-glass rounded-3xl p-5">
+          <section id="zl27-bet" className="zl27-glass scroll-mt-4 rounded-3xl p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-bold">{t.icon} Sua aposta {view.openSlot !== null && playing && <span className="text-amber-200">· sorteio #{view.openSlot + 1}</span>}</h2>
               <span className="rounded-full bg-white/10 px-3 py-1 text-sm">{view.currentBet ? "Aposta registrada" : `${picks.length}/${view.pickCount} marcados`}</span>
@@ -354,9 +402,12 @@ export function Zl27Client({ view }: { view: Zl27View }) {
         {/* Histórico */}
         {view.draws.length > 0 && (
           <section className="zl27-glass rounded-3xl p-5">
-            <h2 className="mb-3 text-lg font-bold">📜 Últimos sorteios</h2>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold">📜 Últimos sorteios</h2>
+              <span className="text-xs text-indigo-200/70">{view.draws.length} sorteio{view.draws.length === 1 ? "" : "s"} · {view.draws.filter((d) => d.myHits !== null).length} com aposta sua</span>
+            </div>
             <ul className="space-y-2">
-              {view.draws.map((d) => {
+              {view.draws.slice(histPage * HIST_PAGE, (histPage + 1) * HIST_PAGE).map((d) => {
                 const mine = new Set(d.myNumbers ?? []);
                 return (
                   <li key={d.slot} className="flex flex-wrap items-center gap-2 rounded-2xl bg-white/5 px-3 py-2">
@@ -375,6 +426,15 @@ export function Zl27Client({ view }: { view: Zl27View }) {
                 );
               })}
             </ul>
+            {histPages > 1 && (
+              <nav className="mt-3 flex items-center justify-center gap-2 text-sm" aria-label="Páginas do histórico">
+                <button className="zl27-btn-ghost !px-3 !py-1" disabled={histPage === 0} onClick={() => setHistPage(0)} aria-label="Primeira página">«</button>
+                <button className="zl27-btn-ghost !px-3 !py-1" disabled={histPage === 0} onClick={() => setHistPage((p) => p - 1)}>‹ Mais novos</button>
+                <span className="px-2 tabular-nums text-indigo-100">{histPage + 1} / {histPages}</span>
+                <button className="zl27-btn-ghost !px-3 !py-1" disabled={histPage >= histPages - 1} onClick={() => setHistPage((p) => p + 1)}>Mais antigos ›</button>
+                <button className="zl27-btn-ghost !px-3 !py-1" disabled={histPage >= histPages - 1} onClick={() => setHistPage(histPages - 1)} aria-label="Última página">»</button>
+              </nav>
+            )}
           </section>
         )}
 
@@ -515,6 +575,7 @@ function Styles() {
       .zl27-float { animation: zl27-float 2.4s ease-in-out infinite; }
       .zl27-won { background: rgba(16,185,129,.12); border: 1px solid rgba(52,211,153,.45); }
       @keyframes zl27-float { 50% { transform: translateY(-8px) rotate(8deg); } }
+      .zl27-nextbar { background: rgba(0,0,0,.28); border: 1px solid rgba(251,191,36,.3); }
       .zl27-spin { animation: zl27-spin .6s linear infinite; }
       .zl27-drop { display: inline-block; opacity: 0; animation: zl27-drop .8s cubic-bezier(.2,1.4,.4,1) forwards; }
       .zl27-fade { animation: zl27-fade .6s ease-out both; }

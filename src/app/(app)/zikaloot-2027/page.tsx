@@ -29,7 +29,7 @@ export default async function ZikaLoot2027Page() {
     currentOpenSlot(now),
     ticketBalance(player.id),
     prisma.zl27Bet.findMany({ where: { playerId: player.id }, orderBy: { slot: "desc" } }),
-    prisma.zl27Draw.findMany({ orderBy: { slot: "desc" }, take: 12 }),
+    prisma.zl27Draw.findMany({ orderBy: { slot: "desc" } }), // no máximo 191: paginação é no cliente
     prisma.zl27Draw.findFirst({ where: { jackpot: true } }),
     prisma.zl27Consolation.findUnique({ where: { id: 1 } }),
     prisma.zl27TicketGrant.findMany({ where: { playerId: player.id, dayKey: dayKeyBR(now) }, select: { objective: true } }),
