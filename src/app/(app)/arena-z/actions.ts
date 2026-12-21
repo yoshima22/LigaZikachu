@@ -327,7 +327,8 @@ export async function runPvpBattleAction(attackTeamId: string, defenseTeamId: st
         }).catch(() => undefined);
       });
     }
-    // Revalidação feita pelo cliente ao fechar o modal
+    // Cofres/neutralização/estado mudaram: sem isso o router.refresh() do cliente relê o cache de 60s.
+    revalidateTag("arena-active-teams");
     return { result };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Erro ao resolver PvP." };
