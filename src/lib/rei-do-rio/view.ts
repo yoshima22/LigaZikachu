@@ -8,6 +8,7 @@ import { initialStandings, type MatchSummary } from "./engine";
 import { buildDailyReport, type DailyReport, type ReportMatch } from "./report";
 import { buildOpensAt, freezeAt, lockAt, sortEditions } from "./schedule";
 import type { MascotAgg, MascotMatchStats } from "./scoring";
+import { LATE_ENTRY_UNTIL, isLateEntry } from "./late-entry";
 import { effectiveFormation, loadPlayerPool } from "./service";
 import { pairRound, type StandRow } from "./standings";
 import type { DayState, Formation, MascotSnap } from "./team";
@@ -82,7 +83,10 @@ export async function getEditionView(editionId: string, playerId: string): Promi
   const standings = (last?.standingsJson as unknown as StandRow[] | null) ?? initialStandings(parts.filter((p) => p.lockedAt || ed.phase === "PREPARATION").map((p) => ({ pid: p.id, name: p.displayName, isBot: p.isBot })), cfg);
   const mine = parts.find((p) => p.playerKey === playerId) ?? null;
   const nextRound = ed.rounds.find((r) => r.status !== "DONE");
-  const revealed = ed.phase !== "PREPARATION";
+  // Inscrição atrasada autorizada: para esse jogador a tela se comporta como "Preparação" (e não mostra as equipes rivais).
+  const late = isLateEntry(ed.id, playerId, ed.phase);
+  const phase = late ? "PREPARATION" : ed.phase;
+  const revealed = phase !== "PREPARATION";
 
   const ranking: EditionView["mascotRanking"] = [];
   const breakdown: EditionView["breakdown"] = {};
@@ -124,7 +128,7 @@ export async function getEditionView(editionId: string, playerId: string): Promi
     };
   }
 
-  const pool = ed.phase === "PREPARATION" ? await loadPlayerPool(playerId) : null;
+  const pool = phase === "PREPARATION" ? await loadPlayerPool(playerId) : null;
 
   const nm = new Map(parts.map((p) => [p.id, p.displayName]));
   const recent = (await queryMatchRows(Prisma.sql`"editionId" = ${editionId} AND "participantBId" IS NOT NULL`, "DESC", 16, 0, nm));
@@ -142,7 +146,7 @@ export async function getEditionView(editionId: string, playerId: string): Promi
 
   // Combates do dia: o dia da próxima rodada pendente (ou o último dia, se acabou).
   let today: EditionView["today"] = null;
-  if (ed.phase !== "PREPARATION" && ed.phase !== "CANCELED") {
+  if (phase !== "PREPARATION" && ed.phase !== "CANCELED") {
     const day = nextRound?.dayIndex ?? ed.rounds[ed.rounds.length - 1]?.dayIndex ?? 1;
     const dayRounds = ed.rounds.filter((r) => r.dayIndex === day);
     // Só os jogos DO jogador no dia (todos os combates de todos ficam na aba Batalhas).
@@ -172,8 +176,8 @@ export async function getEditionView(editionId: string, playerId: string): Promi
   const cfgJson = (ed.configJson ?? {}) as { lockDropped?: string[]; canceledReason?: string };
   return {
     edition: {
-      id: ed.id, name: ed.name, isTest: ed.isTest, phase: ed.phase, restDay: ed.restDay, mondayDate: ed.mondayDate, registrationOpen: ed.registrationOpen, autoRun: ed.autoRun,
-      lockAt: lockAt(ed.mondayDate).toISOString(), buildOpensAt: buildOpensAt(ed.mondayDate).toISOString(), freezeAt: ed.restDay ? freezeAt(ed.mondayDate, ed.restDay).toISOString() : null,
+      id: ed.id, name: ed.name, isTest: ed.isTest, phase, restDay: ed.restDay, mondayDate: ed.mondayDate, registrationOpen: late || ed.registrationOpen, autoRun: ed.autoRun,
+      lockAt: (late ? LATE_ENTRY_UNTIL : lockAt(ed.mondayDate)).toISOString(), buildOpensAt: buildOpensAt(ed.mondayDate).toISOString(), freezeAt: ed.restDay ? freezeAt(ed.mondayDate, ed.restDay).toISOString() : null,
       doneRounds: done.length, nextRoundAt: nextRound?.scheduledAt.toISOString() ?? null, championName: ed.championKey ? nm.get(ed.championKey) ?? null : null, cfg, lockDropped: cfgJson.lockDropped ?? [],
       participantCount: parts.length, minParticipants: cfg.minParticipants, canceledReason: cfgJson.canceledReason ?? null,
     },

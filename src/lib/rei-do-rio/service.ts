@@ -17,6 +17,7 @@ import { initialStandings, runRound, type MatchSummary, type Runtime } from "./e
 import { arenaFight } from "./fight-arena";
 import { makeBotRoster, type BotTier } from "./simulate";
 import type { StandRow } from "./standings";
+import { isLateEntry } from "./late-entry";
 import { sumAggs, type MascotAgg } from "./scoring";
 import { sendNotificationToPlayers } from "@/lib/notifications";
 import { emptyFormation, freshDayState, megaOverflow, repairMegaSlots, validateFormation, type DayState, type Formation, type MascotSnap, type Strategy } from "./team";
@@ -108,7 +109,7 @@ export async function addBots(editionId: string, count: number, mix?: { tier?: B
 /** Inscrição: só ADICIONA o jogador à edição (sem time). O time é montado na segunda (saveRegistration) até as 21h. Idempotente. */
 export async function joinEdition(editionId: string, playerId: string, displayName: string) {
   const ed = await prisma.reiRioEdition.findUniqueOrThrow({ where: { id: editionId } });
-  if (ed.phase !== "PREPARATION" || !ed.registrationOpen) return { ok: false as const, error: "As inscrições estão encerradas." };
+  if (!isLateEntry(editionId, playerId, ed.phase) && (ed.phase !== "PREPARATION" || !ed.registrationOpen)) return { ok: false as const, error: "As inscrições estão encerradas." };
   await prisma.reiRioParticipant.upsert({
     where: { editionId_playerKey: { editionId, playerKey: playerId } },
     create: { editionId, playerKey: playerId, displayName, originalJson: J(emptyFormation()) },
@@ -120,7 +121,8 @@ export async function joinEdition(editionId: string, playerId: string, displayNa
 /** Salva a formação (montagem do time). Só na segunda a partir de 00:00 (edições de teste ignoram a data) e antes do fechamento. */
 export async function saveRegistration(editionId: string, playerId: string, displayName: string, formation: Formation) {
   const ed = await prisma.reiRioEdition.findUniqueOrThrow({ where: { id: editionId } });
-  if (ed.phase !== "PREPARATION" || !ed.registrationOpen) return { ok: false as const, errors: ["As inscrições estão encerradas."] };
+  const late = isLateEntry(editionId, playerId, ed.phase);
+  if (!late && (ed.phase !== "PREPARATION" || !ed.registrationOpen)) return { ok: false as const, errors: ["As inscrições estão encerradas."] };
   if (!ed.isTest && new Date() < buildOpensAt(ed.mondayDate)) return { ok: false as const, errors: ["A montagem do time só abre na segunda-feira da semana do evento, a partir das 00:00."] };
   const pool = await loadPlayerPool(playerId);
   const errors = validateFormation(formation, new Map(pool.map((m) => [m.id, m])));
@@ -130,6 +132,13 @@ export async function saveRegistration(editionId: string, playerId: string, disp
     create: { editionId, playerKey: playerId, displayName, originalJson: J(formation) },
     update: { originalJson: J(formation), displayName },
   });
+  if (late) {
+    // Edição já travada: congela o snapshot e o estado do dia 1 aqui, como o lockEdition faria.
+    const ids = new Set(formation.slots.flatMap((s) => s.mascotIds));
+    const p = await prisma.reiRioParticipant.update({ where: { editionId_playerKey: { editionId, playerKey: playerId } }, data: { rosterJson: J(pool.filter((m) => ids.has(m.id))), lockedAt: new Date() } });
+    await prisma.reiRioDayState.deleteMany({ where: { participantId: p.id, dayIndex: 1 } });
+    await ensureDayStates(editionId, 1);
+  }
   return { ok: true as const };
 }
 
