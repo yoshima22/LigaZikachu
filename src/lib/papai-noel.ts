@@ -38,5 +38,6 @@ export async function isSantaActive(): Promise<boolean> {
   // Fora da janela e sem override: nem toca no banco.
   const inWindow = isInSantaWindow();
   const s = await getSantaSetting();
-  return s.enabled && (inWindow || s.ignoreWindow);
+  // "Ignorar janela" serve para testar antes do evento; depois do fim o Papai Noel não passa mais.
+  return s.enabled && (inWindow || (s.ignoreWindow && new Date() < SANTA_ENDS_AT));
 }

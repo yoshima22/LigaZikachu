@@ -1,8 +1,8 @@
 // Prêmios do Papai Noel: módulo PURO (sem prisma), importável do cliente (painel admin edita/simula sorteios aqui).
 
-/** Janela do evento (BRT): 01/12/2026 00:00 até 26/12/2026 00:00 (depois da entrega do Amigo Oculto). */
+/** Janela do evento (BRT): 01/12/2026 00:00 até 25/12/2026 00:00 (junto com a entrega do Amigo Oculto). */
 export const SANTA_STARTS_AT = new Date("2026-12-01T03:00:00.000Z");
-export const SANTA_ENDS_AT = new Date("2026-12-26T03:00:00.000Z");
+export const SANTA_ENDS_AT = new Date("2026-12-25T03:00:00.000Z");
 export const SANTA_MIN_HOURS = 4;
 export const SANTA_MAX_HOURS = 6;
 /** Cada passagem fica disponível por 15 min com as chances normais; depois, mais 10 min "atrasado"; passou disso, ele vai embora e NÃO acumula. */
