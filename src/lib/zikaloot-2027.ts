@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import { EggType, FoodType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { sendNotificationToUsers } from "@/lib/notifications";
+import { publishLeagueTicker } from "@/lib/league-ticker";
 import { DEFAULT_ZL27_CONFIG, normalizeZl27Config, rewardDisplay, type ObjectiveKey, type RewardCatalog, type Zl27Config, type Zl27Reward } from "@/lib/zikaloot-2027-config";
 
 export * from "@/lib/zikaloot-2027-config";
@@ -248,6 +249,42 @@ async function sendNotifications(notify: Notify[], cfg: Zl27Config) {
   }
 }
 
+// ── Avisos no topo do site ("Professor Enguiça informa:"). Só no evento real (settleDueDraws não roda em teste).
+async function announce(event: string, message: string, ttlHours: number, priority = 12) {
+  try {
+    const { count } = await prisma.pushNotificationMarker.createMany({ data: [{ eventKey: `zl27-ticker:${event}` }], skipDuplicates: true });
+    if (count !== 1) return; // 1 vez por evento
+    await publishLeagueTicker({ type: "ZIKALOOT_2027", message, href: "/zikaloot-2027", eventKey: `zl27:${event}`, priority, ttlHours });
+  } catch (e) {
+    console.error("[ZikaLoot2027] aviso no topo falhou", event, e);
+  }
+}
+
+async function announceSettled(drawnSlots: number[], consolation: boolean, now: Date) {
+  if (drawnSlots.length && drawnSlots[0] === 0) {
+    await announce("start", "a ZikaLoot 2027 começou! Pegue sua Faísca de boas-vindas, escolha 8 números e concorra a cada 2 horas.", 24, 14);
+  }
+  if (drawnSlots.length) {
+    const big = await prisma.zl27Bet.findMany({ where: { slot: { in: drawnSlots }, hits: { gte: 4 } }, select: { playerId: true, slot: true, hits: true } });
+    const names = new Map((await prisma.player.findMany({ where: { id: { in: big.map((b) => b.playerId) } }, select: { id: true, displayName: true } })).map((p) => [p.id, p.displayName]));
+    for (const b of big.sort((x, y) => (y.hits ?? 0) - (x.hits ?? 0))) {
+      const who = names.get(b.playerId) ?? "Um treinador";
+      if (b.hits === DRAW_COUNT) await announce(`jackpot:${b.slot}`, `🏆 JACKPOT! ${who} acertou os 6 números no sorteio #${b.slot + 1} da ZikaLoot 2027 e levou o prêmio máximo. O evento está encerrado!`, 72, 30);
+      else await announce(`big:${b.slot}:${b.playerId}`, `${who} acertou ${b.hits} números no sorteio #${b.slot + 1} da ZikaLoot 2027! Será que o JACKPOT sai logo?`, 6, b.hits === 5 ? 20 : 12);
+    }
+  }
+  if (now.getTime() >= EVENT_END.getTime() - 24 * 3600_000 && now < EVENT_END) {
+    await announce("last-day", "último dia da ZikaLoot 2027! Use suas Faíscas: quem usou 16 ou mais concorre ao prêmio de consolação.", 24, 14);
+  }
+  if (consolation) {
+    const c = await prisma.zl27Consolation.findUnique({ where: { id: 1 } });
+    const who = c?.playerId ? (await prisma.player.findUnique({ where: { id: c.playerId }, select: { displayName: true } }))?.displayName : null;
+    await announce("consolation", who
+      ? `a ZikaLoot 2027 terminou sem JACKPOT, e ${who} venceu o sorteio de consolação entre ${c!.eligibleCount} treinadores. Parabéns!`
+      : "a ZikaLoot 2027 terminou. Ninguém acertou os 6 números e ninguém usou Faíscas suficientes para a consolação.", 48, 20);
+  }
+}
+
 const settleLock = (tx: Prisma.TransactionClient) => tx.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtext('zl27-settle')) AS locked`;
 
 /** Apaga tudo criado no modo teste (antes do início). Idempotente. */
@@ -262,6 +299,8 @@ export async function wipeTestData(tx: Prisma.TransactionClient, before = EVENT_
 export async function settleDueDraws(now = new Date()) {
   if (isTestMode(now)) return;
   const notify: Notify[] = [];
+  const drawnSlots: number[] = [];
+  let consolation = false;
   const cfg = await getZl27Config();
 
   await prisma.$transaction(async (tx) => {
@@ -272,13 +311,15 @@ export async function settleDueDraws(now = new Date()) {
     const last = await tx.zl27Draw.findFirst({ orderBy: { slot: "desc" } });
     if (last?.jackpot) return;
     for (let slot = (last?.slot ?? -1) + 1; slot <= LAST_SLOT && slotDrawAt(slot) <= now; slot++) {
+      drawnSlots.push(slot);
       if (await drawSlot(tx, slot, drawNumbers(), cfg, notify)) return;
     }
     const final = await tx.zl27Draw.findUnique({ where: { slot: LAST_SLOT } });
-    if (final && !final.jackpot && !(await tx.zl27Consolation.findUnique({ where: { id: 1 } }))) await runConsolation(tx, cfg, notify);
+    if (final && !final.jackpot && !(await tx.zl27Consolation.findUnique({ where: { id: 1 } }))) { await runConsolation(tx, cfg, notify); consolation = true; }
   }, { timeout: 60_000 });
 
   await sendNotifications(notify, cfg);
+  await announceSettled(drawnSlots, consolation, now);
 }
 
 // ── Debug (admin, só no modo teste) ──────────────────────────────────────────

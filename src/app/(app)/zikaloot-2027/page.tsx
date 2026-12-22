@@ -36,6 +36,30 @@ export default async function ZikaLoot2027Page() {
     objectiveProgress(player.id, now),
   ]);
 
+  // Ranking: só apostas já sorteadas (hits preenchido). Poucos jogadores, cabe tudo no cliente.
+  const [rankAll, rankPrized, rankScratch] = await Promise.all([
+    prisma.zl27Bet.groupBy({ by: ["playerId"], where: { hits: { not: null } }, _max: { hits: true }, _sum: { hits: true }, _count: { _all: true } }),
+    prisma.zl27Bet.groupBy({ by: ["playerId"], where: { hits: { gte: 1 } }, _count: { _all: true } }),
+    prisma.zl27Bet.groupBy({ by: ["playerId"], where: { scratchWin: { not: null } }, _count: { _all: true } }),
+  ]);
+  const rankBest = rankAll.length
+    ? await prisma.zl27Bet.groupBy({ by: ["playerId", "hits"], where: { hits: { gte: 3 } }, _count: { _all: true } })
+    : [];
+  const rankNames = new Map(
+    (await prisma.player.findMany({ where: { id: { in: rankAll.map((r) => r.playerId) } }, select: { id: true, displayName: true } })).map((p) => [p.id, p.displayName]),
+  );
+  const ranking = rankAll.map((r) => ({
+    playerId: r.playerId,
+    name: rankNames.get(r.playerId) ?? "Jogador",
+    best: r._max.hits ?? 0,
+    bestCount: rankBest.find((b) => b.playerId === r.playerId && b.hits === r._max.hits)?._count._all ?? 0,
+    prized: rankPrized.find((x) => x.playerId === r.playerId)?._count._all ?? 0,
+    totalHits: r._sum.hits ?? 0,
+    bets: r._count._all,
+    scratchWins: rankScratch.find((x) => x.playerId === r.playerId)?._count._all ?? 0,
+    me: r.playerId === player.id,
+  }));
+
   const nameOf = async (ids: string[]) =>
     (await prisma.player.findMany({ where: { id: { in: ids } }, select: { displayName: true } })).map((p) => p.displayName);
   const jackpotWinners = jackpotDraw
@@ -91,6 +115,7 @@ export default async function ZikaLoot2027Page() {
     jackpotWinners,
     consolation: consolation ? { winner: consolationWinner, eligibleCount: consolation.eligibleCount } : null,
     isAdmin: admin,
+    ranking,
   };
 
   return <Zl27Client view={view} />;

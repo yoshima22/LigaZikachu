@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { claimTicketAction, placeBetAction } from "../actions";
 import type { ObjectiveKey, RewardDisplay } from "@/lib/zikaloot-2027-config";
 import { PrizeTiles } from "./zl27-prizes";
+import { Zl27Ranking, type Zl27RankRow } from "./zl27-ranking";
 import { ScratchCard, type ScratchItems } from "./zl27-scratch";
 import { Zl27Manual } from "./zl27-manual";
 import { Zl27Debug } from "./zl27-debug";
@@ -36,6 +37,7 @@ export type Zl27View = {
   jackpotWinners: string[];
   consolation: { winner: string | null; eligibleCount: number } | null;
   isAdmin: boolean;
+  ranking: Zl27RankRow[];
 };
 
 const SEEN_KEY = "zl27-seen-slot";
@@ -74,6 +76,7 @@ export function Zl27Client({ view }: { view: Zl27View }) {
     localStorage.setItem(SEEN_KEY, String(show.slot));
     setShow({ ...show, sealed: false, key: Date.now() });
   };
+  const [tab, setTab] = useState<"sorteio" | "ranking">("sorteio");
   const [histPage, setHistPage] = useState(0);
   const histPages = Math.ceil(view.draws.length / HIST_PAGE);
   useEffect(() => { if (histPage >= histPages) setHistPage(Math.max(0, histPages - 1)); }, [histPage, histPages]);
@@ -151,6 +154,24 @@ export function Zl27Client({ view }: { view: Zl27View }) {
           </div>
         )}
 
+        <nav className="flex justify-center" aria-label="Abas do evento">
+          <div className="zl27-glass inline-flex rounded-full p-1">
+            {([["sorteio", "🎇 Sorteio"], ["ranking", "🏅 Ranking"]] as const).map(([k, label]) => (
+              <button
+                key={k}
+                onClick={() => setTab(k)}
+                aria-pressed={tab === k}
+                className={`rounded-full px-5 py-2 text-sm font-bold transition ${tab === k ? "bg-amber-400 text-amber-950 shadow" : "text-indigo-100 hover:bg-white/10"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </nav>
+
+        {tab === "ranking" ? (
+          <Zl27Ranking rows={view.ranking} tierNames={Object.fromEntries(view.prizes.map((p) => [p.hits, p.name]))} />
+        ) : (<>
         {/* Status / countdown */}
         <section className="zl27-glass grid gap-4 rounded-3xl p-5 sm:grid-cols-[1fr_auto] sm:items-center">
           <div>
@@ -437,6 +458,8 @@ export function Zl27Client({ view }: { view: Zl27View }) {
             )}
           </section>
         )}
+
+        </>)}
 
         <Zl27Manual view={view} />
 
