@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { isAndroidWebView } from "@/lib/android-webview";
 
 const STORAGE_KEY = "lz_session_backup";
 
@@ -33,6 +34,11 @@ async function restoreSession(token: string): Promise<boolean> {
 
 export function SessionPersistenceGuard() {
   useEffect(() => {
+    // Só o app Android precisa do backup; nos navegadores, apaga o que versões antigas deixaram.
+    if (!isAndroidWebView(navigator.userAgent)) {
+      try { localStorage.removeItem(STORAGE_KEY); } catch {}
+      return;
+    }
     let busy = false;
     let lastRunAt = 0;
 

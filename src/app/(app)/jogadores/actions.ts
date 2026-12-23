@@ -6,6 +6,7 @@ import { getAppSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { isAdmin, isStaff } from "@/lib/auth/permissions";
 import { hashPassword } from "@/lib/auth/password";
+import { revokeUserSessions } from "@/lib/manual-session";
 import { Role, UserStatus } from "@prisma/client";
 import { ensureBeginnerOnboarding } from "@/lib/beginner-onboarding";
 
@@ -82,6 +83,7 @@ export async function toggleSuspendPlayerAction(userId: string) {
       }
     })
   ]);
+  if (newStatus === UserStatus.SUSPENDED) await revokeUserSessions(userId);
 
   revalidatePath("/jogadores");
 }
@@ -153,6 +155,7 @@ export async function editPlayerAction(
         });
       }
     });
+    if (passwordHash) await revokeUserSessions(player.userId);
 
     revalidatePath("/jogadores");
     revalidatePath(`/jogadores/${playerId}`);

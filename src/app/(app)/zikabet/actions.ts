@@ -8,7 +8,7 @@ import { getSessionPlayer } from "@/lib/session";
 import { ZikaBetStatus, ZikaCoinTxType } from "@prisma/client";
 import { creditCoins, getOrCreateWallet } from "@/lib/zikacoins";
 import { isInCurrentBetWeek, isTournamentBettingLocked, parseBetConfig, startOfBetWeek } from "@/lib/zikabet";
-import { trackGachaObjective } from "@/lib/gacha";
+import { settleDayBets, settleWeeklyLeagueBets } from "@/lib/zikabet-settle";
 const WEEKLY_LEAGUE_BET_CONFIG = {
   minBet: 10,
   maxBet: 500,
@@ -300,38 +300,6 @@ export async function placeWeeklyLeagueBet(raw: z.infer<typeof placeWeeklyLeague
   }
 }
 
-export async function settleWeeklyLeagueBets(weeklyMatchId: string): Promise<void> {
-  const match = await prisma.weeklyMascotLeagueMatch.findUnique({ where: { id: weeklyMatchId }, select: { status: true, winnerId: true, isDraw: true } });
-  if (!match || match.status === "SCHEDULED") return;
-
-  const bets = await prisma.weeklyMascotLeagueBet.findMany({ where: { weeklyMatchId, status: { in: [ZikaBetStatus.OPEN, ZikaBetStatus.CLOSED] } } });
-  if (bets.length === 0) return;
-
-  await prisma.$transaction(async (tx) => {
-    for (const bet of bets) {
-      if (match.isDraw || !match.winnerId) {
-        await creditCoins(tx, { playerId: bet.playerId, type: ZikaCoinTxType.BET_REFUNDED, amount: bet.amount, description: "Reembolso de aposta na Liga Semanal (empate)" });
-        await tx.weeklyMascotLeagueBet.update({ where: { id: bet.id }, data: { status: ZikaBetStatus.REFUNDED, settledAt: new Date() } });
-      } else if (bet.betOnPlayerId === match.winnerId) {
-        await creditCoins(tx, { playerId: bet.playerId, type: ZikaCoinTxType.BET_WON, amount: bet.potentialReturn, description: `Aposta vencida na Liga Semanal (${Number(bet.odds)}x)` });
-        await tx.weeklyMascotLeagueBet.update({ where: { id: bet.id }, data: { status: ZikaBetStatus.WON, settledAt: new Date() } });
-      } else {
-        await tx.weeklyMascotLeagueBet.update({ where: { id: bet.id }, data: { status: ZikaBetStatus.LOST, settledAt: new Date() } });
-      }
-    }
-  });
-
-  for (const bet of bets) {
-    if (!match.isDraw && match.winnerId && bet.betOnPlayerId === match.winnerId) {
-      void trackGachaObjective(bet.playerId, "ZIKABET_ACERTO", 1, { amount: bet.amount, won: true });
-    }
-  }
-
-  revalidatePath("/zikabet");
-  revalidatePath("/zikabet/minhas-apostas");
-  revalidatePath("/carteira");
-}
-
 export async function settleAllPendingLeagueBets(): Promise<{ error?: string; settled?: number }> {
   try {
     const actor = await getSessionUser();
@@ -386,10 +354,11 @@ export async function undoWeeklyLeagueBet(betId: string): Promise<{ error?: stri
     if (!match || match.status !== "SCHEDULED") return { error: "O combate já aconteceu. Não é possível cancelar." };
 
     await prisma.$transaction(async (tx) => {
-      await tx.weeklyMascotLeagueBet.update({
-        where: { id: betId },
+      const claimed = await tx.weeklyMascotLeagueBet.updateMany({
+        where: { id: betId, status: ZikaBetStatus.OPEN },
         data: { status: ZikaBetStatus.CANCELLED, settledAt: new Date() },
       });
+      if (claimed.count !== 1) throw new Error("Esta aposta já foi encerrada.");
       await creditCoins(tx, {
         playerId: player.id,
         type: ZikaCoinTxType.BET_REFUNDED,
@@ -404,67 +373,6 @@ export async function undoWeeklyLeagueBet(betId: string): Promise<{ error?: stri
     return {};
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Erro ao cancelar aposta." };
-  }
-}
-
-export async function settleDayBets(weekId: string, adminId: string): Promise<void> {
-  const bets = await prisma.zikaBet.findMany({
-    where: {
-      match: { tournamentWeekId: weekId },
-      status: { in: [ZikaBetStatus.OPEN, ZikaBetStatus.CLOSED] }
-    },
-    include: {
-      match: true,
-      player: { select: { id: true } }
-    }
-  });
-
-  for (const bet of bets) {
-    const match = bet.match;
-
-    // Partida cancelada ou sem resultado → reembolso
-    if (match.status === "CANCELED" || !match.winnerPlayerId) {
-      await prisma.$transaction(async (tx) => {
-        await tx.zikaBet.update({
-          where: { id: bet.id },
-          data: { status: ZikaBetStatus.REFUNDED, settledAt: new Date() }
-        });
-        await creditCoins(tx, {
-          playerId: bet.playerId,
-          type: ZikaCoinTxType.BET_REFUNDED,
-          amount: bet.amount,
-          description: "Reembolso — partida sem resultado",
-          matchId: bet.matchId,
-          adminId
-        });
-      });
-      continue;
-    }
-
-    const won = bet.betOnPlayerId === match.winnerPlayerId;
-
-    if (won) {
-      await prisma.$transaction(async (tx) => {
-        await tx.zikaBet.update({
-          where: { id: bet.id },
-          data: { status: ZikaBetStatus.WON, settledAt: new Date() }
-        });
-        await creditCoins(tx, {
-          playerId: bet.playerId,
-          type: ZikaCoinTxType.BET_WON,
-          amount: bet.potentialReturn,
-          description: `Aposta vencida (${Number(bet.odds)}x)`,
-          matchId: bet.matchId,
-          adminId
-        });
-      });
-      void trackGachaObjective(bet.playerId, "ZIKABET_ACERTO", 1, { amount: bet.amount, won: true });
-    } else {
-      await prisma.zikaBet.update({
-        where: { id: bet.id },
-        data: { status: ZikaBetStatus.LOST, settledAt: new Date() }
-      });
-    }
   }
 }
 
@@ -562,10 +470,11 @@ export async function undoBet(betId: string): Promise<{ error?: string }> {
       return { error: "O dia de jogo já foi bloqueado — apostas não podem mais ser desfeitas." };
 
     await prisma.$transaction(async (tx) => {
-      await tx.zikaBet.update({
-        where: { id: betId },
+      const claimed = await tx.zikaBet.updateMany({
+        where: { id: betId, status: ZikaBetStatus.OPEN },
         data: { status: ZikaBetStatus.CANCELLED, settledAt: new Date() }
       });
+      if (claimed.count !== 1) throw new Error("Esta aposta já foi encerrada.");
       await creditCoins(tx, {
         playerId: player.id,
         type: ZikaCoinTxType.BET_REFUNDED,
@@ -594,10 +503,11 @@ export async function cancelBet(betId: string): Promise<{ error?: string }> {
     if (bet.status !== ZikaBetStatus.OPEN) return { error: "Só é possível cancelar apostas abertas." };
 
     await prisma.$transaction(async (tx) => {
-      await tx.zikaBet.update({
-        where: { id: betId },
+      const claimed = await tx.zikaBet.updateMany({
+        where: { id: betId, status: ZikaBetStatus.OPEN },
         data: { status: ZikaBetStatus.CANCELLED, settledAt: new Date() }
       });
+      if (claimed.count !== 1) throw new Error("Esta aposta já foi encerrada.");
       await creditCoins(tx, {
         playerId: bet.playerId,
         type: ZikaCoinTxType.BET_REFUNDED,

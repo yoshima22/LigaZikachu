@@ -1,4 +1,4 @@
-import { rateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/rate-limit";
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@auth/prisma-adapter";
@@ -7,7 +7,8 @@ import { z } from "zod";
 import authConfig from "@/auth.config";
 import { prisma } from "@/lib/prisma";
 import { ensureBeginnerOnboarding } from "@/lib/beginner-onboarding";
-import { verifyPassword } from "@/lib/auth/password";
+import { checkCredentials } from "@/lib/auth/credentials";
+import { passwordVersion } from "@/lib/auth/password";
 import { getMaintenanceState } from "@/lib/maintenance";
 
 // Aceita email OU nick do PTCG Live como identificador
@@ -22,43 +23,14 @@ const providers = [
       identifier: { label: "Email ou nick do PTCG Live", type: "text" },
       password:   { label: "Senha", type: "password" }
     },
-    async authorize(rawCredentials) {
+    async authorize(rawCredentials, request) {
       try {
         const parsed = credentialsSchema.safeParse(rawCredentials);
         if (!parsed.success) return null;
 
-        const identifier = parsed.data.identifier.trim();
-        // Mesmo limite do /api/auth/manual-login: 10 tentativas por identificador a cada 10 min.
-        if (!rateLimit(`login:id:${identifier.toLowerCase()}`, 10, 10 * 60_000)) return null;
-
-        // Tenta encontrar por email primeiro, depois por ptcglNick
-        let user = await prisma.user.findFirst({
-          where: { email: identifier.toLowerCase() },
-          select: { id: true, email: true, name: true, image: true, role: true, status: true, passwordHash: true }
-        });
-
-        if (!user) {
-          // Busca por ptcglNick via join com Player (select mínimo para evitar overhead)
-          const player = await prisma.player.findFirst({
-            where: { ptcglNick: { equals: identifier, mode: "insensitive" } },
-            select: {
-              user: {
-                select: { id: true, email: true, name: true, image: true, role: true, status: true, passwordHash: true }
-              }
-            }
-          });
-          user = player?.user ?? null;
-        }
-
-        if (!user?.passwordHash) {
-          return null;
-        }
-
-        const isValid = await verifyPassword(parsed.data.password, user.passwordHash);
-
-        if (!isValid || user.status === UserStatus.REJECTED || user.status === UserStatus.SUSPENDED) {
-          return null;
-        }
+        const result = await checkCredentials(parsed.data.identifier, parsed.data.password, clientIp(request.headers));
+        if (!result.user) return null;
+        const { user } = result;
 
         if (getMaintenanceState().active && user.role !== Role.ADMIN && user.role !== Role.SUPER_ADMIN) {
           return null;
@@ -89,25 +61,27 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   providers,
   callbacks: {
     ...authConfig.callbacks,
+    // Cargo, status e senha são conferidos no banco a cada leitura: suspender, rebaixar
+    // ou trocar a senha derruba o JWT na hora. Se o banco falhar, a sessão não vale.
     async jwt({ token, user }) {
+      const id = user?.id ?? token.sub;
+      if (!id) return null;
       try {
-        if (user) {
-          token.role = user.role as Role;
-          token.status = user.status as UserStatus;
-        }
-
-        if (token.sub && (!token.role || !token.status)) {
-          const dbUser = await prisma.user.findUnique({
-            where: { id: token.sub },
-            select: { role: true, status: true }
-          });
-          token.role = dbUser?.role ?? Role.PLAYER;
-          token.status = dbUser?.status ?? UserStatus.PENDING_APPROVAL;
-        }
+        const current = await prisma.user.findUnique({
+          where: { id },
+          select: { role: true, status: true, passwordHash: true }
+        });
+        if (!current || current.status === UserStatus.SUSPENDED || current.status === UserStatus.REJECTED) return null;
+        const version = passwordVersion(current.passwordHash);
+        if (user) token.pv = version;
+        else if (token.pv !== version) return null;
+        token.role = current.role;
+        token.status = current.status;
+        return token;
       } catch (err) {
         console.error("[Auth] jwt callback error:", err);
+        return null;
       }
-      return token;
     },
     async session({ session, token }) {
       if (session.user) {

@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card";
 import { LootBoard } from "./_components/loot-board";
 import { AdminLootPanel } from "./_components/admin-loot-panel";
 import { SeedSpecialTicketButton } from "./_components/seed-special-ticket-button";
-import { checkAndRunPendingDraws } from "./actions";
+import { checkAndRunPendingDraws } from "@/lib/zikaloot-draw";
 import { ManualRefreshButton } from "@/app/(app)/_components/manual-refresh-button";
 import { getActiveRaidSabotages, getOrderStepUnlockState } from "@/lib/raid-event";
 import { MysteryStepButton } from "@/app/(app)/combates/ordem-da-trapaca/_components/mystery-step-button";

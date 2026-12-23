@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { processDuePassStoreActivation } from "@/lib/pass-store-activation";
 
 export async function GET(request: Request) {
-  if (request.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {

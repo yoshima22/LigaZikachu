@@ -45,7 +45,6 @@ Ficam em `.env` / `.env.local` (nunca commitados) e no painel da Vercel.
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Vão para o navegador. A chave anon **só** abre canais de Realtime — não tem acesso a nenhuma tabela (§5.4). |
 | `SUPABASE_SERVICE_ROLE_KEY` | Servidor apenas: upload no Storage e envio de sinais Realtime. |
 | `CRON_SECRET` | Toda rota `/api/cron/*` exige `Authorization: Bearer <CRON_SECRET>`. |
-| `SEED_SECRET` | Protege `/api/admin/seed` e `/api/admin/db-push` (ver alerta em §11). |
 | `PRISMA_DRIVER_ADAPTER=off` | **Kill switch**: volta ao motor antigo do Prisma (ver §5.1). |
 | `DB_POOL_MAX` | Conexões por instância serverless no adapter (padrão 2). |
 
@@ -212,8 +211,6 @@ A rotação do Miauvadão é **voo único**: `autoRefreshMiauvadaoIfNeeded` usa 
 
 ## 11. Segurança — pontos de atenção
 
-- ⚠️ **`/api/admin/db-push`** roda `prisma db push --accept-data-loss` protegido apenas por `SEED_SECRET`, e um valor de exemplo desse segredo aparece publicado no `README.md` e no comentário da própria rota. Confirme que o `SEED_SECRET` de produção é diferente desse exemplo; o ideal é **remover essa rota**.
-- `/api/admin/seed` também usa `SEED_SECRET`.
 - `/api/admin/reset-all` apaga álbuns/inventários/carteiras de **todos** os jogadores e aceita ADMIN e SUPER_ADMIN (o comentário diz "apenas SUPER_ADMIN").
 - Segredos só em env; nunca em código, URL ou log.
 - Imagens enviadas pelo usuário viram arquivo no Storage; não volte a salvar base64 em coluna (`players.avatarUrl` já multiplicou o egress no passado).

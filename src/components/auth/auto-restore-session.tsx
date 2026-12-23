@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { isAndroidWebView } from "@/lib/android-webview";
+import { safeInternalPath } from "@/lib/safe-path";
 
 const STORAGE_KEY = "lz_session_backup";
 
@@ -9,10 +11,9 @@ export function AutoRestoreSession() {
 
   useEffect(() => {
     const attempt = async () => {
-      const requestedReturnTo = new URLSearchParams(window.location.search).get("returnTo");
-      const returnTo = requestedReturnTo?.startsWith("/") && !requestedReturnTo.startsWith("//")
-        ? requestedReturnTo
-        : "/dashboard";
+      const returnTo = safeInternalPath(new URLSearchParams(window.location.search).get("returnTo"));
+      // Só o app Android precisa do backup; nos navegadores, apaga o que versões antigas deixaram.
+      if (!isAndroidWebView(navigator.userAgent)) localStorage.removeItem(STORAGE_KEY);
       const backup = localStorage.getItem(STORAGE_KEY);
       if (!backup) { setStatus("done"); return; }
 

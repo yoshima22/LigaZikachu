@@ -14,7 +14,7 @@ import { canSelectTrainingStance } from "@/lib/training-journey-state";
 import { getPokemonName } from "@/lib/mascot-data";
 import type { WeeklyModifier } from "./constants";
 import { EggType, GiftType, Role, UserStatus, ZikaCoinTxType, type Prisma } from "@prisma/client";
-import { settleWeeklyLeagueBets } from "@/app/(app)/zikabet/actions";
+import { settleWeeklyLeagueBets } from "@/lib/zikabet-settle";
 import { creditCoins } from "@/lib/zikacoins";
 import { isStandbyActive } from "@/lib/account-standby";
 import { getActiveWeeklyLeagueSabotage } from "@/lib/raid-event";
@@ -1124,6 +1124,8 @@ export async function toggleLeagueBetsAction(leagueId: string, enabled: boolean)
       if (openBets.length > 0) {
         await prisma.$transaction(async (tx) => {
           for (const bet of openBets) {
+            const claimed = await tx.weeklyMascotLeagueBet.deleteMany({ where: { id: bet.id, status: { in: ["OPEN", "CLOSED"] } } });
+            if (claimed.count !== 1) continue;
             await creditCoins(tx, {
               playerId: bet.playerId,
               type: ZikaCoinTxType.BET_REFUNDED,
@@ -1131,9 +1133,6 @@ export async function toggleLeagueBetsAction(leagueId: string, enabled: boolean)
               description: "Reembolso: apostas da Liga Semanal desabilitadas pelo admin",
             });
           }
-          await tx.weeklyMascotLeagueBet.deleteMany({
-            where: { id: { in: openBets.map(b => b.id) } },
-          });
         });
       }
     }

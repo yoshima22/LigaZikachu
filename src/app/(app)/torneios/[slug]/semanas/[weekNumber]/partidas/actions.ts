@@ -1353,7 +1353,7 @@ export async function closeWeek(tournamentId: string, weekNumber: number) {
     : { rewardedPlayers: 0, ticketWinners: 0 };
 
   // Liquidar apostas da ZikaBet deste dia
-  const { settleDayBets } = await import("@/app/(app)/zikabet/actions");
+  const { settleDayBets } = await import("@/lib/zikabet-settle");
   await settleDayBets(week.id, admin.id);
 
   await prisma.auditLog.create({

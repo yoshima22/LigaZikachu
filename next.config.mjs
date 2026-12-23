@@ -6,8 +6,19 @@ const nextConfig = {
   env: {
     TZ: "America/Sao_Paulo",
   },
+  poweredByHeader: false,
   async headers() {
     return [
+      {
+        source: "/:path*",
+        headers: [
+          // ponytail: CSP sem script-src; restringir scripts exige nonce em todas as páginas.
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
       {
         source: "/:path*\\.(png|jpg|jpeg|gif|webp|svg|ico|avif)",
         headers: [

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { runDraw } from "@/app/(app)/zikaloot/actions";
+import { executeZikaLootDraw } from "@/lib/zikaloot-draw";
 import { getActiveRaidSabotages } from "@/lib/raid-event";
 import { nextMidnightBR } from "@/lib/date-br";
 
@@ -8,7 +8,8 @@ import { nextMidnightBR } from "@/lib/date-br";
 // Verifica loterias com drawAt <= agora e ainda SCHEDULED
 export async function GET(request: Request) {
   const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET ?? "zika-loot-cron"}`) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || authHeader !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -45,7 +46,7 @@ export async function GET(request: Request) {
 
   const results = [];
   for (const loot of due) {
-    const result = await runDraw(loot.id);
+    const result = await executeZikaLootDraw(loot.id);
     results.push({ id: loot.id, name: loot.name, ...result });
   }
 

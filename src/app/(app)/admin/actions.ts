@@ -1,6 +1,7 @@
 "use server";
 
 import { requireAdmin, requirePlatformAdmin } from "@/lib/auth/permissions";
+import { refreshManualSessions, revokeUserSessions } from "@/lib/manual-session";
 import { prisma } from "@/lib/prisma";
 import { sendDeckReminderEmail } from "@/lib/email";
 import { creditCoins } from "@/lib/zikacoins";
@@ -602,6 +603,7 @@ export async function adminResetUserPassword(
       where: { id: userId },
       data: { passwordHash, status: "ACTIVE" } // reativa conta junto se necessário
     });
+    await revokeUserSessions(userId);
 
     return {};
   } catch (err) {
@@ -649,6 +651,7 @@ export async function setGamemasterRoleAction(playerId: string, enabled: boolean
         },
       }),
     ]);
+    refreshManualSessions();
     revalidatePath("/admin");
     revalidatePath("/jogadores");
     return { ok: true };

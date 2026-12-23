@@ -648,7 +648,7 @@ export async function closeTournamentWeek(raw: z.infer<typeof closeWeekRewardsSc
   // Evita apostas presas em aberto quando o admin nao roda o "Encerrar semana".
   let betsSettled: { won: number; lost: number; refunded: number } = { won: 0, lost: 0, refunded: 0 };
   try {
-    const { settleDayBets } = await import("@/app/(app)/zikabet/actions");
+    const { settleDayBets } = await import("@/lib/zikabet-settle");
     await settleDayBets(week.id, admin.id);
     const [won, lost, refunded] = await Promise.all([
       prisma.zikaBet.count({ where: { match: { tournamentWeekId: week.id }, status: "WON" } }),

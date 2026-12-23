@@ -1,3 +1,4 @@
+import { safeInternalPath } from "@/lib/safe-path";
 import { prisma } from "@/lib/prisma";
 import { parseNotificationSettings, isWithinPushCooldown, type NotifCategory } from "@/lib/notification-preferences";
 
@@ -108,7 +109,7 @@ async function getAccessToken(): Promise<string | null> {
 const APP_URL = process.env.NEXTAUTH_URL ?? "https://liga-zikachu.vercel.app";
 
 async function sendFcmMessage(token: string, payload: NotificationPayload, accessToken: string, projectId: string): Promise<boolean> {
-  const destination = payload.url?.startsWith("/") && !payload.url.startsWith("//") ? payload.url : "/dashboard";
+  const destination = safeInternalPath(payload.url);
   // URL absoluta para o deep-link (o app nativo/WebView abre direto nela).
   const absoluteUrl = `${APP_URL.replace(/\/$/, "")}${destination}`;
 

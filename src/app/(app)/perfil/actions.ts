@@ -1,9 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/permissions";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import { MANUAL_SESSION_COOKIE, revokeUserSessions } from "@/lib/manual-session";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { getStandbyUntilFromNotes, setStandbyUntilInNotes } from "@/lib/account-standby";
@@ -314,6 +316,8 @@ export async function updateOwnPassword(input: z.infer<typeof updatePasswordSche
       }
     })
   ]);
+  // Encerra os outros aparelhos e mantém este.
+  await revokeUserSessions(user.id, (await cookies()).get(MANUAL_SESSION_COOKIE)?.value);
 
   return { success: true };
 }

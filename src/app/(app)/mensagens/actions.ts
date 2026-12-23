@@ -10,13 +10,13 @@ import { sendNotificationToUser } from "@/lib/notifications";
 import { after } from "next/server";
 import { isDirectMessageBlocked } from "@/lib/dm-block";
 import { signalRealtime } from "@/lib/realtime-signal";
+import { safeInternalPath } from "@/lib/safe-path";
 
 async function requirePlayer(returnTo?: string) {
   const user = await getSessionUser();
   if (!user) {
-    const destination = returnTo?.startsWith("/") && !returnTo.startsWith("//")
-      ? `/login?returnTo=${encodeURIComponent(returnTo)}`
-      : "/login";
+    const safeReturnTo = safeInternalPath(returnTo, "");
+    const destination = safeReturnTo ? `/login?returnTo=${encodeURIComponent(safeReturnTo)}` : "/login";
     redirect(destination);
   }
   const player = await getSessionPlayer(user.id);

@@ -46,12 +46,11 @@ prisma generate && prisma db push && next build
 - `AUTH_SECRET` — segredo do Auth.js
 - `AUTH_TRUST_HOST=true`
 - `NEXTAUTH_URL=<url-da-vercel>`
-- `SEED_SECRET=zikachu-seed-2026-trocar-depois`
 
 ### Seed (idempotente)
+Somente em banco local/de teste: o seed redefine a senha do admin.
 ```bash
-curl -X POST https://<url-vercel>/api/admin/seed \
-  -H "x-seed-secret: zikachu-seed-2026-trocar-depois"
+npm run db:seed
 ```
 
 O seed cria/atualiza:

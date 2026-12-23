@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { safeInternalPath } from "@/lib/safe-path";
 
 type FormState = { error?: string; success?: boolean };
 
@@ -45,11 +46,7 @@ export function SignInForm({
       // Mantém o destino quando o login foi aberto por uma tela específica,
       // como o transmissor Windows. Nunca aceita redirecionamento externo.
       const query = new URLSearchParams(window.location.search);
-      const requestedDestination = query.get("callbackUrl") ?? query.get("returnTo");
-      const destination = requestedDestination?.startsWith("/") && !requestedDestination.startsWith("//")
-        ? requestedDestination
-        : "/dashboard";
-      window.location.assign(destination);
+      window.location.assign(safeInternalPath(query.get("callbackUrl") ?? query.get("returnTo")));
     } catch (error) {
       console.error("[LoginForm] manual login failed", error);
       setState({ error: "Erro interno. Tente novamente em alguns instantes." });

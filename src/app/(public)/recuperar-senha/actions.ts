@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { hashPassword } from "@/lib/auth/password";
+import { revokeUserSessions } from "@/lib/manual-session";
 import { sendPasswordResetEmail } from "@/lib/email";
 import { z } from "zod";
 import crypto from "crypto";
@@ -85,6 +86,7 @@ export async function resetPassword(
       prisma.user.update({ where: { id: record.userId }, data: { passwordHash } }),
       prisma.passwordResetToken.update({ where: { token }, data: { usedAt: new Date() } })
     ]);
+    await revokeUserSessions(record.userId);
 
     return {};
   } catch (err) {
