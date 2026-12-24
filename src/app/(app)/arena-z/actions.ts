@@ -328,7 +328,9 @@ export async function runPvpBattleAction(attackTeamId: string, defenseTeamId: st
       });
     }
     // Cofres/neutralização/estado mudaram: sem isso o router.refresh() do cliente relê o cache de 60s.
-    revalidateTag("arena-active-teams");
+    // Em after(): dentro da action, a revalidação recarrega a página na hora, o alvo some da lista
+    // e o botão que exibe o replay é desmontado no meio da animação.
+    after(() => revalidateTag("arena-active-teams"));
     return { result };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Erro ao resolver PvP." };
