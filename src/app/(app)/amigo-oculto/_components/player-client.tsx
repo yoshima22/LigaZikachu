@@ -102,6 +102,8 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
     try { localStorage.setItem(seenKey, "1"); } catch { /* sem armazenamento: só não lembra */ }
     setCeremony(false);
     setTab("inicio");
+    // O presente só entra na Caixa ao abrir o cartão: leva o jogador até ele (espera a aba renderizar).
+    setTimeout(() => document.getElementById("meu-cartao")?.scrollIntoView({ behavior: "smooth", block: "center" }), 100);
   };
 
   return (
@@ -244,7 +246,7 @@ function MyCard({ editionId }: { editionId: string }) {
   const [res, setRes] = useState<{ card?: CardData; from?: string; pkg?: ResolvedPackage; mimo?: ResolvedItem | null; delivered?: boolean; error?: string } | null>(null);
   const [loading, setLoading] = useState(false);
   return (
-    <section className={panel}>
+    <section id="meu-cartao" className={panel}>
       <h2 className="text-lg font-bold">💌 Seu cartão chegou!</h2>
       {!res?.card || !res.pkg ? (
         <div className="space-y-2">

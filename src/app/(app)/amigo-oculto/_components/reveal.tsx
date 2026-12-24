@@ -122,10 +122,10 @@ export function RevealCeremony({ giver, mine, packages, onClose }: { giver: Pers
         <div className="relative w-full max-w-sm space-y-3" style={{ animation: "ss-zoom 1s ease both" }}>
           <p className="text-sm uppercase tracking-[0.3em] text-amber-300">O sorteio escolheu para você</p>
           <PackageCard pkg={won} />
-          <button className="w-full rounded-lg bg-amber-400 px-4 py-3 text-base font-bold text-slate-900 hover:bg-amber-300" onClick={onClose}>💌 Abrir meu cartão</button>
+          <button className="w-full rounded-lg bg-amber-400 px-4 py-3 text-base font-bold text-slate-900 hover:bg-amber-300" onClick={onClose}>💌 Ir para meu cartão</button>
         </div>
       )}
-      {stage >= 4 && !won && <button className="rounded-lg bg-amber-400 px-4 py-3 font-bold text-slate-900" onClick={onClose}>💌 Abrir meu cartão</button>}
+      {stage >= 4 && !won && <button className="rounded-lg bg-amber-400 px-4 py-3 font-bold text-slate-900" onClick={onClose}>💌 Ir para meu cartão</button>}
     </div>
   );
 }
