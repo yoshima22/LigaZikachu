@@ -160,7 +160,8 @@ export async function resetEdition(editionId: string) {
 // Presente do Papai Noel (constância): vale para quem RECEBE, pelos próprios check-ins. Sorteio determinístico pela seed.
 async function mimoOf(e: { startsOn: string; deliverAt: Date; seed: string | null }, col: { cfg: SsConfig; totalDays: number }, receiver: { checkinsJson: unknown }, giverId: string) {
   const days = countCheckins(receiver.checkinsJson as string[], e.startsOn, lastCheckinDay(e.deliverAt));
-  return earnedMimo(days, col.totalDays, col.cfg) ? resolveMimo(pickIndex(`${e.seed}:mimo:${giverId}`, MIMO_OPTIONS.length)) : null;
+  if (!earnedMimo(days, col.totalDays, col.cfg)) return null;
+  return { ...(await resolveMimo(pickIndex(`${e.seed}:mimo:${giverId}`, MIMO_OPTIONS.length))), everyDay: days >= col.totalDays };
 }
 
 // Recebedor abre o cartão que recebeu: cria o presente na Caixa (idempotente) e devolve cartão + pacote sorteado.

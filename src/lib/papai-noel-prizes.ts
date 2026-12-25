@@ -59,7 +59,7 @@ export const SANTA_PRIZES: SantaPrize[] = ([
 export const ALL_SANTA_PRIZES = SANTA_PRIZES;
 
 export const SANTA_GIFT_SUMMARY = "Presente do Papai Noel: ";
-export type SantaGiftTotal = { name: string; emoji: string; qty: number; times: number };
+export type SantaGiftTotal = { name: string; emoji: string; qty: number; times: number; /** imagem própria (loja/ovo), quando existe */ imageUrl?: string | null; cane?: boolean };
 
 /** Soma os presentes entregues por item, na ordem da tabela. `labels` = "15 Doces de mascote" (quantidade + nome da época). */
 export function totalSantaGifts(labels: string[]): SantaGiftTotal[] {

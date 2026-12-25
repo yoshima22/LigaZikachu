@@ -5,8 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import type { CardData } from "@/lib/amigo-oculto/cards";
 import type { ResolvedItem, ResolvedPackage } from "@/lib/amigo-oculto/catalog-db";
 import type { SantaGiftTotal } from "@/lib/papai-noel-prizes";
+import { Cane } from "./candy-cane";
 import { CARD_CSS, Snow } from "./card-view";
-import { MimoCard, PackageCard } from "./package-ui";
+import { ItemIcon, MimoCard, PackageCard, TierLabel } from "./package-ui";
 import { Avatar } from "./player-client";
 
 export type Person = { id: string; name: string; avatarUrl: string | null };
@@ -49,7 +50,7 @@ function Roulette({ options, target, onDone }: { options: ResolvedPackage[]; tar
       if (k >= ticks) { setDone(true); t = setTimeout(() => cb.current(), 900); return; }
       t = setTimeout(step, 80 + k * k * 0.9);
     };
-    t = setTimeout(step, 400);
+    t = setTimeout(step, 3000); // tempo para ler o conteúdo das caixas
     return () => clearTimeout(t);
   }, [n, target]);
   return (
@@ -57,9 +58,20 @@ function Roulette({ options, target, onDone }: { options: ResolvedPackage[]; tar
       {options.map((p, i) => {
         const on = i === cur;
         return (
-          <div key={p.key} className="rounded-2xl border p-3 text-center transition-all duration-150" style={{ borderColor: on ? "#f3b91f" : "rgba(255,255,255,.15)", background: on ? "rgba(243,185,31,.18)" : "rgba(0,0,0,.35)", transform: on ? "scale(1.06)" : "scale(.96)", opacity: done && !on ? 0.35 : 1, boxShadow: on ? "0 0 32px rgba(243,185,31,.55)" : "none" }}>
-            <div className="text-4xl">{p.emoji}</div>
-            <div className="mt-1 text-sm font-semibold leading-tight">{p.name}</div>
+          <div key={p.key} className="rounded-2xl border p-2.5 text-center transition-all duration-150" style={{ borderColor: on ? "#f3b91f" : "rgba(255,255,255,.15)", background: on ? "rgba(243,185,31,.18)" : "rgba(0,0,0,.35)", transform: on ? "scale(1.06)" : "scale(.96)", opacity: done && !on ? 0.35 : 1, boxShadow: on ? "0 0 32px rgba(243,185,31,.55)" : "none" }}>
+            <div className="flex items-center justify-center gap-2 sm:block">
+              <div className="text-2xl sm:text-4xl">{p.emoji}</div>
+              <div className="text-sm font-semibold leading-tight sm:mt-1">{p.name}</div>
+            </div>
+            <ul className="mt-2 grid grid-cols-2 gap-1.5 text-left sm:grid-cols-1">
+              {p.items.map((it) => (
+                <li key={it.name} className="flex items-center gap-1.5 text-[11px] leading-tight">
+                  <ItemIcon item={it} size={26} />
+                  <span className="min-w-0 flex-1">{it.name}</span>
+                  <b className="shrink-0 text-amber-200">×{it.qty}</b>
+                </li>
+              ))}
+            </ul>
           </div>
         );
       })}
@@ -67,7 +79,7 @@ function Roulette({ options, target, onDone }: { options: ResolvedPackage[]; tar
   );
 }
 
-const SANTA_DOUBLE_IMAGE = "https://fwxqywivezsixamietps.supabase.co/storage/v1/object/public/assets/events/amigo-oculto/natal-em-dobro.webp";
+const SANTA_DOUBLE_IMAGE = "https://fwxqywivezsixamietps.supabase.co/storage/v1/object/public/assets/events/amigo-oculto/natal-em-dobro.webp?v=2";
 
 // Aviso: a Liga não chegou à última categoria e o Papai Noel dobrou os itens dos kits.
 export function SantaDoubleBanner({ bonds, goal }: { bonds?: number; goal?: number }) {
@@ -122,7 +134,7 @@ export function RevealCeremony({ giver, mine, packages, doubled, mimo, onClose }
       {stage === 1 && (
         <div className="relative space-y-4">
           <div className="text-8xl" style={{ animation: "ss-shake 1s ease-in-out infinite" }}>🎁</div>
-          <p className="font-serif text-3xl font-bold">Quem será que tirou você?</p>
+          <p className="font-serif text-3xl font-bold">{mine.to}, quem será que tirou você?</p>
           <p className="text-3xl tracking-widest text-amber-300">{[0, 1, 2].map((i) => <span key={i} style={{ animation: `ss-dots 1.2s ease ${i * 0.25}s infinite` }}>●</span>)}</p>
         </div>
       )}
@@ -140,7 +152,7 @@ export function RevealCeremony({ giver, mine, packages, doubled, mimo, onClose }
       {stage === 3 && (
         <div className="relative flex w-full flex-col items-center gap-5">
           <p className="font-serif text-2xl font-bold sm:text-3xl">{giver.name} escolheu {opts.length} presentes…</p>
-          <p className="text-sm text-slate-300">🎲 Só um deles é seu. O sorteio decide!</p>
+          <p className="text-sm text-slate-300">🎲 {mine.to}, só um deles é seu. O sorteio decide!</p>
           <Roulette options={opts} target={target} onDone={() => setStage(4)} />
         </div>
       )}
@@ -148,6 +160,7 @@ export function RevealCeremony({ giver, mine, packages, doubled, mimo, onClose }
       {stage >= 4 && won && (
         <div className="relative w-full max-w-sm space-y-3" style={{ animation: "ss-zoom 1s ease both" }}>
           <p className="text-sm uppercase tracking-[0.3em] text-amber-300">O sorteio escolheu para você</p>
+          <TierLabel tier={won.tier} />
           <PackageCard pkg={won} doubled={stage >= 5} />
           {stage >= 5 && <p className="ss-boost w-full text-sm font-bold text-emerald-200">🎅 O Papai Noel dobrou os itens da sua caixa!</p>}
           {mimo && (!doubled || stage >= 5) && <MimoCard mimo={mimo} />}
@@ -170,7 +183,7 @@ export function SantaGifts({ items }: { items: SantaGiftTotal[] }) {
       <ul className="grid gap-2 sm:grid-cols-2">
         {items.map((i) => (
           <li key={i.name} className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2">
-            <span aria-hidden className="text-2xl">{i.emoji}</span>
+            <span aria-hidden className="flex w-9 shrink-0 justify-center text-2xl">{i.cane ? <Cane size={32} /> : i.imageUrl ? <ItemIcon item={{ name: i.name, qty: i.qty, type: null, imageUrl: i.imageUrl }} size={36} /> : i.emoji}</span>
             <span className="min-w-0 flex-1 text-sm">{i.name}</span>
             <b className="shrink-0 text-amber-200">{i.qty.toLocaleString("pt-BR")}</b>
           </li>
@@ -181,14 +194,15 @@ export function SantaGifts({ items }: { items: SantaGiftTotal[] }) {
 }
 
 // Mural: quem tirou quem, as opções escolhidas e qual kit caiu.
-export function Mural({ items, people, packages, onReplay }: { items: MuralItem[]; people: Map<string, Person>; packages: ResolvedPackage[]; onReplay?: () => void }) {
+export function Mural({ items, people, packages, doubled, onReplay }: { doubled?: boolean; items: MuralItem[]; people: Map<string, Person>; packages: ResolvedPackage[]; onReplay?: () => void }) {
   const byKey = new Map(packages.map((p) => [p.key, p]));
+  const [open, setOpen] = useState<{ pkg: ResolvedPackage; hit: boolean; to: string } | null>(null);
   return (
     <section className="space-y-3 rounded-2xl border border-white/10 bg-black/25 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-bold">🎅 Mural do Amigo Oculto</h2>
-          <p className="text-xs text-slate-300">Todos os pares revelados, os presentes escolhidos e o que o sorteio decidiu.</p>
+          <p className="text-xs text-slate-300">Todos os pares revelados, os presentes escolhidos e o que o sorteio decidiu. Clique em uma caixa para ver o conteúdo.</p>
         </div>
         {onReplay && <button className="rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-sm hover:bg-white/20" onClick={onReplay}>▶ Rever minha revelação</button>}
       </div>
@@ -208,11 +222,11 @@ export function Mural({ items, people, packages, onReplay }: { items: MuralItem[
                   const p = byKey.get(k);
                   const hit = k === g.packageKey;
                   return (
-                    <div key={k} className={`rounded-lg border p-1.5 text-center text-[11px] leading-tight ${hit ? "border-amber-300 bg-amber-300/20 ring-1 ring-amber-300" : "border-white/10 bg-black/20 opacity-60"}`}>
+                    <button type="button" key={k} disabled={!p} onClick={() => p && setOpen({ pkg: p, hit, to: g.to })} className={`rounded-lg border p-1.5 text-center text-[11px] leading-tight transition enabled:hover:border-amber-300 enabled:hover:opacity-100 ${hit ? "border-amber-300 bg-amber-300/20 ring-1 ring-amber-300" : "border-white/10 bg-black/20 opacity-60"}`}>
                       <div className="text-xl">{p?.emoji ?? "🎁"}</div>
                       <div>{p?.name ?? k}</div>
                       {hit && <div className="mt-0.5 font-bold text-amber-200">🎲 sorteado</div>}
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -220,6 +234,16 @@ export function Mural({ items, people, packages, onReplay }: { items: MuralItem[
           );
         })}
       </div>
+      {open && (
+        <div role="dialog" aria-label={open.pkg.name} className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-black/80 p-4" onClick={() => setOpen(null)}>
+          <div className="my-auto w-full max-w-sm space-y-3 rounded-2xl bg-[#0b1d3a] p-4" onClick={(ev) => ev.stopPropagation()}>
+            <p className="text-center text-xs uppercase tracking-wider text-amber-200">{open.hit ? `🎲 Sorteado para ${open.to}${doubled ? " · em dobro" : ""}` : "Opção que não foi sorteada"}</p>
+            <TierLabel tier={open.pkg.tier} />
+            <PackageCard pkg={open.pkg} doubled={doubled && open.hit} />
+            <button className="w-full rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-sm hover:bg-white/20" onClick={() => setOpen(null)}>Fechar</button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

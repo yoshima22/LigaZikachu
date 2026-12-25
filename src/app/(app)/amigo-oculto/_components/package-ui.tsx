@@ -46,13 +46,26 @@ export function PackageCard({ pkg, locked, selected, onClick, order, doubled }: 
   );
 }
 
-// Escolha de 1 a 3 kits. Explica que NÃO são enviados os 3: um deles é sorteado.
-export function PackagePicker({ packages, level, levels, selected, onChange, readOnly, deliverLabel }: { packages: ResolvedPackage[]; level: number; levels: number[]; selected: string[]; onChange: (keys: string[]) => void; readOnly?: boolean; deliverLabel?: string }) {
+// Categoria (tier) do kit.
+export function TierLabel({ tier }: { tier: number }) {
+  const t = TIERS.find((x) => x.tier === tier);
+  return t ? <p className={`text-center text-sm font-bold ${TIER_COLOR[tier]}`}>{t.emoji} {t.name}</p> : null;
+}
+
+// Escolha de 1 a 3 kits. Com `received` (depois da entrega) vira só consulta, com o kit recebido em destaque. Explica que NÃO são enviados os 3: um deles é sorteado.
+export function PackagePicker({ packages, level, levels, selected, onChange, readOnly, deliverLabel, received, doubled }: { received?: string | null; doubled?: boolean; packages: ResolvedPackage[]; level: number; levels: number[]; selected: string[]; onChange: (keys: string[]) => void; readOnly?: boolean; deliverLabel?: string }) {
   const toggle = (k: string) => onChange(selected.includes(k) ? selected.filter((x) => x !== k) : selected.length < OPTIONS_PER_GIFT ? [...selected, k] : selected);
   const byKey = new Map(packages.map((p) => [p.key, p]));
+  const got = byKey.get(received ?? "");
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-amber-300/40 bg-amber-300/10 p-3 text-sm">
+      {got && (
+        <div className="space-y-1 rounded-xl border border-amber-300/40 bg-amber-300/10 p-3 text-center text-sm">
+          <p className="font-semibold text-amber-200">🎁 Você recebeu: {got.emoji} {got.name}{doubled ? " (em dobro)" : ""}</p>
+          <TierLabel tier={got.tier} />
+        </div>
+      )}
+      {received === undefined && <div className="rounded-xl border border-amber-300/40 bg-amber-300/10 p-3 text-sm">
         <p className="font-semibold text-amber-200">🎲 Você escolhe até {OPTIONS_PER_GIFT} kits, mas seu amigo ganha só 1</p>
         <p className="mt-1 text-slate-200">Os kits que você marcar entram num <b>sorteio</b>{deliverLabel ? ` feito em ${deliverLabel}` : " na hora da entrega"}. O amigo oculto recebe <b>apenas o kit sorteado</b> — não os {OPTIONS_PER_GIFT}. Quem não escolher recebe um sorteio entre kits padrão.</p>
         {!readOnly && (
@@ -69,7 +82,7 @@ export function PackagePicker({ packages, level, levels, selected, onChange, rea
           </div>
         )}
         {!readOnly && selected.length > 1 && <p className="mt-2 text-center text-xs text-amber-100">↳ 1 de {selected.length} será sorteado</p>}
-      </div>
+      </div>}
       {TIERS.map((t) => {
         const locked = t.tier > level;
         const kits = packages.filter((p) => p.tier === t.tier);
@@ -87,6 +100,7 @@ export function PackagePicker({ packages, level, levels, selected, onChange, rea
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               {kits.map((p) => {
+                if (received !== undefined) return <PackageCard key={p.key} pkg={p} selected={p.key === received} doubled={doubled && p.key === received} />;
                 const i = selected.indexOf(p.key);
                 return <PackageCard key={p.key} pkg={p} locked={locked && !readOnly} selected={i >= 0} order={i >= 0 ? i + 1 : undefined} onClick={readOnly || locked ? undefined : () => toggle(p.key)} />;
               })}
@@ -104,7 +118,7 @@ export function MimoCard({ mimo }: { mimo: ResolvedItem }) {
     <div className="flex items-center justify-center gap-3 rounded-xl border border-emerald-400/50 bg-emerald-400/10 p-2.5 text-left">
       <span className="text-2xl">🎅</span>
       <ItemIcon item={mimo} />
-      <p className="text-xs text-emerald-200"><b className="block text-sm">Presente do Papai Noel</b>Por fazer check-in em quase todos os dias: {mimo.name} ×{mimo.qty}</p>
+      <p className="text-xs text-emerald-200"><b className="block text-sm">Presente do Papai Noel</b>Por fazer check-in em {mimo.everyDay ? "todos os dias" : "quase todos os dias"}: {mimo.name} ×{mimo.qty}</p>
     </div>
   );
 }
@@ -113,6 +127,7 @@ export function ReceivedGift({ pkg, mimo, delivered, doubled }: { doubled?: bool
   return (
     <div className="space-y-2 rounded-xl border border-amber-300/50 bg-black/30 p-3 text-center">
       <p className="text-xs uppercase tracking-wider text-amber-200">🎲 O sorteio escolheu para você</p>
+      <TierLabel tier={pkg.tier} />
       <PackageCard pkg={pkg} doubled={doubled} />
       {doubled && <p className="text-xs font-semibold text-emerald-200">🎅 O Papai Noel dobrou os itens da sua caixa!</p>}
       {mimo && <MimoCard mimo={mimo} />}

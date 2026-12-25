@@ -8,7 +8,7 @@ import type { ResolvedItem, ResolvedPackage } from "@/lib/amigo-oculto/catalog-d
 import { checkinSelfAction, leaveSelfAction, openMyCardAction, registerSelfAction, saveBuildSelfAction } from "../player-actions";
 import { CARD_CSS, CardView, EnvelopeReveal, Snow } from "./card-view";
 import { CardEditor } from "./card-editor";
-import { PackageCard, PackagePicker, ReceivedGift } from "./package-ui";
+import { PackageCard, PackagePicker, ReceivedGift, TierLabel } from "./package-ui";
 import { CaneProgress, HowItWorks, MyDays, panel } from "./info-panels";
 import { GuideModal } from "./guide-modal";
 import { Cane } from "./candy-cane";
@@ -110,7 +110,7 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
     setTimeout(() => document.getElementById("meu-cartao")?.scrollIntoView({ behavior: "smooth", block: "center" }), 100);
   };
 
-  const goTo = (t: "mural" | "galeria") => {
+  const goTo = (t: RevealTab) => {
     setTab(t);
     setTimeout(() => document.getElementById("ao-abas")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
   };
@@ -150,7 +150,7 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
         ))}
       </nav>
 
-      {debug && isAdmin && <RevealDebug packages={view.packages} santaGifts={view.santaGifts} bonds={e.bonds} goal={e.goal} onClose={() => setDebug(false)} />}
+      {debug && isAdmin && <RevealDebug packages={view.packages} santaGifts={view.santaGifts} bonds={e.bonds} goal={e.goal} levels={e.levels} onClose={() => setDebug(false)} />}
 
       {guide && <GuideModal onClose={() => setGuide(false)} info={{ startsOn: e.startsOn, deliverAt: e.deliverAt, levels: e.levels, totalDays: e.totalDays, mimoMinPct: e.mimoMinPct }} />}
 
@@ -224,7 +224,7 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
           <h2 className="text-lg font-bold">🎁 Kits de presente</h2>
           {!me && !delivered && <p className="text-sm text-slate-300">Veja o que cada categoria tem. Inscreva-se na aba Início para escolher os seus kits.</p>}
           {e.level === 0 && !delivered && <p className="rounded-lg border border-dashed border-white/20 p-3 text-sm text-slate-300">Ainda não dá para escolher: os kits são liberados conforme a comunidade junta bengalas de açúcar (check-in diário, a partir de {dm(e.startsOn)}).</p>}
-          <PackagePicker packages={view.packages} level={e.level} levels={e.levels} selected={opts} onChange={setOpts} readOnly={!me || delivered} deliverLabel={`${dm(e.deliverAt.slice(0, 10))} à 00:00`} />
+          <PackagePicker packages={view.packages} level={e.level} levels={e.levels} selected={opts} onChange={setOpts} readOnly={!me || delivered} received={delivered ? mine?.packageKey ?? null : undefined} doubled={e.doubled} deliverLabel={`${dm(e.deliverAt.slice(0, 10))} à 00:00`} />
         </section>
       )}
 
@@ -240,7 +240,7 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
       )}
 
       {ceremony && mine && giver && <RevealCeremony giver={giver} mine={mine} packages={view.packages} doubled={e.doubled} mimo={me?.mimo ?? null} onClose={closeCeremony} />}
-      {tab === "mural" && e.revealed && <Mural items={view.gallery} people={people} packages={view.packages} onReplay={mine && giver ? () => setCeremony(true) : undefined} />}
+      {tab === "mural" && e.revealed && <Mural items={view.gallery} people={people} packages={view.packages} doubled={e.doubled} onReplay={mine && giver ? () => setCeremony(true) : undefined} />}
       {tab === "mural" && e.revealed && view.santaGifts.length > 0 && <SantaGifts items={view.santaGifts} />}
 
       {tab === "galeria" && delivered && view.gallery.length > 0 && <Gallery items={view.gallery} packages={view.packages} doubled={e.doubled} />}
@@ -257,7 +257,7 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
 }
 
 // Abre (ou revê) o cartão recebido; o presente cai na Caixa de Presentes na primeira abertura.
-function MyCard({ editionId, opened, onGo }: { editionId: string; opened: boolean; onGo?: (tab: "mural" | "galeria") => void }) {
+function MyCard({ editionId, opened, onGo }: { editionId: string; opened: boolean; onGo?: (tab: RevealTab) => void }) {
   const [res, setRes] = useState<{ card?: CardData; from?: string; pkg?: ResolvedPackage; mimo?: ResolvedItem | null; doubled?: boolean; delivered?: boolean; error?: string } | null>(null);
   const [loading, setLoading] = useState(false);
   return (
@@ -276,12 +276,15 @@ function MyCard({ editionId, opened, onGo }: { editionId: string; opened: boolea
   );
 }
 
+type RevealTab = "mural" | "galeria" | "kits";
+
 // Depois do próprio cartão: leva ao que foi revelado dos outros jogadores.
-export function RevealShortcuts({ onGo }: { onGo: (tab: "mural" | "galeria") => void }) {
+export function RevealShortcuts({ onGo }: { onGo: (tab: RevealTab) => void }) {
   return (
-    <div className="grid gap-2 sm:grid-cols-2">
+    <div className="grid gap-2 sm:grid-cols-3">
       <button className={btnPrimary} onClick={() => onGo("mural")}>🎅 Ver quem tirou quem</button>
       <button className={btnPrimary} onClick={() => onGo("galeria")}>🖼️ Ver os cartões da Liga</button>
+      <button className={btnPrimary} onClick={() => onGo("kits")}>🎁 Ver todas as caixas</button>
     </div>
   );
 }
@@ -315,7 +318,7 @@ export function Gallery({ items, packages, doubled }: { doubled?: boolean; items
           <div className="w-full max-w-sm space-y-3 py-6" onClick={(ev) => ev.stopPropagation()}>
             <p className="text-center text-sm text-white">Cartão de <b>{open.from}</b> para <b>{open.to}</b></p>
             <CardView card={open.card} from={open.from} />
-            {pkg && <div className="space-y-1"><p className="text-center text-xs uppercase tracking-wider text-amber-200">🎲 Kit sorteado{doubled ? " · em dobro" : ""}</p><PackageCard pkg={pkg} doubled={doubled} /></div>}
+            {pkg && <div className="space-y-1"><p className="text-center text-xs uppercase tracking-wider text-amber-200">🎲 Kit sorteado{doubled ? " · em dobro" : ""}</p><TierLabel tier={pkg.tier} /><PackageCard pkg={pkg} doubled={doubled} /></div>}
             <button className={`${btn} w-full`} onClick={() => setOpen(null)}>Fechar</button>
           </div>
         </div>

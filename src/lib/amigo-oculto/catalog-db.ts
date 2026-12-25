@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { eggImageUrl } from "@/lib/egg-origin";
 import { effectivePackages, MIMO_OPTIONS, type EggKind, type Fx, type GiftPackage, type PackageItem } from "./catalog";
 
-export type ResolvedItem = { name: string; qty: number; type: string | null; imageUrl: string | null; egg?: EggKind; fx?: Fx };
+export type ResolvedItem = { name: string; qty: number; type: string | null; imageUrl: string | null; egg?: EggKind; fx?: Fx; everyDay?: boolean /* só no presente do Papai Noel: check-in em todos os dias */ };
 export type ResolvedPackage = Omit<GiftPackage, "items"> & { items: ResolvedItem[] };
 
 export async function loadPackages(kits?: Record<string, PackageItem[]>): Promise<ResolvedPackage[]> {
