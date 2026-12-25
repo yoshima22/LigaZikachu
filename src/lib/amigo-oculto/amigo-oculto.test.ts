@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_SS_CONFIG as C, countCheckins, daysBetween, draw, drawAvoiding, earnedMimo, fillOptions, hashSeed, lastCheckinDay, levelFor, pickIndex } from "./core";
+import { DEFAULT_SS_CONFIG as C, boostItems, kitsDoubled, countCheckins, daysBetween, draw, drawAvoiding, earnedMimo, fillOptions, hashSeed, lastCheckinDay, levelFor, pickIndex } from "./core";
 import { PACKAGES, defaultOptions, packagesForLevel, validateOptions } from "./catalog";
 import { validateCard } from "./cards";
+import { totalSantaGifts } from "../papai-noel-prizes";
 
 test("sorteio: ninguém tira a si mesmo, sem trocas diretas, todos recebem 1, determinístico", () => {
   for (const n of [3, 6, 13]) {
@@ -79,4 +80,20 @@ test("sorteio entre as 3 opções e pares anteriores evitados", () => {
   const avoid = new Set([...first].map(([a, b]) => `${a}>${b}`));
   const { pairs } = drawAvoiding(ids, avoid);
   assert.ok([...pairs].every(([a, b]) => !avoid.has(`${a}>${b}`)));
+});
+
+test("presentes do Papai Noel: soma por item, juntando singular e plural", () => {
+  assert.deepEqual(totalSantaGifts(["1 Ovo Raro", "100 ZikaCoins", "15 Doces de mascote", "1 Doce de mascote", "2 Bengalas Doces para a comunidade", "texto solto"]), [
+    { name: "ZikaCoins", emoji: "🪙", qty: 100, times: 1 },
+    { name: "Doces de mascote", emoji: "🍬", qty: 16, times: 2 },
+    { name: "Bengalas Doces para a comunidade", emoji: "🍬", qty: 2, times: 1 },
+    { name: "Ovo Raro", emoji: "🥚", qty: 1, times: 1 },
+  ]);
+});
+
+test("kits em dobro: só abaixo da última categoria", () => {
+  assert.equal(kitsDoubled(levelFor(299, C)), true);
+  assert.equal(kitsDoubled(levelFor(300, C)), false);
+  assert.deepEqual(boostItems([{ qty: 1 }, { qty: 20 }], true), [{ qty: 2 }, { qty: 40 }]);
+  assert.deepEqual(boostItems([{ qty: 1 }], false), [{ qty: 1 }]);
 });

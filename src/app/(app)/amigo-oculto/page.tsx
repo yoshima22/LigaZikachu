@@ -15,7 +15,7 @@ export default async function AmigoOcultoPage() {
   const admin = isAdmin(user.role);
   const edition = await currentEdition(admin);
   if (!edition) redirect("/dashboard");
-  const view = await playerView(edition.id, player.id);
+  const view = await playerView(edition.id, player.id, admin);
   if (!view) redirect("/dashboard");
   return (
     <main className="mx-auto max-w-4xl space-y-4 px-3 py-6 sm:px-4 sm:py-8">

@@ -3,10 +3,11 @@ import { Prisma } from "@prisma/client";
 import { getSessionUser, isAdmin } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/prisma";
 import { getSessionPlayer } from "@/lib/session";
-import { DEFAULT_SS_CONFIG, brtDay, countCheckins, daysBetween, drawAvoiding, earnedMimo, fillOptions, hashSeed, lastCheckinDay, levelFor, pickIndex, readConfig } from "./core";
+import { DEFAULT_SS_CONFIG, boostItems, brtDay, countCheckins, daysBetween, drawAvoiding, earnedMimo, fillOptions, hashSeed, kitsDoubled, lastCheckinDay, levelFor, pickIndex, readConfig, type SsConfig } from "./core";
 import { EGG_LABEL, FX_LABEL, MIMO_OPTIONS, PACKAGES, packageByKey, validateOptions, type PackageItem } from "./catalog";
 import { giftPayload, loadPackages, resolveMimo } from "./catalog-db";
 import { validateCard, type CardData } from "./cards";
+import { getSantaGiftTotals } from "@/lib/papai-noel";
 
 export async function getSsAdmin() {
   const user = await getSessionUser();
@@ -156,6 +157,12 @@ export async function resetEdition(editionId: string) {
   return { ok: true };
 }
 
+// Presente do Papai Noel (constância): vale para quem RECEBE, pelos próprios check-ins. Sorteio determinístico pela seed.
+async function mimoOf(e: { startsOn: string; deliverAt: Date; seed: string | null }, col: { cfg: SsConfig; totalDays: number }, receiver: { checkinsJson: unknown }, giverId: string) {
+  const days = countCheckins(receiver.checkinsJson as string[], e.startsOn, lastCheckinDay(e.deliverAt));
+  return earnedMimo(days, col.totalDays, col.cfg) ? resolveMimo(pickIndex(`${e.seed}:mimo:${giverId}`, MIMO_OPTIONS.length)) : null;
+}
+
 // Recebedor abre o cartão que recebeu: cria o presente na Caixa (idempotente) e devolve cartão + pacote sorteado.
 export async function openCard(viewerParticipantId: string) {
   const me = await prisma.secretSantaParticipant.findUnique({ where: { id: viewerParticipantId }, include: { edition: true } });
@@ -166,21 +173,20 @@ export async function openCard(viewerParticipantId: string) {
   if (!def) return fail("Presente inválido.");
   const pkg = (await loadPackages(readConfig(me.edition.configJson).kits)).find((x) => x.key === def.key) ?? { ...def, items: [] };
   const rows = await prisma.secretSantaParticipant.findMany({ where: { editionId: me.editionId }, select: { checkinsJson: true } });
-  const { cfg, totalDays } = collective(me.edition, rows);
-  const earned = earnedMimo(countCheckins(giver.checkinsJson as string[], me.edition.startsOn, lastCheckinDay(me.edition.deliverAt)), totalDays, cfg);
-  // Presente do Papai Noel: ovo de lab, proteína ou pena de lab potente (sorteio determinístico pela seed).
-  const mimo = earned ? await resolveMimo(pickIndex(`${me.edition.seed}:mimo:${giver.id}`, MIMO_OPTIONS.length)) : null;
+  const col = collective(me.edition, rows);
+  const mimo = await mimoOf(me.edition, col, me, giver.id);
+  const doubled = kitsDoubled(col.level);
   let giftId = giver.deliveredGiftId;
   if (me.playerId && !giver.openedAt) {
     giftId = await prisma.$transaction(async (tx) => {
       const claimed = await tx.secretSantaParticipant.updateMany({ where: { id: giver.id, openedAt: null }, data: { openedAt: new Date() } });
       if (claimed.count !== 1) return giver.deliveredGiftId;
-      const g = await tx.playerGift.create({ data: { playerId: me.playerId!, type: "CUSTOM", title: `🎁 Amigo oculto: ${pkg.name}`, description: "Presente do seu amigo oculto. Abra o cartão para ver a mensagem!", payload: giftPayload(pkg, mimo) as Prisma.InputJsonValue } });
+      const g = await tx.playerGift.create({ data: { playerId: me.playerId!, type: "CUSTOM", title: `🎁 Amigo oculto: ${pkg.name}`, description: "Presente do seu amigo oculto. Abra o cartão para ver a mensagem!", payload: giftPayload({ ...pkg, items: boostItems(pkg.items, doubled) }, mimo) as Prisma.InputJsonValue } });
       await tx.secretSantaParticipant.update({ where: { id: giver.id }, data: { deliveredGiftId: g.id } });
       return g.id;
     });
   }
-  return { card: giver.cardJson as CardData, from: giver.displayName, pkg, mimo, giftId, delivered: Boolean(me.playerId), alreadyOpened: Boolean(giver.openedAt) };
+  return { card: giver.cardJson as CardData, from: giver.displayName, pkg, mimo, doubled, giftId, delivered: Boolean(me.playerId), alreadyOpened: Boolean(giver.openedAt) };
 }
 
 // Visão do painel admin: edição, coletivo e participantes (com quem tirou quem, só para admin).
@@ -295,7 +301,7 @@ export async function currentEdition(admin: boolean) {
   return all.find((x) => readConfig(x.configJson).published) ?? (admin ? all[0] ?? null : null);
 }
 
-export async function playerView(editionId: string, playerId: string) {
+export async function playerView(editionId: string, playerId: string, admin = false) {
   await ensureDrawn(editionId);
   await ensureDelivered(editionId);
   const e = await prisma.secretSantaEdition.findUnique({ where: { id: editionId }, include: { participants: { orderBy: { createdAt: "asc" } } } });
@@ -313,16 +319,21 @@ export async function playerView(editionId: string, playerId: string) {
   const checkinDays = me ? (me.checkinsJson as string[]) : [];
   const packages = await loadPackages(col.cfg.kits);
   const byKey = new Map(packages.map((x) => [x.key, x]));
+  const myGiver = revealed && me ? e.participants.find((p) => p.recipientId === me.id) : null;
+  const myMimo = me && myGiver ? await mimoOf(e, col, me, myGiver.id) : null;
   const myRecipient = me?.recipientId ? e.participants.find((p) => p.id === me.recipientId) : null;
   return {
-    edition: { id: e.id, name: e.name, phase: e.phase, revealed, startsOn: e.startsOn, deliverAt: e.deliverAt.toISOString(), today, level: col.level, levels: col.cfg.levels, mimoMinPct: col.cfg.mimoMinPct, goal: col.goal, bonds: col.bonds, totalDays: col.totalDays, elapsedDays: col.elapsedDays, minParticipants: col.cfg.minParticipants },
+    edition: { id: e.id, name: e.name, phase: e.phase, revealed, doubled: revealed && kitsDoubled(col.level), startsOn: e.startsOn, deliverAt: e.deliverAt.toISOString(), today, level: col.level, levels: col.cfg.levels, mimoMinPct: col.cfg.mimoMinPct, goal: col.goal, bonds: col.bonds, totalDays: col.totalDays, elapsedDays: col.elapsedDays, minParticipants: col.cfg.minParticipants },
     participants: e.participants.map((p) => ({ id: p.id, name: p.displayName, avatarUrl: p.playerId ? avatar.get(p.playerId) ?? null : null, checkins: countCheckins(p.checkinsJson as string[], e.startsOn, lastCheckinDay(e.deliverAt)), checkedToday: (p.checkinsJson as string[]).includes(today) })),
     packages,
     me: me && {
       id: me.id, checkins: countCheckins(checkinDays, e.startsOn, lastCheckinDay(e.deliverAt)), days: checkinDays, checkedToday: checkinDays.includes(today), built: Boolean(me.builtAt),
       options: ((me.giftOptionsJson as string[]) ?? []), card: (me.cardJson as CardData | null) ?? null, opened: delivered ? Boolean(e.participants.find((p) => p.recipientId === me.id)?.openedAt) : false,
+      mimo: myMimo,
       recipient: myRecipient ? { name: myRecipient.displayName, avatarUrl: myRecipient.playerId ? avatar.get(myRecipient.playerId) ?? null : null } : null,
     },
+    // Presentes do Papai Noel voador, também só na revelação; o admin recebe antes, para o debug (falha aqui não pode derrubar a página).
+    santaGifts: revealed || admin ? await getSantaGiftTotals().catch(() => []) : [],
     // Só na hora da revelação: mural (quem tirou quem, as 3 opções, o kit sorteado) e todos os cartões.
     gallery: revealed ? e.participants.filter((p) => p.cardJson && p.recipientId).map((p) => ({ fromId: p.id, toId: p.recipientId!, from: p.displayName, to: nameOf.get(p.recipientId!) ?? "?", card: p.cardJson as CardData, packageKey: p.giftKey, options: ((p.giftOptionsJson as string[]) ?? []).slice(0, 3), packageName: byKey.get(p.giftKey ?? "")?.name ?? packageByKey(p.giftKey)?.name ?? "" })) : [],
   };

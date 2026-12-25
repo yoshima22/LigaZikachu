@@ -3,9 +3,10 @@
 // Revelação do Amigo Oculto (25/12 00:00 BRT): cerimônia em tela cheia + mural de quem tirou quem.
 import { useEffect, useRef, useState } from "react";
 import type { CardData } from "@/lib/amigo-oculto/cards";
-import type { ResolvedPackage } from "@/lib/amigo-oculto/catalog-db";
+import type { ResolvedItem, ResolvedPackage } from "@/lib/amigo-oculto/catalog-db";
+import type { SantaGiftTotal } from "@/lib/papai-noel-prizes";
 import { CARD_CSS, Snow } from "./card-view";
-import { PackageCard } from "./package-ui";
+import { MimoCard, PackageCard } from "./package-ui";
 import { Avatar } from "./player-client";
 
 export type Person = { id: string; name: string; avatarUrl: string | null };
@@ -16,6 +17,9 @@ const REVEAL_CSS = `
 @keyframes ss-zoom{0%{transform:scale(.2);opacity:0;filter:blur(12px)}60%{transform:scale(1.12);opacity:1;filter:none}100%{transform:scale(1)}}
 @keyframes ss-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
 @keyframes ss-ray{to{transform:rotate(360deg)}}
+@keyframes ss-boost{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.5);opacity:1}100%{transform:scale(1)}}
+.ss-boost{display:inline-block;animation:ss-boost .8s ease both}
+@media (prefers-reduced-motion:reduce){.ss-boost{animation:none}}
 @keyframes ss-dots{0%,20%{opacity:.2}50%{opacity:1}100%{opacity:.2}}
 `;
 const COLORS = ["#f3b91f", "#d62839", "#2ec27e", "#4aa3ff", "#ff7ab8", "#ffffff"];
@@ -63,25 +67,48 @@ function Roulette({ options, target, onDone }: { options: ResolvedPackage[]; tar
   );
 }
 
-// Cerimônia: 0 intro → 1 suspense → 2 revela quem tirou você → 3 sorteio dos 3 kits → 4 kit sorteado.
-export function RevealCeremony({ giver, mine, packages, onClose }: { giver: Person; mine: MuralItem; packages: ResolvedPackage[]; onClose: () => void }) {
-  const [stage, setStage] = useState(0);
+const SANTA_DOUBLE_IMAGE = "https://fwxqywivezsixamietps.supabase.co/storage/v1/object/public/assets/events/amigo-oculto/natal-em-dobro.webp";
+
+// Aviso: a Liga não chegou à última categoria e o Papai Noel dobrou os itens dos kits.
+export function SantaDoubleBanner({ bonds, goal }: { bonds?: number; goal?: number }) {
+  return (
+    <section className="overflow-hidden rounded-3xl border border-amber-300/50 bg-gradient-to-br from-[#5a1a2a] to-[#2a1747] text-center text-white">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={SANTA_DOUBLE_IMAGE} alt="Papai Noel emocionado duplicando as caixas de presente" width={1400} height={700} className="block h-auto w-full" />
+      <div className="space-y-2 p-4 sm:p-5">
+        <h2 className="font-serif text-xl font-extrabold text-amber-200 sm:text-2xl">🎅 O Papai Noel ficou com o coração quentinho!</h2>
+        <p className="text-sm text-slate-100">Ele viu o empenho de todos para fazer o melhor Natal possível{bonds !== undefined && goal !== undefined ? <> ({bonds} de {goal} bengalas!)</> : null}. Por isso, resolveu aumentar os esforços e <b className="text-amber-200">dobrar a quantidade de itens das caixas de presente</b>.</p>
+      </div>
+    </section>
+  );
+}
+
+// Cerimônia: -1 aviso do dobro (se houver) → 0 intro → 1 suspense → 2 revela quem tirou você → 3 sorteio dos 3 kits → 4 kit sorteado → 5 kit dobrado (se houver).
+export function RevealCeremony({ giver, mine, packages, doubled, mimo, onClose }: { doubled: boolean; mimo: ResolvedItem | null; giver: Person; mine: MuralItem; packages: ResolvedPackage[]; onClose: () => void }) {
+  const [stage, setStage] = useState(doubled ? -1 : 0);
   const byKey = new Map(packages.map((p) => [p.key, p]));
   const opts = mine.options.map((k) => byKey.get(k)).filter((p): p is ResolvedPackage => Boolean(p));
   const target = Math.max(0, mine.options.indexOf(mine.packageKey ?? ""));
   const won = byKey.get(mine.packageKey ?? "");
   useEffect(() => {
-    const wait = [2600, 3200, 3600][stage];
+    const wait = stage === 4 && doubled ? 1800 : [2600, 3200, 3600][stage];
     if (wait === undefined) return;
     const t = setTimeout(() => setStage((s) => s + 1), wait);
     return () => clearTimeout(t);
-  }, [stage]);
+  }, [stage, doubled]);
   return (
     <div className="ss-anim fixed inset-0 z-[60] flex flex-col items-center justify-center gap-5 overflow-y-auto p-5 text-center text-white" style={{ background: "radial-gradient(ellipse at top,#26104a,#0b1d3a 55%,#050b1c)" }}>
       <style>{CARD_CSS + REVEAL_CSS}</style>
       <Snow />
-      {(stage === 2 || stage === 4) && <Confetti />}
+      {(stage === 2 || stage >= 4) && <Confetti />}
       <button className="absolute right-4 top-4 z-10 rounded-lg border border-white/20 bg-black/30 px-3 py-1.5 text-xs hover:bg-white/10" onClick={onClose}>Pular ✕</button>
+
+      {stage === -1 && (
+        <div className="relative w-full max-w-xl space-y-4" style={{ animation: "ss-zoom 1s ease both" }}>
+          <SantaDoubleBanner />
+          <button className="rounded-lg bg-amber-400 px-5 py-3 text-base font-bold text-slate-900 hover:bg-amber-300" onClick={() => setStage(0)}>🎁 Descobrir meu amigo oculto</button>
+        </div>
+      )}
 
       {stage === 0 && (
         <div className="relative space-y-3" style={{ animation: "ss-zoom 1.2s ease both" }}>
@@ -121,12 +148,35 @@ export function RevealCeremony({ giver, mine, packages, onClose }: { giver: Pers
       {stage >= 4 && won && (
         <div className="relative w-full max-w-sm space-y-3" style={{ animation: "ss-zoom 1s ease both" }}>
           <p className="text-sm uppercase tracking-[0.3em] text-amber-300">O sorteio escolheu para você</p>
-          <PackageCard pkg={won} />
+          <PackageCard pkg={won} doubled={stage >= 5} />
+          {stage >= 5 && <p className="ss-boost w-full text-sm font-bold text-emerald-200">🎅 O Papai Noel dobrou os itens da sua caixa!</p>}
+          {mimo && (!doubled || stage >= 5) && <MimoCard mimo={mimo} />}
           <button className="w-full rounded-lg bg-amber-400 px-4 py-3 text-base font-bold text-slate-900 hover:bg-amber-300" onClick={onClose}>💌 Ir para meu cartão</button>
         </div>
       )}
       {stage >= 4 && !won && <button className="rounded-lg bg-amber-400 px-4 py-3 font-bold text-slate-900" onClick={onClose}>💌 Ir para meu cartão</button>}
     </div>
+  );
+}
+
+// Total de cada item que o Papai Noel voador entregou durante o evento.
+export function SantaGifts({ items }: { items: SantaGiftTotal[] }) {
+  return (
+    <section className="space-y-3 rounded-2xl border border-white/10 bg-black/25 p-4 sm:p-5">
+      <div>
+        <h2 className="text-lg font-bold">🛷 Presentes que o Papai Noel deixou pelo caminho</h2>
+        <p className="text-xs text-slate-300">Tudo o que a Liga pegou do Papai Noel voador em dezembro: {items.reduce((s, i) => s + i.times, 0)} presentes.</p>
+      </div>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {items.map((i) => (
+          <li key={i.name} className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2">
+            <span aria-hidden className="text-2xl">{i.emoji}</span>
+            <span className="min-w-0 flex-1 text-sm">{i.name}</span>
+            <b className="shrink-0 text-amber-200">{i.qty.toLocaleString("pt-BR")}</b>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

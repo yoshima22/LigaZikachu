@@ -58,6 +58,26 @@ export const SANTA_PRIZES: SantaPrize[] = ([
 
 export const ALL_SANTA_PRIZES = SANTA_PRIZES;
 
+export const SANTA_GIFT_SUMMARY = "Presente do Papai Noel: ";
+export type SantaGiftTotal = { name: string; emoji: string; qty: number; times: number };
+
+/** Soma os presentes entregues por item, na ordem da tabela. `labels` = "15 Doces de mascote" (quantidade + nome da época). */
+export function totalSantaGifts(labels: string[]): SantaGiftTotal[] {
+  const by = new Map<string, { emoji: string; plural: string; name: string; qty: number; times: number }>();
+  for (const p of SANTA_PRIZES) if (!by.has(p.name)) by.set(p.name, { emoji: p.emoji, name: p.name, plural: p.plural, qty: 0, times: 0 });
+  const canonical = new Map(SANTA_PRIZES.flatMap((p) => [[p.name, p.name], [p.plural, p.name]]));
+  for (const l of labels) {
+    const m = /^(\d+) (.+)$/.exec(l);
+    if (!m) continue;
+    const key = canonical.get(m[2]) ?? m[2];
+    const t = by.get(key) ?? { emoji: "🎁", name: key, plural: key, qty: 0, times: 0 };
+    t.qty += Number(m[1]);
+    t.times++;
+    by.set(key, t);
+  }
+  return [...by.values()].filter((t) => t.times > 0).map(({ plural, name, ...t }) => ({ ...t, name: t.qty === 1 ? name : plural }));
+}
+
 // ── Ajustes do admin (quantidade e % por prêmio e fase) ──
 
 export type SantaPrizeOverride = { amount?: number; normal?: number; late?: number };

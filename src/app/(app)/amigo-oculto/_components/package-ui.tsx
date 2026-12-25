@@ -1,6 +1,7 @@
 "use client";
 
 import type { ResolvedItem, ResolvedPackage } from "@/lib/amigo-oculto/catalog-db";
+import { KIT_BOOST } from "@/lib/amigo-oculto/boost";
 import { FX_EMOJI, OPTIONS_PER_GIFT, TIERS } from "@/lib/amigo-oculto/catalog";
 import { getShopItemEmoji } from "@/lib/shop-config";
 import { Cane } from "./candy-cane";
@@ -22,7 +23,7 @@ export function ItemIcon({ item, size = 40 }: { item: ResolvedItem; size?: numbe
 }
 
 // Kit: título + lista organizada (ícone · nome · quantidade).
-export function PackageCard({ pkg, locked, selected, onClick, order }: { pkg: ResolvedPackage; locked?: boolean; selected?: boolean; onClick?: () => void; order?: number }) {
+export function PackageCard({ pkg, locked, selected, onClick, order, doubled }: { pkg: ResolvedPackage; doubled?: boolean; locked?: boolean; selected?: boolean; onClick?: () => void; order?: number }) {
   return (
     <button type="button" disabled={locked || !onClick} onClick={onClick} className={`relative w-full rounded-xl border p-3 text-left transition ${selected ? "border-amber-300 bg-amber-300/10 ring-2 ring-amber-300" : "border-white/10 bg-white/5"} ${locked ? "opacity-50" : onClick ? "hover:bg-white/10" : ""}`}>
       {selected && order !== undefined && <span className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-xs font-bold text-slate-900">{order}</span>}
@@ -36,7 +37,8 @@ export function PackageCard({ pkg, locked, selected, onClick, order }: { pkg: Re
           <li key={i.name} className="flex items-center gap-2.5">
             <ItemIcon item={i} />
             <span className="min-w-0 flex-1 text-xs leading-tight text-slate-100">{i.name}</span>
-            <span className="shrink-0 rounded-md bg-black/40 px-1.5 py-0.5 text-xs font-bold text-amber-200">×{i.qty}</span>
+            {doubled && <s className="shrink-0 text-xs text-slate-400">×{i.qty}</s>}
+            <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-xs font-bold ${doubled ? "ss-boost bg-emerald-400/25 text-emerald-200" : "bg-black/40 text-amber-200"}`}>×{doubled ? i.qty * KIT_BOOST : i.qty}</span>
           </li>
         ))}
       </ul>
@@ -97,18 +99,23 @@ export function PackagePicker({ packages, level, levels, selected, onChange, rea
 }
 
 // Painel "seu presente" mostrado depois que o cartão abre.
-export function ReceivedGift({ pkg, mimo, delivered }: { pkg: ResolvedPackage; mimo: ResolvedItem | null; delivered: boolean }) {
+export function MimoCard({ mimo }: { mimo: ResolvedItem }) {
+  return (
+    <div className="flex items-center justify-center gap-3 rounded-xl border border-emerald-400/50 bg-emerald-400/10 p-2.5 text-left">
+      <span className="text-2xl">🎅</span>
+      <ItemIcon item={mimo} />
+      <p className="text-xs text-emerald-200"><b className="block text-sm">Presente do Papai Noel</b>Por fazer check-in em quase todos os dias: {mimo.name} ×{mimo.qty}</p>
+    </div>
+  );
+}
+
+export function ReceivedGift({ pkg, mimo, delivered, doubled }: { doubled?: boolean; pkg: ResolvedPackage; mimo: ResolvedItem | null; delivered: boolean }) {
   return (
     <div className="space-y-2 rounded-xl border border-amber-300/50 bg-black/30 p-3 text-center">
       <p className="text-xs uppercase tracking-wider text-amber-200">🎲 O sorteio escolheu para você</p>
-      <PackageCard pkg={pkg} />
-      {mimo && (
-        <div className="flex items-center justify-center gap-3 rounded-xl border border-emerald-400/50 bg-emerald-400/10 p-2.5 text-left">
-          <span className="text-2xl">🎅</span>
-          <ItemIcon item={mimo} />
-          <p className="text-xs text-emerald-200"><b className="block text-sm">Presente do Papai Noel</b>Por fazer check-in em quase todos os dias: {mimo.name} ×{mimo.qty}</p>
-        </div>
-      )}
+      <PackageCard pkg={pkg} doubled={doubled} />
+      {doubled && <p className="text-xs font-semibold text-emerald-200">🎅 O Papai Noel dobrou os itens da sua caixa!</p>}
+      {mimo && <MimoCard mimo={mimo} />}
       <p className="text-sm text-slate-300">{delivered ? "O presente já está na sua Caixa de Presentes." : "(Testador: sem Caixa de Presentes.)"}</p>
     </div>
   );

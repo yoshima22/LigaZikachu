@@ -1,5 +1,6 @@
 // Núcleo puro do Amigo Oculto: sorteio, bengalas de açúcar da comunidade e categorias de presente. Sem banco, sem relógio.
 import { createHash } from "node:crypto";
+export * from "./boost";
 import { OPTIONS_PER_GIFT, PACKAGES, type PackageItem } from "./catalog";
 
 export type SsConfig = {

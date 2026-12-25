@@ -12,15 +12,18 @@ import { PackageCard, PackagePicker, ReceivedGift } from "./package-ui";
 import { CaneProgress, HowItWorks, MyDays, panel } from "./info-panels";
 import { GuideModal } from "./guide-modal";
 import { Cane } from "./candy-cane";
-import { Mural, RevealCeremony, type MuralItem } from "./reveal";
+import { RevealDebug } from "./reveal-debug";
+import { Mural, RevealCeremony, SantaDoubleBanner, SantaGifts, type MuralItem } from "./reveal";
+import type { SantaGiftTotal } from "@/lib/papai-noel-prizes";
 
 type Person = { id: string; name: string; avatarUrl: string | null; checkins: number; checkedToday: boolean };
 type View = {
-  edition: { id: string; name: string; phase: string; revealed: boolean; startsOn: string; deliverAt: string; today: string; level: number; levels: number[]; mimoMinPct: number; goal: number; bonds: number; totalDays: number; elapsedDays: number; minParticipants: number };
+  edition: { id: string; name: string; phase: string; revealed: boolean; doubled: boolean; startsOn: string; deliverAt: string; today: string; level: number; levels: number[]; mimoMinPct: number; goal: number; bonds: number; totalDays: number; elapsedDays: number; minParticipants: number };
   participants: Person[];
   packages: ResolvedPackage[];
-  me: { id: string; checkins: number; days: string[]; checkedToday: boolean; built: boolean; options: string[]; card: CardData | null; opened: boolean; recipient: { name: string; avatarUrl: string | null } | null } | null;
+  me: { id: string; checkins: number; days: string[]; checkedToday: boolean; built: boolean; options: string[]; card: CardData | null; opened: boolean; mimo: ResolvedItem | null; recipient: { name: string; avatarUrl: string | null } | null } | null;
   gallery: MuralItem[];
+  santaGifts: SantaGiftTotal[];
 };
 
 const PHASE_LABEL: Record<string, string> = { REGISTRATION: "Inscrições abertas", COLLECTING: "Juntando bengalas", DELIVERED: "Entregue" };
@@ -67,6 +70,7 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
   const [opts, setOpts] = useState<string[]>(me?.options ?? []);
   const [card, setCard] = useState<CardData>(me?.card ?? EMPTY);
   const [guide, setGuide] = useState(false);
+  const [debug, setDebug] = useState(false);
   const left = useCountdown(e.deliverAt);
   const myName = view.participants.find((p) => p.id === me?.id)?.name;
   const checkinOpen = Boolean(me) && e.phase === "COLLECTING" && e.today >= e.startsOn;
@@ -119,6 +123,7 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
             </div>
             <div className="flex flex-wrap gap-2">
               <button className={btn} onClick={() => setGuide(true)}>❓ Como funciona</button>
+              {isAdmin && <button className={btn} onClick={() => setDebug(true)}>🧪 Testar revelação</button>}
               {isAdmin && <Link href="/amigo-oculto/admin" className={btn}>🛠 Painel admin</Link>}
             </div>
           </div>
@@ -132,11 +137,15 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
         </div>
       </header>
 
+      {e.doubled && <SantaDoubleBanner bonds={e.bonds} goal={e.goal} />}
+
       <nav className="flex gap-1.5 overflow-x-auto rounded-2xl border border-white/10 bg-black/20 p-1.5">
         {tabs.map(([k, label]) => (
           <button key={k} onClick={() => setTab(k)} className={`flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition ${tab === k ? "bg-amber-400 text-slate-900" : "text-slate-200 hover:bg-white/10"}`}>{label}</button>
         ))}
       </nav>
+
+      {debug && isAdmin && <RevealDebug packages={view.packages} santaGifts={view.santaGifts} bonds={e.bonds} goal={e.goal} onClose={() => setDebug(false)} />}
 
       {guide && <GuideModal onClose={() => setGuide(false)} info={{ startsOn: e.startsOn, deliverAt: e.deliverAt, levels: e.levels, totalDays: e.totalDays, mimoMinPct: e.mimoMinPct }} />}
 
@@ -225,8 +234,9 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
         </section>
       )}
 
-      {ceremony && mine && giver && <RevealCeremony giver={giver} mine={mine} packages={view.packages} onClose={closeCeremony} />}
+      {ceremony && mine && giver && <RevealCeremony giver={giver} mine={mine} packages={view.packages} doubled={e.doubled} mimo={me?.mimo ?? null} onClose={closeCeremony} />}
       {tab === "mural" && e.revealed && <Mural items={view.gallery} people={people} packages={view.packages} onReplay={mine && giver ? () => setCeremony(true) : undefined} />}
+      {tab === "mural" && e.revealed && view.santaGifts.length > 0 && <SantaGifts items={view.santaGifts} />}
 
       {tab === "galeria" && delivered && view.gallery.length > 0 && <Gallery items={view.gallery} packages={view.packages} />}
       {tab === "galeria" && delivered && view.gallery.length === 0 && <section className={panel}><p className="text-sm text-slate-300">Nenhum cartão para mostrar.</p></section>}
@@ -243,7 +253,7 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
 
 // Abre (ou revê) o cartão recebido; o presente cai na Caixa de Presentes na primeira abertura.
 function MyCard({ editionId }: { editionId: string }) {
-  const [res, setRes] = useState<{ card?: CardData; from?: string; pkg?: ResolvedPackage; mimo?: ResolvedItem | null; delivered?: boolean; error?: string } | null>(null);
+  const [res, setRes] = useState<{ card?: CardData; from?: string; pkg?: ResolvedPackage; mimo?: ResolvedItem | null; doubled?: boolean; delivered?: boolean; error?: string } | null>(null);
   const [loading, setLoading] = useState(false);
   return (
     <section id="meu-cartao" className={panel}>
@@ -254,7 +264,7 @@ function MyCard({ editionId }: { editionId: string }) {
           {res?.error && <p className="text-sm text-red-300">{res.error}</p>}
         </div>
       ) : (
-        <EnvelopeReveal card={res.card} from={res.from}><ReceivedGift pkg={res.pkg} mimo={res.mimo ?? null} delivered={Boolean(res.delivered)} /></EnvelopeReveal>
+        <EnvelopeReveal card={res.card} from={res.from}><ReceivedGift pkg={res.pkg} mimo={res.mimo ?? null} doubled={res.doubled} delivered={Boolean(res.delivered)} /></EnvelopeReveal>
       )}
     </section>
   );

@@ -1,7 +1,7 @@
 // Evento de Natal: Papai Noel voando pelo site. Módulo puro (sem "use server") para ser importado do layout e das actions.
 import { memoTtl } from "@/lib/memo-ttl";
 import { prisma } from "@/lib/prisma";
-import { sanitizeExtraSlots, sanitizeSantaOverrides, type SantaOverrides } from "@/lib/papai-noel-prizes";
+import { sanitizeExtraSlots, sanitizeSantaOverrides, SANTA_GIFT_SUMMARY, totalSantaGifts, type SantaOverrides } from "@/lib/papai-noel-prizes";
 
 export const SANTA_SETTING_KEY = "santa_event";
 import { SANTA_ENDS_AT, SANTA_STARTS_AT } from "@/lib/papai-noel-prizes";
@@ -41,3 +41,15 @@ export async function isSantaActive(): Promise<boolean> {
   // "Ignorar janela" serve para testar antes do evento; depois do fim o Papai Noel não passa mais.
   return s.enabled && (inWindow || (s.ignoreWindow && new Date() < SANTA_ENDS_AT));
 }
+
+/** Tudo o que o Papai Noel entregou no evento, sem as contas de administrador (GM conta). ZC fica no extrato; o resto, no log de atividades. */
+export const getSantaGiftTotals = memoTtl(async () => {
+  const claims = await prisma.santaClaim.findMany({ where: { player: { user: { role: { notIn: ["ADMIN", "SUPER_ADMIN"] } } } }, select: { playerId: true } });
+  const ids = claims.map((c) => c.playerId);
+  const createdAt = { gte: SANTA_STARTS_AT, lte: SANTA_ENDS_AT };
+  const [logs, coins] = await Promise.all([
+    prisma.playerActivityLog.findMany({ where: { entityType: "santaClaim", entityId: { in: ids }, action: "SANTA_GIFT", createdAt }, select: { summary: true } }),
+    prisma.zikaCoinTransaction.findMany({ where: { wallet: { playerId: { in: ids } }, description: "Presente do Papai Noel 🎅", createdAt }, select: { amount: true } }),
+  ]);
+  return totalSantaGifts([...coins.map((c) => `${c.amount} ZikaCoins`), ...logs.map((l) => l.summary.replace(SANTA_GIFT_SUMMARY, ""))]);
+}, 600_000);
