@@ -7,10 +7,14 @@ import type { ResolvedPackage } from "@/lib/amigo-oculto/catalog-db";
 import type { SantaGiftTotal } from "@/lib/papai-noel-prizes";
 import { EnvelopeReveal } from "./card-view";
 import { ReceivedGift } from "./package-ui";
-import { RevealCeremony, SantaDoubleBanner, SantaGifts } from "./reveal";
+import { Gallery, RevealShortcuts } from "./player-client";
+import { Mural, RevealCeremony, SantaDoubleBanner, SantaGifts, type MuralItem, type Person } from "./reveal";
 
 const CARD: CardData = { greeting: "g1", lines: ["l1", "l2"], closing: "c1", background: "noite", sticker: "🎄" };
 const GIVER = { id: "debug-giver", name: "Amigo de Teste", avatarUrl: null };
+
+const PEOPLE: Person[] = [GIVER, { id: "debug-me", name: "Você", avatarUrl: null }, { id: "debug-3", name: "Jogador Exemplo", avatarUrl: null }];
+const go = (id: string) => document.getElementById(`debug-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
 export function RevealDebug({ packages, santaGifts, bonds, goal, onClose }: { packages: ResolvedPackage[]; santaGifts: SantaGiftTotal[]; bonds: number; goal: number; onClose: () => void }) {
   const [doubled, setDoubled] = useState(bonds < goal);
@@ -22,6 +26,11 @@ export function RevealDebug({ packages, santaGifts, bonds, goal, onClose }: { pa
   const won = kits[run % kits.length];
   const replay = (d: boolean) => { setDoubled(d); setRun((r) => r + 1); setStep("ceremony"); };
   const mine = { fromId: GIVER.id, toId: "debug-me", from: GIVER.name, to: "Você", card: CARD, packageKey: won.key, options: kits.map((k) => k.key), packageName: won.name };
+  // Ciclo de exemplo: cada pessoa presenteia a próxima.
+  const items: MuralItem[] = PEOPLE.map((p, i) => {
+    const to = PEOPLE[(i + 1) % PEOPLE.length], k = kits[(run + i) % kits.length];
+    return { ...mine, fromId: p.id, from: p.name, toId: to.id, to: to.name, packageKey: k.key, packageName: k.name };
+  });
   const bonus = mimo ? { ...mimo, qty: 1 } : null;
   if (step === "ceremony") return <RevealCeremony key={run} giver={GIVER} mine={mine} packages={packages} doubled={doubled} mimo={bonus} onClose={() => setStep("card")} />;
   const b = "rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-sm hover:bg-white/20";
@@ -38,8 +47,11 @@ export function RevealDebug({ packages, santaGifts, bonds, goal, onClose }: { pa
         <section className="space-y-3 rounded-2xl border border-white/10 bg-white/5 p-4">
           <h2 className="text-lg font-bold">💌 Seu cartão chegou!</h2>
           <EnvelopeReveal key={run} card={CARD} from={GIVER.name}><ReceivedGift pkg={won} mimo={bonus} doubled={doubled} delivered /></EnvelopeReveal>
+          <RevealShortcuts onGo={go} />
         </section>
+        <div id="debug-mural"><Mural items={items} people={new Map(PEOPLE.map((p) => [p.id, p]))} packages={packages} /></div>
         {santaGifts.length > 0 && <SantaGifts items={santaGifts} />}
+        <div id="debug-galeria"><Gallery items={items} packages={packages} doubled={doubled} /></div>
       </div>
     </div>
   );

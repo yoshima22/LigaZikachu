@@ -110,6 +110,11 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
     setTimeout(() => document.getElementById("meu-cartao")?.scrollIntoView({ behavior: "smooth", block: "center" }), 100);
   };
 
+  const goTo = (t: "mural" | "galeria") => {
+    setTab(t);
+    setTimeout(() => document.getElementById("ao-abas")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
+  };
+
   return (
     <div className="space-y-4 text-slate-100">
       <style>{CARD_CSS}</style>
@@ -139,7 +144,7 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
 
       {e.doubled && <SantaDoubleBanner bonds={e.bonds} goal={e.goal} />}
 
-      <nav className="flex gap-1.5 overflow-x-auto rounded-2xl border border-white/10 bg-black/20 p-1.5">
+      <nav id="ao-abas" className="flex gap-1.5 overflow-x-auto rounded-2xl border border-white/10 bg-black/20 p-1.5">
         {tabs.map(([k, label]) => (
           <button key={k} onClick={() => setTab(k)} className={`flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition ${tab === k ? "bg-amber-400 text-slate-900" : "text-slate-200 hover:bg-white/10"}`}>{label}</button>
         ))}
@@ -209,7 +214,7 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
             </>
           )}
 
-          {delivered && me && <MyCard editionId={e.id} />}
+          {delivered && me && <MyCard editionId={e.id} opened={me.opened} onGo={e.revealed ? goTo : undefined} />}
           {!delivered && <HowItWorks startsOn={e.startsOn} deliverAt={e.deliverAt} minParticipants={e.minParticipants} />}
         </>
       )}
@@ -238,7 +243,7 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
       {tab === "mural" && e.revealed && <Mural items={view.gallery} people={people} packages={view.packages} onReplay={mine && giver ? () => setCeremony(true) : undefined} />}
       {tab === "mural" && e.revealed && view.santaGifts.length > 0 && <SantaGifts items={view.santaGifts} />}
 
-      {tab === "galeria" && delivered && view.gallery.length > 0 && <Gallery items={view.gallery} packages={view.packages} />}
+      {tab === "galeria" && delivered && view.gallery.length > 0 && <Gallery items={view.gallery} packages={view.packages} doubled={e.doubled} />}
       {tab === "galeria" && delivered && view.gallery.length === 0 && <section className={panel}><p className="text-sm text-slate-300">Nenhum cartão para mostrar.</p></section>}
 
       {me && !delivered && (tab === "kits" || tab === "cartao") && (
@@ -252,7 +257,7 @@ export function PlayerClient({ view, isAdmin }: { view: View; isAdmin: boolean }
 }
 
 // Abre (ou revê) o cartão recebido; o presente cai na Caixa de Presentes na primeira abertura.
-function MyCard({ editionId }: { editionId: string }) {
+function MyCard({ editionId, opened, onGo }: { editionId: string; opened: boolean; onGo?: (tab: "mural" | "galeria") => void }) {
   const [res, setRes] = useState<{ card?: CardData; from?: string; pkg?: ResolvedPackage; mimo?: ResolvedItem | null; doubled?: boolean; delivered?: boolean; error?: string } | null>(null);
   const [loading, setLoading] = useState(false);
   return (
@@ -266,11 +271,22 @@ function MyCard({ editionId }: { editionId: string }) {
       ) : (
         <EnvelopeReveal card={res.card} from={res.from}><ReceivedGift pkg={res.pkg} mimo={res.mimo ?? null} doubled={res.doubled} delivered={Boolean(res.delivered)} /></EnvelopeReveal>
       )}
+      {onGo && (opened || res?.card) && <RevealShortcuts onGo={onGo} />}
     </section>
   );
 }
 
-function Gallery({ items, packages }: { items: View["gallery"]; packages: ResolvedPackage[] }) {
+// Depois do próprio cartão: leva ao que foi revelado dos outros jogadores.
+export function RevealShortcuts({ onGo }: { onGo: (tab: "mural" | "galeria") => void }) {
+  return (
+    <div className="grid gap-2 sm:grid-cols-2">
+      <button className={btnPrimary} onClick={() => onGo("mural")}>🎅 Ver quem tirou quem</button>
+      <button className={btnPrimary} onClick={() => onGo("galeria")}>🖼️ Ver os cartões da Liga</button>
+    </div>
+  );
+}
+
+export function Gallery({ items, packages, doubled }: { doubled?: boolean; items: View["gallery"]; packages: ResolvedPackage[] }) {
   const [open, setOpen] = useState<View["gallery"][number] | null>(null);
   const pkg = open ? packages.find((p) => p.key === open.packageKey) : null;
   return (
@@ -295,11 +311,11 @@ function Gallery({ items, packages }: { items: View["gallery"]; packages: Resolv
         })}
       </div>
       {open && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/80 p-4" onClick={() => setOpen(null)}>
+        <div className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-black/80 p-4" onClick={() => setOpen(null)}>
           <div className="w-full max-w-sm space-y-3 py-6" onClick={(ev) => ev.stopPropagation()}>
             <p className="text-center text-sm text-white">Cartão de <b>{open.from}</b> para <b>{open.to}</b></p>
             <CardView card={open.card} from={open.from} />
-            {pkg && <div className="space-y-1"><p className="text-center text-xs uppercase tracking-wider text-amber-200">🎲 Kit sorteado</p><PackageCard pkg={pkg} /></div>}
+            {pkg && <div className="space-y-1"><p className="text-center text-xs uppercase tracking-wider text-amber-200">🎲 Kit sorteado{doubled ? " · em dobro" : ""}</p><PackageCard pkg={pkg} doubled={doubled} /></div>}
             <button className={`${btn} w-full`} onClick={() => setOpen(null)}>Fechar</button>
           </div>
         </div>

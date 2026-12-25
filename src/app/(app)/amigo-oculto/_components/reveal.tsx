@@ -192,7 +192,7 @@ export function Mural({ items, people, packages, onReplay }: { items: MuralItem[
         </div>
         {onReplay && <button className="rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-sm hover:bg-white/20" onClick={onReplay}>▶ Rever minha revelação</button>}
       </div>
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {items.map((g) => {
           const a = people.get(g.fromId) ?? { id: g.fromId, name: g.from, avatarUrl: null };
           const b = people.get(g.toId) ?? { id: g.toId, name: g.to, avatarUrl: null };
