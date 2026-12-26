@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { claimTicketAction, placeBetAction } from "../actions";
 import type { ObjectiveKey, RewardDisplay } from "@/lib/zikaloot-2027-config";
 import { PrizeTiles } from "./zl27-prizes";
+import { Ball, fmtTime, pad, Zl27History } from "./zl27-history";
 import { Zl27Ranking, type Zl27RankRow } from "./zl27-ranking";
 import { ScratchCard, type ScratchItems } from "./zl27-scratch";
 import { Zl27Manual } from "./zl27-manual";
@@ -30,7 +31,7 @@ export type Zl27View = {
   eventName: string;
   currentBet: { id: string; numbers: number[]; scratch: string[]; scratchWin: string | null } | null;
   objectives: { key: ObjectiveKey; label: string; icon: string; status: "CLAIMED" | "READY" | "PENDING" }[];
-  draws: { slot: number; numbers: number[]; jackpot: boolean; drawAtMs: number; myNumbers: number[] | null; myHits: number | null }[];
+  draws: { slot: number; numbers: number[]; jackpot: boolean; drawAtMs: number; myNumbers: number[] | null; myHits: number | null; bets: number }[];
   prizes: { hits: number; name: string; rewards: RewardDisplay[]; odds: number }[];
   consolationPrize: { name: string; rewards: RewardDisplay[] };
   scratch: { winChancePct: number; items: ScratchItems; pool: { id: string; chancePct: number }[] };
@@ -42,10 +43,6 @@ export type Zl27View = {
 
 const SEEN_KEY = "zl27-seen-slot";
 const BALL_DELAY = 0.9; // s entre bolas
-const HIST_PAGE = 8;
-
-const fmtTime = (ms: number) => new Date(ms).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-const pad = (n: number) => String(n).padStart(2, "0");
 
 function useCountdown(targetMs: number | null, serverNowMs: number) {
   const [offset] = useState(() => serverNowMs - Date.now());
@@ -76,10 +73,7 @@ export function Zl27Client({ view }: { view: Zl27View }) {
     localStorage.setItem(SEEN_KEY, String(show.slot));
     setShow({ ...show, sealed: false, key: Date.now() });
   };
-  const [tab, setTab] = useState<"sorteio" | "ranking">("sorteio");
-  const [histPage, setHistPage] = useState(0);
-  const histPages = Math.ceil(view.draws.length / HIST_PAGE);
-  useEffect(() => { if (histPage >= histPages) setHistPage(Math.max(0, histPages - 1)); }, [histPage, histPages]);
+  const [tab, setTab] = useState<"sorteio" | "historico" | "ranking">("sorteio");
   const t = view.ticket;
   const playing = view.phase === "LIVE" || view.phase === "TEST";
 
@@ -156,12 +150,12 @@ export function Zl27Client({ view }: { view: Zl27View }) {
 
         <nav className="flex justify-center" aria-label="Abas do evento">
           <div className="zl27-glass inline-flex rounded-full p-1">
-            {([["sorteio", "🎇 Sorteio"], ["ranking", "🏅 Ranking"]] as const).map(([k, label]) => (
+            {([["sorteio", "🎇 Sorteio"], ["historico", "📜 Histórico"], ["ranking", "🏅 Ranking"]] as const).map(([k, label]) => (
               <button
                 key={k}
                 onClick={() => setTab(k)}
                 aria-pressed={tab === k}
-                className={`rounded-full px-5 py-2 text-sm font-bold transition ${tab === k ? "bg-amber-400 text-amber-950 shadow" : "text-indigo-100 hover:bg-white/10"}`}
+                className={`rounded-full px-3 py-2 text-sm font-bold sm:px-5 transition ${tab === k ? "bg-amber-400 text-amber-950 shadow" : "text-indigo-100 hover:bg-white/10"}`}
               >
                 {label}
               </button>
@@ -171,6 +165,16 @@ export function Zl27Client({ view }: { view: Zl27View }) {
 
         {tab === "ranking" ? (
           <Zl27Ranking rows={view.ranking} tierNames={Object.fromEntries(view.prizes.map((p) => [p.hits, p.name]))} />
+        ) : tab === "historico" ? (
+          <Zl27History
+            view={view}
+            onReplay={(d) => {
+              setShow(open(d));
+              setTab("sorteio");
+              // O palco só existe depois que a aba troca.
+              setTimeout(() => document.getElementById("zl27-stage")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+            }}
+          />
         ) : (<>
         {/* Status / countdown */}
         <section className="zl27-glass grid gap-4 rounded-3xl p-5 sm:grid-cols-[1fr_auto] sm:items-center">
@@ -420,45 +424,6 @@ export function Zl27Client({ view }: { view: Zl27View }) {
           </div>
         </section>
 
-        {/* Histórico */}
-        {view.draws.length > 0 && (
-          <section className="zl27-glass rounded-3xl p-5">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-bold">📜 Últimos sorteios</h2>
-              <span className="text-xs text-indigo-200/70">{view.draws.length} sorteio{view.draws.length === 1 ? "" : "s"} · {view.draws.filter((d) => d.myHits !== null).length} com aposta sua</span>
-            </div>
-            <ul className="space-y-2">
-              {view.draws.slice(histPage * HIST_PAGE, (histPage + 1) * HIST_PAGE).map((d) => {
-                const mine = new Set(d.myNumbers ?? []);
-                return (
-                  <li key={d.slot} className="flex flex-wrap items-center gap-2 rounded-2xl bg-white/5 px-3 py-2">
-                    <span className="w-28 text-xs text-indigo-200/80">#{d.slot + 1} · {fmtTime(d.drawAtMs)}</span>
-                    <div className="flex gap-1">{d.numbers.map((n) => <Ball key={n} n={n} small hit={mine.has(n)} />)}</div>
-                    <span className="ml-auto text-sm">
-                      {d.myHits === null ? <span className="text-indigo-200/60">sem aposta</span> : <b className={d.myHits >= 3 ? "text-amber-200" : ""}>{d.myHits} acerto{d.myHits === 1 ? "" : "s"}</b>}
-                    </span>
-                    <button
-                      className="zl27-btn-ghost !px-3 !py-1 text-xs"
-                      onClick={() => { setShow(open(d)); document.getElementById("zl27-stage")?.scrollIntoView({ behavior: "smooth", block: "center" }); }}
-                    >
-                      ▶ Ver
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            {histPages > 1 && (
-              <nav className="mt-3 flex items-center justify-center gap-2 text-sm" aria-label="Páginas do histórico">
-                <button className="zl27-btn-ghost !px-3 !py-1" disabled={histPage === 0} onClick={() => setHistPage(0)} aria-label="Primeira página">«</button>
-                <button className="zl27-btn-ghost !px-3 !py-1" disabled={histPage === 0} onClick={() => setHistPage((p) => p - 1)}>‹ Mais novos</button>
-                <span className="px-2 tabular-nums text-indigo-100">{histPage + 1} / {histPages}</span>
-                <button className="zl27-btn-ghost !px-3 !py-1" disabled={histPage >= histPages - 1} onClick={() => setHistPage((p) => p + 1)}>Mais antigos ›</button>
-                <button className="zl27-btn-ghost !px-3 !py-1" disabled={histPage >= histPages - 1} onClick={() => setHistPage(histPages - 1)} aria-label="Última página">»</button>
-              </nav>
-            )}
-          </section>
-        )}
-
         </>)}
 
         <Zl27Manual view={view} />
@@ -477,12 +442,6 @@ function TimeBox({ v, l }: { v: number; l: string }) {
       <span className="text-3xl font-black tabular-nums">{pad(v)}</span>
       <span className="text-[10px] uppercase tracking-widest text-amber-200/80">{l}</span>
     </div>
-  );
-}
-
-function Ball({ n, small, hit }: { n: number; small?: boolean; hit?: boolean }) {
-  return (
-    <span className={`zl27-ball ${small ? "zl27-ball-sm" : ""} ${hit ? "zl27-ball-hit" : ""}`}>{pad(n)}</span>
   );
 }
 

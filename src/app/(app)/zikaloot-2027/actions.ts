@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin } from "@/lib/auth/permissions";
 import { getSessionPlayer } from "@/lib/session";
 import {
-  DRAW_COUNT, MAX_NUMBER, MIN_NUMBER, OBJECTIVES, CONFIG_KEY, currentOpenSlot, dayKeyBR, debugConsolation, debugDrawNow,
+  DRAW_COUNT, LAST_SLOT, MAX_NUMBER, MIN_NUMBER, OBJECTIVES, CONFIG_KEY, currentOpenSlot, dayKeyBR, debugConsolation, debugDrawNow,
   getZl27Config, isTestMode, objectiveProgress, rewardGifts, rewardLabel, rollScratch, slotDrawAt, ticketBalance, validPicks, wipeTestData,
   zl27ConfigSchema, type ObjectiveKey, type Zl27Config,
 } from "@/lib/zikaloot-2027";
@@ -66,6 +66,23 @@ export async function placeBetAction(numbers: number[]): Promise<Result<{ scratc
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Erro ao registrar." };
   }
+}
+
+export type Zl27DrawBet = { playerId: string; name: string; numbers: number[]; hits: number; scratchWin: string | null; me: boolean };
+
+/** Apostas de um sorteio já feito (nunca de um aberto: revelaria os números dos outros). */
+export async function drawBetsAction(slot: number): Promise<Result<{ bets: Zl27DrawBet[] }>> {
+  const a = await actor();
+  if (a.error !== undefined) return { error: a.error };
+  if (!Number.isInteger(slot) || slot < 0 || slot > LAST_SLOT) return { error: "Sorteio inválido." };
+  if (!(await prisma.zl27Draw.findUnique({ where: { slot }, select: { slot: true } }))) return { error: "Este sorteio ainda não aconteceu." };
+  const bets = await prisma.zl27Bet.findMany({ where: { slot }, select: { playerId: true, numbers: true, hits: true, scratchWin: true } });
+  const names = new Map((await prisma.player.findMany({ where: { id: { in: bets.map((b) => b.playerId) } }, select: { id: true, displayName: true } })).map((p) => [p.id, p.displayName]));
+  return {
+    bets: bets
+      .map((b) => ({ ...b, hits: b.hits ?? 0, name: names.get(b.playerId) ?? "Jogador", me: b.playerId === a.player.id }))
+      .sort((x, y) => y.hits - x.hits || x.name.localeCompare(y.name, "pt-BR")),
+  };
 }
 
 // ── Admin ─────────────────────────────────────────────────────────────────────

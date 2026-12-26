@@ -37,10 +37,11 @@ export default async function ZikaLoot2027Page() {
   ]);
 
   // Ranking: só apostas já sorteadas (hits preenchido). Poucos jogadores, cabe tudo no cliente.
-  const [rankAll, rankPrized, rankScratch] = await Promise.all([
+  const [rankAll, rankPrized, rankScratch, betsPerSlot] = await Promise.all([
     prisma.zl27Bet.groupBy({ by: ["playerId"], where: { hits: { not: null } }, _max: { hits: true }, _sum: { hits: true }, _count: { _all: true } }),
     prisma.zl27Bet.groupBy({ by: ["playerId"], where: { hits: { gte: 1 } }, _count: { _all: true } }),
     prisma.zl27Bet.groupBy({ by: ["playerId"], where: { scratchWin: { not: null } }, _count: { _all: true } }),
+    prisma.zl27Bet.groupBy({ by: ["slot"], _count: { _all: true } }),
   ]);
   const rankBest = rankAll.length
     ? await prisma.zl27Bet.groupBy({ by: ["playerId", "hits"], where: { hits: { gte: 3 } }, _count: { _all: true } })
@@ -68,6 +69,7 @@ export default async function ZikaLoot2027Page() {
   const consolationWinner = consolation?.playerId ? (await nameOf([consolation.playerId]))[0] ?? null : null;
 
   const claimed = new Set(todayGrants.map((g) => g.objective));
+  const betCount = new Map(betsPerSlot.map((b) => [b.slot, b._count._all]));
   const betBySlot = new Map(myBets.map((b) => [b.slot, b]));
   const ended = Boolean(jackpotDraw) || Boolean(consolation) || slot === null;
   // Admin joga no modo teste antes do início; jogadores veem só a vitrine.
@@ -103,7 +105,7 @@ export default async function ZikaLoot2027Page() {
     })),
     draws: draws.map((d) => {
       const bet = betBySlot.get(d.slot);
-      return { slot: d.slot, numbers: d.numbers, jackpot: d.jackpot, drawAtMs: slotDrawAt(d.slot).getTime(), myNumbers: bet?.numbers ?? null, myHits: bet?.hits ?? null };
+      return { slot: d.slot, numbers: d.numbers, jackpot: d.jackpot, drawAtMs: slotDrawAt(d.slot).getTime(), myNumbers: bet?.numbers ?? null, myHits: bet?.hits ?? null, bets: betCount.get(d.slot) ?? 0 };
     }),
     prizes: cfg.tiers.map((t, i) => ({ hits: i + 1, name: t.name, rewards: show(t.rewards), odds: oddsFor(i + 1) })).reverse(),
     consolationPrize: { name: cfg.consolation.name, rewards: show(cfg.consolation.rewards) },
