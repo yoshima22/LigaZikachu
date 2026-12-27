@@ -811,7 +811,7 @@ export async function cloneMascotAction(mascotId: string): Promise<{
     const src = await prisma.mascot.findUnique({
       where: { id: mascotId },
       select: {
-        playerId: true, pokemonId: true, nickname: true, personality: true,
+        playerId: true, pokemonId: true, season: true, nickname: true, personality: true,
         level: true, exp: true, happiness: true, mood: true, isShiny: true,
         isFavorite: true, isEquipped: true,
         statForce: true, statAgility: true, statCharisma: true,
@@ -840,6 +840,7 @@ export async function cloneMascotAction(mascotId: string): Promise<{
         data: {
           playerId:     src.playerId,
           pokemonId:    src.pokemonId,
+          season:       src.season,
           nickname:     src.nickname,
           personality:  src.personality,
           level:        src.level,

@@ -424,6 +424,7 @@ export async function POST(request: Request) {
           data: {
             playerId: player.id,
             pokemonId: item.pokemonId,
+            season: item.season,
             nickname: item.nickname,
             level: item.level,
             exp: item.exp,
