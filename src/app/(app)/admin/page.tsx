@@ -52,6 +52,7 @@ import { EvolutionDebug } from "./_components/evolution-debug";
 import { MascotSpriteViewer } from "./_components/mascot-sprite-viewer";
 import { AdminTabs } from "./_components/admin-tabs";
 import { AbilityFeedbackPanel } from "./_components/ability-feedback-panel";
+import { Season2SurveyPanel } from "./_components/season2-survey-panel";
 import { LigaCashPanel } from "./_components/liga-cash-panel";
 import { TrainingJourneyAdminPanel } from "./_components/training-journey-admin-panel";
 
@@ -461,6 +462,7 @@ export default async function AdminPage() {
       </>
     ) },
     { id: "habilidades", label: "Habilidades", content: <AbilityFeedbackPanel /> },
+    { id: "pesquisa", label: "Pesquisa T2", content: <Season2SurveyPanel /> },
     { id: "sistema", label: "Sistema", content: (
       <>
       <MigrateImagesPanel />

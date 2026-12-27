@@ -66,6 +66,8 @@ const PapaiNoelGate = dynamic(() => import("./_components/papai-noel-gate").then
 import { AmigoOcultoInviteGate } from "./_components/amigo-oculto-invite-gate";
 import { getAmigoInviteState } from "@/lib/amigo-oculto/invite";
 import { BlackFridayInviteGate } from "./_components/black-friday-invite-gate";
+import { SurveyInviteGate } from "./_components/survey-invite-gate";
+import { surveyOpen } from "@/lib/season2-survey";
 import { bfActive } from "@/lib/black-friday-core";
 import { getOccurrenceNoticesForPlayer } from "@/lib/mascot-occurrences";
 
@@ -321,6 +323,7 @@ export default async function AppLayout({
     <>
       {amigoInvite && <AmigoOcultoInviteGate editionId={amigoInvite.editionId} />}
       {player?.id && bfActive() && <BlackFridayInviteGate />}
+      {!isPlatformAdmin && player?.id && surveyOpen() && <SurveyInviteGate />}
       {johtoInvitation?.available && <JohtoInvitationGate initialState={johtoInvitation} />}
       <OccurrenceNoticeGate initialNotices={occurrenceNotices} />
       {player?.id && <StanceCompleteGate />}

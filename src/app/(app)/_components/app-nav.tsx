@@ -1,6 +1,7 @@
 "use client";
 
 import { isUpdate1209Live } from "@/lib/update-2026-12-09";
+import { surveyOpen } from "@/lib/season2-survey";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { REI_DO_RIO_PUBLIC } from "@/lib/rei-do-rio/config";
 import Link from "next/link";
@@ -195,6 +196,8 @@ const colecaoLinks = [
   },
   { href: "/album", label: "Álbum", icon: BookOpen, adminOnly: false },
   { href: "/manual", label: "Manual", icon: BookOpen, adminOnly: false },
+  // Jogador só vê com a pesquisa aberta (até 05/01); admin vê a prévia.
+  { href: "/pesquisa", label: "Pesquisa T2", icon: ScrollText, get adminOnly() { return !surveyOpen(); } },
   { href: "/carteira", label: "Carteira", icon: Coins, adminOnly: false },
   { href: "/inventario", label: "Inventário", icon: Package, adminOnly: false },
   { href: "/resgatar", label: "Resgatar código", icon: Gift, adminOnly: false },
