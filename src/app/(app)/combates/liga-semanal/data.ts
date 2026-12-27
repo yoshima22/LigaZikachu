@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { getChampionHighlights, getWeeklyHighlights } from "@/lib/weekly-league-highlights";
 import { prisma } from "@/lib/prisma";
+import { weeklyLeagueKey } from "@/lib/weekly-league-key";
 import { WEEKLY_MODIFIERS } from "./constants";
 import { getActiveWeeklyLeagueSabotage, getOrderStepUnlockState } from "@/lib/raid-event";
 import { getWeeklyTeamEditWindow } from "./team-edit-window";
@@ -12,15 +13,8 @@ function formatPlayerLabel(p: { displayName: string; ptcglNick?: string | null; 
   return base;
 }
 
-function currentWeekKey() {
-  const now = new Date();
-  const jan1 = new Date(now.getFullYear(), 0, 1);
-  const days = Math.floor((now.getTime() - jan1.getTime()) / 86400000);
-  return `${now.getFullYear()}-W${String(Math.ceil((days + jan1.getDay() + 1) / 7)).padStart(2, "0")}`;
-}
-
 async function ensureCurrentLeague() {
-  const weekKey = currentWeekKey();
+  const weekKey = weeklyLeagueKey();
   const existing = await prisma.weeklyMascotLeague.findUnique({ where: { weekKey } });
   if (existing) return existing;
 

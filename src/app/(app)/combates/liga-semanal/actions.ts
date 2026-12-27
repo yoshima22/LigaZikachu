@@ -2,6 +2,7 @@
 
 import { revalidatePath, revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { weeklyLeagueKey } from "@/lib/weekly-league-key";
 import { bumpRecap, leagueEffectCounts, type RecapDelta } from "@/lib/player-recap";
 import { getAppSession, getSessionPlayer } from "@/lib/session";
 import { isAdmin } from "@/lib/auth/permissions";
@@ -26,14 +27,6 @@ import { getOpposingBondCombatEffects, getTeamBondCombatContext } from "@/lib/ma
 import { trackGachaObjective } from "@/lib/gacha";
 
 function createId() { return crypto.randomUUID(); }
-
-function getCurrentWeekKey() {
-  const now = new Date();
-  const jan1 = new Date(now.getFullYear(), 0, 1);
-  const days = Math.floor((now.getTime() - jan1.getTime()) / 86400000);
-  const week = Math.ceil((days + jan1.getDay() + 1) / 7);
-  return `${now.getFullYear()}-W${String(week).padStart(2, "0")}`;
-}
 
 function getWeekBounds() {
   const now = new Date();
@@ -183,7 +176,7 @@ export async function createLeagueAction() {
   if (!player) return { error: "Jogador não encontrado" };
 
   try {
-    const weekKey = getCurrentWeekKey();
+    const weekKey = weeklyLeagueKey();
     const { weekStart, weekEnd } = getWeekBounds();
 
     const existing = await prisma.weeklyMascotLeague.findUnique({ where: { weekKey } });
@@ -227,7 +220,7 @@ export async function startWeeklyLeagueNowAction() {
   const session = await getAppSession();
   if (!session?.user || !isAdmin(session.user.role)) return { error: "Acesso restrito" };
   try {
-    const weekKey = getCurrentWeekKey();
+    const weekKey = weeklyLeagueKey();
     const battleDate = getTodayBrt();
     const modifier = WEEKLY_MODIFIERS[[...battleDate].reduce((sum, char) => sum + char.charCodeAt(0), 0) % WEEKLY_MODIFIERS.length];
     const { weekStart, weekEnd } = getWeekBounds();
@@ -2033,7 +2026,7 @@ export async function runWeeklyLeagueAutomation(automationSecret: string, nowIso
     revalidatePath("/shop");
   }
 
-  const weekKey = getCurrentWeekKey();
+  const weekKey = weeklyLeagueKey();
   let league = await prisma.weeklyMascotLeague.findUnique({ where: { weekKey } });
   if (!league) {
     const { weekStart, weekEnd } = getWeekBounds();
