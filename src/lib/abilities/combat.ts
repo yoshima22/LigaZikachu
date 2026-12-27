@@ -1,14 +1,17 @@
-// Motor das habilidades passivas no combate. Só roda quando o Arena Draft passa a opção
-// `abilities` ao runArenaCombat: os outros modos não enxergam nada disto.
+// Motor das habilidades passivas no combate. Só roda quando o modo passa a opção `abilities`
+// ao runArenaCombat ou ao runLeagueCombat: sem ela, nada disto existe na luta.
 import { TYPE_LABELS_PT } from "@/lib/mascot-data";
 import { isUpdate1209Live } from "@/lib/update-2026-12-09";
-import type { ArenaMascot } from "@/lib/arena-z";
+import type { ArenaMascot as FullArenaMascot } from "@/lib/arena-z";
 import { TYPE_ADVANTAGE } from "@/lib/mascot-data";
 import { abilityDebuffStat, abilityTypes, abilityValue, getAbilityInfo, type AbilityInfo } from "./index";
 import {
   CURSE_INFO, DOOM_INFO, STATUS_INFO, STATUS_RULES, paramIncludesAllies, paramIsAllStatuses, paramIsRandom, paramMentionsCurse, paramNeedsSun, statusesInParam,
   type StatusKind,
 } from "./status";
+
+/** O que o motor usa do mascote: serve tanto para o da Arena quanto para o da Liga. */
+export type AbilityMascot = Omit<FullArenaMascot, "happiness">;
 
 export type Stat4 = "force" | "agility" | "instinct" | "vitality";
 export type DebuffMap = Map<string, Partial<Record<Stat4, number>>>;
@@ -81,9 +84,9 @@ export type AbilityRuntime = {
   statBuff: Record<string, Partial<Record<Stat4, number>>>;
 };
 
-export type AbilityStandalone = {
-  actor: ArenaMascot;
-  target?: ArenaMascot;
+export type AbilityStandalone<M extends AbilityMascot = FullArenaMascot> = {
+  actor: M;
+  target?: M;
   text: string;
   heal?: number;
   hpAfter?: number;
@@ -92,13 +95,13 @@ export type AbilityStandalone = {
   transform?: { pokemonId: number };
 };
 
-export type AbilityHost = {
-  attackers: ArenaMascot[];
-  defenders: ArenaMascot[];
+export type AbilityHost<M extends AbilityMascot = FullArenaMascot> = {
+  attackers: M[];
+  defenders: M[];
   hp: Map<string, number>;
   debuffs: DebuffMap;
   rand: () => number;
-  typesOf: (m: ArenaMascot) => string[];
+  typesOf: (m: M) => string[];
   getRound: () => number;
 };
 
@@ -115,7 +118,8 @@ export function emptyAbilityRuntime(): AbilityRuntime {
   };
 }
 
-export function createAbilityEngine(lineup: AbilityLineup, host: AbilityHost, previous?: AbilityRuntime) {
+export function createAbilityEngine<M extends AbilityMascot = FullArenaMascot>(lineup: AbilityLineup, host: AbilityHost<M>, previous?: AbilityRuntime) {
+  type ArenaMascot = M;
   // Cópia local: o Mew (Mimic) troca a habilidade no meio da luta sem mexer no plano original.
   const config: AbilityLineup = { ...lineup };
   const rt: AbilityRuntime = previous
@@ -132,7 +136,7 @@ export function createAbilityEngine(lineup: AbilityLineup, host: AbilityHost, pr
   const alive = (list: ArenaMascot[]) => list.filter((m) => (host.hp.get(m.id) ?? 0) > 0);
   const hpOf = (m: ArenaMascot) => host.hp.get(m.id) ?? 0;
   const events: DebuffEvent[] = [];
-  const standalone: AbilityStandalone[] = [];
+  const standalone: AbilityStandalone<M>[] = [];
   const hpChanges: Array<{ m: ArenaMascot; hpAfter: number; by: ArenaMascot; text: string; heal?: number }> = [];
   let redirected: string | null = null; // quem foi redirecionado por Para-raios neste golpe
   // Tipos assumidos em lutas anteriores (segmentos do Draft) voltam a valer nos mascotes desta execução.
@@ -1087,7 +1091,9 @@ export function createAbilityEngine(lineup: AbilityLineup, host: AbilityHost, pr
         const gain = Math.max(1, Math.round(a.target.hp * v));
         const before = hpOf(a.target);
         healTarget(a.target, gain);
-        notes.push(say(a.target, t, `recuperou ${hpOf(a.target) - before} HP.`));
+        const healed = hpOf(a.target) - before;
+        notes.push(say(a.target, t, `recuperou ${healed} HP.`));
+        hpChanges.push({ m: a.target, hpAfter: hpOf(a.target), by: a.target, heal: healed, text: `${a.target.name}: +${healed} HP` });
       } else if (code === "ESTADO_CONTATO" && targetAlive && hasLeft(a.target, t) && hpOf(a.actor) > 0 && statusRoll(a.target, value(a.target, t))) {
         const kind = pickStatus(t.info.param);
         if (kind) notes.push(say(a.target, t, `reagiu ao golpe.`), ...applyStatus({ target: a.actor, source: a.target, kind, label: `Habilidade ${t.info.name}` }));
@@ -1389,4 +1395,4 @@ export function createAbilityEngine(lineup: AbilityLineup, host: AbilityHost, pr
   };
 }
 
-export type AbilityEngine = ReturnType<typeof createAbilityEngine>;
+export type AbilityEngine<M extends AbilityMascot = FullArenaMascot> = ReturnType<typeof createAbilityEngine<M>>;

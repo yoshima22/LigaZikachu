@@ -3,6 +3,7 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { weeklyLeagueKey } from "@/lib/weekly-league-key";
+import { loadLeagueAbilities } from "@/lib/league-abilities";
 import { bumpRecap, leagueEffectCounts, type RecapDelta } from "@/lib/player-recap";
 import { getAppSession, getSessionPlayer } from "@/lib/session";
 import { isAdmin } from "@/lib/auth/permissions";
@@ -1364,7 +1365,7 @@ export async function simulateRoundAction(leagueId: string, battleSlot: number, 
 
     const [itemsA, itemsB] = await Promise.all([loadItems(pair.aId), loadItems(pair.bId!)]);
     const [bondsA, bondsB, opposingBondEffects] = await Promise.all([getTeamBondCombatContext(teamAMascots.map((mascot) => mascot.id)), getTeamBondCombatContext(teamBMascots.map((mascot) => mascot.id)), getOpposingBondCombatEffects(teamAMascots.map((mascot) => mascot.id), teamBMascots.map((mascot) => mascot.id))]);
-    const result = runLeagueCombat(teamAMascots, teamBMascots, modifier, itemsA, itemsB, { weeklySabotage, bondLinks: [...bondsA.links, ...bondsB.links], opposingBondEffects });
+    const result = runLeagueCombat(teamAMascots, teamBMascots, modifier, itemsA, itemsB, { abilities: await loadLeagueAbilities(league.weekStart, [teamAMascots, teamBMascots]), weeklySabotage, bondLinks: [...bondsA.links, ...bondsB.links], opposingBondEffects });
 
     const winnerId = result.winner === "A" ? pair.aId : result.winner === "B" ? pair.bId : null;
     const loserId = result.winner === "A" ? pair.bId : result.winner === "B" ? pair.aId : null;
@@ -1521,7 +1522,8 @@ export async function regenerateReplaysAction(leagueId: string) {
     if (matches.length === 0) return { error: "Nenhum combate resolvido hoje." };
 
     const league = await prisma.weeklyMascotLeague.findUnique({ where: { id: leagueId } });
-    const modifier = league?.modifierJson as unknown as WeeklyModifier | null;
+    if (!league) return { error: "Liga não encontrada." };
+    const modifier = league.modifierJson as unknown as WeeklyModifier | null;
     const weeklySabotage = await getActiveWeeklyLeagueSabotage();
     let updated = 0;
 
@@ -1557,7 +1559,7 @@ export async function regenerateReplaysAction(leagueId: string) {
       if (teamA.length < 6 || teamB.length < 6) continue;
 
       const [bondsA, bondsB, opposingBondEffects] = await Promise.all([getTeamBondCombatContext(teamA.map((mascot) => mascot.id)), getTeamBondCombatContext(teamB.map((mascot) => mascot.id)), getOpposingBondCombatEffects(teamA.map((mascot) => mascot.id), teamB.map((mascot) => mascot.id))]);
-      const result = runLeagueCombat(teamA, teamB, modifier, [], [], { weeklySabotage, bondLinks: [...bondsA.links, ...bondsB.links], opposingBondEffects });
+      const result = runLeagueCombat(teamA, teamB, modifier, [], [], { abilities: await loadLeagueAbilities(league.weekStart, [teamA, teamB]), weeklySabotage, bondLinks: [...bondsA.links, ...bondsB.links], opposingBondEffects });
 
       // Only update replay — keep winner, points, everything else untouched
       await prisma.weeklyMascotLeagueMatch.update({

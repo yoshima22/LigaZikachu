@@ -10,11 +10,14 @@ import type { BondCombatLink, OpposingBondCombatEffect } from "@/lib/mascot-bond
 import { createStanceEngine, type StanceEngine, type StanceReaction } from "./stance-effects";
 import { absorbWithShield, getDefenderPullChance, getProvokerDamageMult, getProvokerRedirectMult, getSaboteurProcChance, getSurvivorThreshold, resolveHealWithShield } from "./combat-roles";
 import { isUpdate1209Live } from "./update-2026-12-09";
+import { createAbilityEngine, type AbilityEngine, type AbilityLineup, type AbilityStandalone } from "./abilities/combat";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
 // Efeitos das posturas desbloqueáveis do combate em andamento (null quando nenhuma está em campo).
 let activeStance: StanceEngine<LeagueMascot> | null = null;
+// Habilidades passivas do combate em andamento (null quando o modo não as informa).
+let activeAbility: AbilityEngine<LeagueMascot> | null = null;
 
 export type LeagueMascot = {
   id: string;
@@ -70,6 +73,8 @@ export type LeagueCombatOptions = {
   /** Torre solo: segunda dupla entra no mesmo encontro após a queda dos ativos. */
   reserveTeamA?: LeagueMascot[];
   includeFinalHp?: boolean;
+  /** Habilidades passivas dos dois times (id do mascote -> habilidade). Ausente = luta sem habilidades. */
+  abilities?: AbilityLineup;
 };
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -428,12 +433,31 @@ export function runLeagueCombat(
     log.push({
       turn: actionNum, round, actorId: by.id, actorName: by.name, actorOwnerId: by.ownerId, actorPokemonId: by.pokemonId, actorLevel: by.level,
       targetId: to.id, targetName: to.name, targetOwnerId: to.ownerId, targetPokemonId: to.pokemonId, targetLevel: to.level,
-      action: r.kind === "HEAL" ? "HEAL" : "ATTACK", damage: r.amount, attackerType: elementOf(by), defenderType: elementOf(to),
+      action: r.kind === "HEAL" ? "HEAL" : "ATTACK", damage: r.amount, ...(ab ? { targetHpAfter: r.hpAfter } : {}), attackerType: elementOf(by), defenderType: elementOf(to),
       multiplier: 1, advantageApplied: false, typeStep: 0, typeDelta: 0,
       actorRole: getCombatRoleLabel(by.combatRole), targetRole: getCombatRoleLabel(to.combatRole), effect: r.text, reaction: true,
     });
     actionNum++;
+    // Liquid Ooze: roubo de vida da postura Sanguinário também é punido.
+    if (ab && r.kind === "HEAL" && r.actorId === r.targetId) { ab.onLifesteal(by, r.amount); flushAbilityLog(); }
   };
+  const ab: AbilityEngine<LeagueMascot> | null = options.abilities
+    ? createAbilityEngine<LeagueMascot>(options.abilities, { attackers: a, defenders: b, hp, debuffs, rand: Math.random, typesOf, getRound: () => round })
+    : null;
+  activeAbility = ab;
+  const pushAbilityLog = (e: AbilityStandalone<LeagueMascot>) => {
+    const by = e.actor; const to = e.target ?? e.actor;
+    log.push({
+      turn: actionNum, round, actorId: by.id, actorName: by.name, actorOwnerId: by.ownerId, actorPokemonId: by.pokemonId, actorLevel: by.level,
+      targetId: to.id, targetName: to.name, targetOwnerId: to.ownerId, targetPokemonId: to.pokemonId, targetLevel: to.level,
+      action: "ABILITY", damage: e.heal ?? 0, targetHpAfter: e.hpAfter, attackerType: elementOf(by), defenderType: elementOf(to),
+      multiplier: 1, advantageApplied: false,
+      actorRole: getCombatRoleLabel(by.combatRole), targetRole: getCombatRoleLabel(to.combatRole), effect: e.text,
+      ...(e.events?.length ? { debuffEvents: e.events } : {}),
+      ...(e.transform ? { transform: e.transform } : {}),
+    });
+  };
+  const flushAbilityLog = () => { for (const e of ab?.flushStandalone() ?? []) pushAbilityLog(e); };
   const healCount = new Map<string, number>();
   const survivorUsed = new Set<string>();
   // Atualização 09/12: ações de suporte canceladas pelo Sabotador e escudo de cura excedente.
@@ -473,6 +497,8 @@ export function runLeagueCombat(
   const roundCap = reserveTeamA
     ? Math.max(1, Math.min(180, options.maxRounds ?? 180))
     : Math.max(1, Math.min(150, options.maxRounds ?? 150));
+  ab?.onBattleStart();
+  flushAbilityLog();
   while (alive(b, hp).length > 0 && round <= roundCap &&
     (alive(a, hp).length > 0 || (!reserveEntered && availableReserve()))) {
     if (alive(a, hp).length === 0 && reserveTeamA && !reserveEntered) {
@@ -542,6 +568,8 @@ export function runLeagueCombat(
       midBattleRerolled = true;
     }
 
+    ab?.onRoundStart(round);
+    flushAbilityLog();
     st?.roundStart(round, debuffs);
     const aAlive = alive(a, hp);
     const bAlive = alive(b, hp);
@@ -575,6 +603,14 @@ export function runLeagueCombat(
       const allies = entry.side === "A" ? a : b;
       if (opponents.length === 0) break;
 
+      // Habilidades: estados alterados (queimadura, sono, paralisia...) e efeitos do início da ação.
+      if (ab) {
+        const start = ab.onActionStart(actor, actionIndex);
+        flushAbilityLog();
+        if ((hp.get(actor.id) ?? 0) <= 0) break;
+        if (start.skip) { actionNum++; continue; }
+      }
+
       // HEALER action
       if (actor.combatRole === "HEALER") {
         const count = healCount.get(actor.id) ?? 0;
@@ -606,7 +642,7 @@ export function runLeagueCombat(
             log.push({
               turn: actionNum, round, actorId: actor.id, actorName: actor.name, actorOwnerId: actor.ownerId, actorPokemonId: actor.pokemonId, actorLevel: actor.level,
               targetId: target.id, targetName: target.name, targetOwnerId: target.ownerId, targetPokemonId: target.pokemonId, targetLevel: target.level,
-              action: "HEAL", damage: heal,
+              action: "HEAL", damage: heal, ...(ab ? { targetHpAfter: healed.newHp } : {}),
               attackerType: elementOf(actor), defenderType: elementOf(target),
               multiplier: 1, advantageApplied: false,
               actorRole: getCombatRoleLabel(actor.combatRole), targetRole: getCombatRoleLabel(target.combatRole),
@@ -628,13 +664,19 @@ export function runLeagueCombat(
       }
       if (actor.combatRole === "DUELIST") duelistLock.set(actor.id, target.id);
 
+      const abilityNotes: string[] = [];
       // PROVOKER redirect
       const provokers = opponents.filter(m => m.combatRole === "PROVOKER" && m.id !== target.id && (hp.get(m.id) ?? 0) > 0);
       let provoked = false;
       if (provokers.length > 0) {
         const p = provokers[0];
         const chance = getProvokerChance(p.charisma, p.instinct) * (1 - saboteurSuppression(allies, hp, p));
-        if (Math.random() < chance && !consumeSupportCancel(p.id)) { target = p; provoked = true; }
+        if (Math.random() < chance && !consumeSupportCancel(p.id)) {
+          // Habilidades: Hélice/Valente ignoram o Provocador (chance).
+          const ignored = ab?.ignoresProvoker(actor);
+          if (ignored) abilityNotes.push(ignored);
+          else { target = p; provoked = true; }
+        }
       }
 
       // Proteção adicional para futuras posturas que redirecionem alvos.
@@ -642,6 +684,15 @@ export function runLeagueCombat(
         const refreshedOpponents = alive(enemyTeam, hp);
         if (refreshedOpponents.length === 0) break;
         target = selectTarget(actor, refreshedOpponents, hp);
+      }
+
+      if (ab) {
+        // A liga não tem a ação "defender" da Arena: a defesa preparada arma com as mesmas chances de lá.
+        if (Math.random() < (actor.combatRole === "DEFENDER" ? 0.2 : actor.combatRole === "GUARDIAN" ? 0.15 : 0.1)) abilityNotes.push(...ab.onDefend(actor));
+        // Apaixonado pode impedir o ataque; Para-raios pode desviar o golpe.
+        if (ab.onTargetChosen(actor, target).cancel) { flushAbilityLog(); actionNum++; continue; }
+        const redirect = ab.maybeRedirect(actor, target);
+        if (redirect) { target = redirect.target; abilityNotes.push(redirect.note); }
       }
 
       // Posturas desbloqueáveis: podem trocar o alvo (Explosivo, Comandante, Estrategista) e somar dano.
@@ -679,8 +730,15 @@ export function runLeagueCombat(
         chaosCritical = Math.random() < Math.min(0.38, 0.08 + instinct / 500);
       }
 
-      const encourage = aliveEncourageBonus(allies, hp, opponents, consumeSupportCancel);
-      const scoutBonus = aliveScoutBonus(allies, hp);
+      let encourage = aliveEncourageBonus(allies, hp, opponents, consumeSupportCancel);
+      let scoutBonus = aliveScoutBonus(allies, hp);
+      if (ab) {
+        const mods = ab.buffMods({ actor, target, encourage, scout: scoutBonus });
+        encourage = mods.encourage; scoutBonus = mods.scout; abilityNotes.push(...mods.notes);
+      }
+      const abilityAtk = ab?.attackBonus({ actor, target, multiplier, isLastOfSide: all.filter((e) => e.side === entry.side).at(-1)?.mascot.id === actor.id });
+      const abilityDef = ab?.defense({ actor, target, multiplier });
+      abilityNotes.push(...(abilityAtk?.notes ?? []), ...(abilityDef?.notes ?? []));
       const duelistMult = actor.combatRole === "DUELIST" && duelistLock.get(actor.id) === target.id ? 1.12 : 1;
       const survivorDmg = actor.combatRole === "SURVIVOR" && ((hp.get(actor.id) ?? 0) / actor.hp) < getSurvivorThreshold() ? 1.15 : 1;
       const survivorDef = target.combatRole === "SURVIVOR" && ((hp.get(target.id) ?? 0) / target.hp) < getSurvivorThreshold() ? 0.75 : 1;
@@ -698,16 +756,21 @@ export function runLeagueCombat(
         else loyalNote = `🤝 Leal ${actor.name} protege ${loyalMate.name}.`;
       }
       const raw = (force * 1.8 + actor.level * 2 + instinct * 0.7 + rand(0, 12))
-        * (1 + encourage + scoutBonus) * roleMult * duelistMult * survivorDmg * persOff * loyalMult * stanceDmgMult + stanceRawAdd;
-      const mitigation = vitality * 0.8 + target.level;
+        * (1 + encourage + scoutBonus) * roleMult * duelistMult * survivorDmg * persOff * loyalMult * (1 + (abilityAtk?.off ?? 0)) * stanceDmgMult + stanceRawAdd;
+      const mitigation = (vitality * 0.8 + target.level) * (1 - (abilityAtk?.ignore ?? 0));
       // Mitigação fixa sai antes das porcentagens (tipo e função defensiva), senão
       // ela come quase todo golpe já reduzido e o dano despenca para ~0.
-      const defMult = roleDefenseMult(target);
+      const defMult = roleDefenseMult(target) * (abilityDef?.factor ?? 1);
       const afterArmor = Math.max(0, raw - mitigation);
       let damage = Math.max(1, Math.round(afterArmor * multiplier * defMult * survivorDef * persDef));
       // Dano paralelo SEM vantagem/resistência de tipo, p/ medir quanto o tipo
       // somou/removeu (mostrado entre parênteses no log/replay).
       let damageNeutral = Math.max(1, Math.round(afterArmor * defMult * survivorDef * persDef));
+      // Habilidades: Golpe duplo soma um segundo impacto.
+      if (abilityAtk?.extraHit) {
+        damage += Math.max(1, Math.round(damage * abilityAtk.extraHit));
+        damageNeutral += Math.max(1, Math.round(damageNeutral * abilityAtk.extraHit));
+      }
       const eligibleBondFamilies = (mascotId: string) => {
         const eligible = bondLinks.filter((link) => (link.mascotAId === mascotId || link.mascotBId === mascotId) && (hp.get(link.mascotAId === mascotId ? link.mascotBId : link.mascotAId) ?? 0) > 0);
         const friendship = eligible.filter((link) => ["COLLEAGUE", "FRIEND", "SUPER_FRIEND"].includes(link.kind)).sort((a, b) => (b.damagePct + b.defensePct) - (a.damagePct + a.defensePct))[0];
@@ -750,6 +813,8 @@ export function runLeagueCombat(
         hp.set(g.id, Math.max(0, (hp.get(g.id) ?? 0) - absorbed));
         guardianKnockedOut = (hp.get(g.id) ?? 0) === 0;
         guardianEffect = `Guardião ${g.name} absorveu ${absorbed} de dano.`;
+        const extra = ab?.guardianExtra(g, damage, target);
+        if (extra) { damage = extra.damage; if (extra.note) abilityNotes.push(extra.note); }
       }
 
       if (st) { const pre = st.preHit(actor, target, damage); damage = pre.damage; stanceNotes.push(...pre.notes); }
@@ -773,6 +838,10 @@ export function runLeagueCombat(
         }
       }
 
+      // Habilidades: Resistência (Sturdy) segura um golpe fatal.
+      const sturdy = survivorEffect ? null : ab?.survive(target, damage);
+      if (sturdy) { damage = sturdy.damage; abilityNotes.push(sturdy.note); }
+
       // Dramático: 1x por batalha, 25% de chance de sobreviver a um golpe fatal com 1 HP.
       let dramaticEffect: string | null = null;
       if (target.personality === "DRAMATIC" && !dramaticSaveUsed.has(target.id)) {
@@ -795,6 +864,7 @@ export function runLeagueCombat(
       }
       if (damage > 0) hitTaken.add(target.id); // marca o 1º golpe (Tímido)
       if (entry.side === "A") totalDmgA += damage; else totalDmgB += damage;
+      if (ab && abilityDef?.heal && newHp > 0) ab.healTarget(target, abilityDef.heal);
 
       // Opportunist debuff
       let debuffEffect: string | null = null;
@@ -802,10 +872,13 @@ export function runLeagueCombat(
         // Sempre aplica: Agilidade e Vitalidade do alvo atacado, divididos quase igualmente. Não soma (vale o maior).
         const split = splitOpportunistDebuff(getOpportunistProfile(instinct).debuffPct * debuffResistanceFactor(actor, target));
         if (split.length > 0) {
-          const cur = debuffs.get(target.id) ?? {};
-          const next = { ...cur };
-          for (const part of split) next[part.stat] = Math.max(cur[part.stat] ?? 0, part.pct);
-          debuffs.set(target.id, next);
+          if (ab) for (const part of split) abilityNotes.push(...ab.applyDebuff({ target, source: actor, stat: part.stat, pct: part.pct, label: "Postura Oportunista" }));
+          else {
+            const cur = debuffs.get(target.id) ?? {};
+            const next = { ...cur };
+            for (const part of split) next[part.stat] = Math.max(cur[part.stat] ?? 0, part.pct);
+            debuffs.set(target.id, next);
+          }
           debuffEffect = `Oportunista reduziu ${describeOpportunistSplit(split)} de ${target.name} (resistência aplicada).`;
         }
       }
@@ -823,8 +896,11 @@ export function runLeagueCombat(
             ? aff as typeof debuffable[number]
             : debuffable.reduce((best, s) => (target[s] > target[best] ? s : best), "force");
           const amount = 0.08 * debuffResistanceFactor(actor, target);
-          const cur = debuffs.get(target.id) ?? {};
-          debuffs.set(target.id, { ...cur, [stat]: Math.max(cur[stat] ?? 0, amount) });
+          if (ab) abilityNotes.push(...ab.applyDebuff({ target, source: actor, stat: stat as "force" | "agility" | "instinct" | "vitality", pct: amount, label: "Personalidade Travesso" }));
+          else {
+            const cur = debuffs.get(target.id) ?? {};
+            debuffs.set(target.id, { ...cur, [stat]: Math.max(cur[stat] ?? 0, amount) });
+          }
           travessoEffect = `Travessura de ${actor.name}: -${Math.round(amount * 100)}% de ${stat} de ${target.name}.`;
         }
       }
@@ -836,8 +912,11 @@ export function runLeagueCombat(
         supportCancel.set(target.id, (supportCancel.get(target.id) ?? 0) + 1);
         stanceNotes.push(`Sabotador ${actor.name} interferiu: a próxima ação de suporte de ${target.name} será cancelada.`);
       }
-      const stancePost = st?.postHit(actor, target, targetHpBefore - (hp.get(target.id) ?? 0));
+      const targetHpAfterMain = hp.get(target.id) ?? 0;
+      const stancePost = st?.postHit(actor, target, targetHpBefore - targetHpAfterMain);
       if (stancePost) stanceNotes.push(...stancePost.notes);
+      if (ab) abilityNotes.push(...ab.afterHit({ actor, target, damage }));
+      const debuffEvents = ab?.flushEvents() ?? [];
       const typeNote = formatTypeNote(typesOf(actor), typesOf(target), typeStep, typeDelta);
       const effects = [
         typeNote,
@@ -852,6 +931,7 @@ export function runLeagueCombat(
         loyalNote,
         persOff !== 1 && actor.personality ? `Personalidade ${PERSONALITY_LABEL[actor.personality] ?? actor.personality}: ${persOff > 1 ? "+" : ""}${Math.round((persOff - 1) * 100)}% de dano.` : null,
         persDef !== 1 && target.personality ? `Personalidade ${PERSONALITY_LABEL[target.personality] ?? target.personality}: ${Math.round((persDef - 1) * 100)}% de dano recebido.` : null,
+        ...abilityNotes,
       ].filter(Boolean).join(" ") || undefined;
 
       log.push({
@@ -862,7 +942,10 @@ export function runLeagueCombat(
         effect: effects,
         ...(crit.hit ? { critical: true } : {}),
         ...(guardianIntercept ? { guardianIntercept } : {}),
+        ...(ab ? { targetHpAfter: targetHpAfterMain } : {}),
+        ...(debuffEvents.length ? { debuffEvents } : {}),
       });
+      for (const c of ab?.flushHpChanges() ?? []) pushAbilityLog({ actor: c.by, target: c.m, hpAfter: c.hpAfter, heal: c.heal, text: c.text });
       actionNum++;
       for (const reaction of stancePost?.reactions ?? []) pushStanceLog(reaction);
       }
@@ -871,6 +954,7 @@ export function runLeagueCombat(
     round++;
   }
   activeStance = null;
+  activeAbility = null;
 
   const aSurvivors = alive(a, hp).length;
   const bSurvivors = alive(b, hp).length;
@@ -905,7 +989,8 @@ export function runLeagueCombat(
 function getStat(m: LeagueMascot, debuffs: Map<string, Partial<Record<string, number>>>, stat: string) {
   const pct = debuffs.get(m.id)?.[stat] ?? 0;
   const stance = activeStance && (stat === "force" || stat === "agility" || stat === "instinct" || stat === "vitality") ? activeStance.statMult(m.id, stat) : 1;
-  return Math.max(1, Math.round((m as unknown as Record<string, number>)[stat] * (1 - pct) * stance));
+  const ability = !activeAbility ? 1 : stat === "agility" ? activeAbility.agilityMult(m.id) : activeAbility.statMult(m.id, stat as "force" | "instinct" | "vitality");
+  return Math.max(1, Math.round((m as unknown as Record<string, number>)[stat] * (1 - pct) * stance * ability));
 }
 
 function selectTarget(actor: LeagueMascot, opponents: LeagueMascot[], hp: Map<string, number>) {

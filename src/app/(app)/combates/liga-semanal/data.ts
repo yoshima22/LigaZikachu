@@ -356,6 +356,7 @@ export async function getLeaguePageData(playerId: string, displayName: string, a
         id: true, pokemonId: true, nickname: true, level: true, hatchedFromEggType: true, labStars: true,
         statForce: true, statAgility: true, statInstinct: true, statVitality: true, statCharisma: true, diseasedAt: true,
         megaEvolvedAt: true, megaEvolvedFromPokemonId: true, preferredCombatRole: true,
+        abilityChoice: true, abilityTypeChoice: true, hiddenAbilityUnlocked: true,
         stanceUnlocks: { select: { stanceKey: true } },
       },
       orderBy: { level: "desc" },

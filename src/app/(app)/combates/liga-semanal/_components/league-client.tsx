@@ -7,6 +7,8 @@ import { WEEKLY_MODIFIERS, LEAGUE_ITEMS, POINTS, BATTLE_TIMES_BRT } from "../con
 import { COMBAT_ROLE_OPTIONS, selectableCombatRoleOptions, getCombatRoleLabel, COMBAT_ROLE_DESCRIPTIONS, recommendCombatRole, defaultCombatRoleFor, type CombatRole } from "@/lib/combat-roles";
 import { getPokemonName, mascotTypes, getStaticSpriteUrl, getTypeAdvantageMultiplier } from "@/lib/mascot-data";
 import { PlayerDayGames, type PlayerDayGame } from "@/components/league/player-day-games";
+import { LeagueTeamAbilities } from "@/components/league/league-team-abilities";
+import { leagueAbilitiesLive } from "@/lib/abilities/schedule";
 import { TYPE_LABELS_PT } from "@/lib/mascot-data";
 
 // Monta os 3 jogos do dia do jogador (uma linha por rodada) na Liga Semanal.
@@ -1055,6 +1057,8 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
           );
         })()}
 
+        {selectedMascots.length > 0 && leagueAbilitiesLive(data.currentLeague.weekStart) && <LeagueTeamAbilities mascots={selectedMascots as any[]} onSaved={refresh} />}
+
         {/* Search + filter */}
         <div className="space-y-2">
           <div className="relative">
@@ -1278,6 +1282,12 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
                   );
                 })}
               </div>
+            )}
+            {hasTeam && leagueAbilitiesLive(data.currentLeague.weekStart) && (
+              <details>
+                <summary className="cursor-pointer text-xs font-bold text-fuchsia-300">✨ Habilidades do time</summary>
+                <div className="mt-2"><LeagueTeamAbilities mascots={mascotIds.map((id: string) => data.availableMascots.find((x: any) => x.id === id)).filter(Boolean) as any[]} onSaved={refresh} /></div>
+              </details>
             )}
             {isCleared && <p className="text-[10px] text-slate-500">Time limpo. O sistema usará auto-preenchimento no horário do combate, ou monte um novo time.</p>}
             {!hasTeam && !isCleared && <p className="text-[10px] text-slate-500">Clique "Montar" para selecionar mascotes. Sem time, o sistema usará auto-preenchimento.</p>}

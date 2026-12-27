@@ -117,9 +117,11 @@ export const getWeeklyHighlights = unstable_cache(async (leagueId: string) => {
                 const cap = maxHpOf.get(t.targetId) ?? Infinity;
                 hpTracker.set(t.targetId, Math.min(cap, (hpTracker.get(t.targetId) ?? 0) + t.damage));
             }
+            // Com habilidades o motor grava o HP certo: veneno, espinhos e cura própria não passam por `damage`.
+            if (t.action !== "ATTACK" && typeof t.targetHpAfter === "number") hpTracker.set(t.targetId, t.targetHpAfter);
             if (t.action === "ATTACK" && t.damage > 0) {
                 const prev = hpTracker.get(t.targetId) ?? 9999;
-                const newHp = prev - t.damage;
+                const newHp = t.targetHpAfter ?? prev - t.damage;
                 hpTracker.set(t.targetId, newHp);
                 // O Guardião absorve parte do golpe: o dano dele não aparece em `damage`, só no texto.
                 const guard = /Guardião (.+?) absorveu (\d+) de dano/.exec(t.effect ?? "");

@@ -27,6 +27,8 @@ export type TurnLog = {
   targetLevel?: number;
   action: "ATTACK" | "DEFEND" | "HEAL" | "ABILITY";
   damage: number;
+  /** HP do alvo gravado pelo motor (lutas com habilidades): vale mais que a conta por subtração. */
+  targetHpAfter?: number;
   multiplier: number;
   advantageApplied: boolean;
   typeStep?: number;
@@ -339,6 +341,10 @@ export function LeagueBattleReplayModal({
         // A cura recompõe a barra, mas nunca ressuscita um mascote.
         if (target && target.hp > 0) target.hp = Math.min(target.maxHp, target.hp + t.damage);
       }
+      if (typeof t.targetHpAfter === "number") {
+        const target = state.find(f => f.id === t.targetId);
+        if (target) target.hp = Math.min(target.maxHp, t.targetHpAfter);
+      }
       const absorption = getGuardianAbsorption(t);
       if (absorption) {
         const guardian = state.find(fighter => fighter.name === absorption.guardianName);
@@ -499,8 +505,8 @@ export function LeagueBattleReplayModal({
               <>
                 <p className="text-sm text-slate-300">
                   <span className="font-bold text-[#FFCB05]">{resolvedActorName}{current.actorLevel ? ` - Nv.${current.actorLevel}` : ""}</span>
-                  {current.action === "ATTACK" ? " atacou " : current.action === "HEAL" ? " curou " : " defendeu "}
-                  <span className="font-bold text-[#FFCB05]">{resolvedTargetName}{current.targetLevel ? ` - Nv.${current.targetLevel}` : ""}</span>
+                  {current.action === "ATTACK" ? " atacou " : current.action === "HEAL" ? " curou " : current.action === "ABILITY" ? " · habilidade" : " defendeu "}
+                  {current.action !== "ABILITY" && <span className="font-bold text-[#FFCB05]">{resolvedTargetName}{current.targetLevel ? ` - Nv.${current.targetLevel}` : ""}</span>}
                 </p>
                 {current.action === "ATTACK" && (() => {
                   const step = current.typeStep ?? (current.advantageApplied ? 1 : 0);
@@ -523,7 +529,7 @@ export function LeagueBattleReplayModal({
                     <span className="font-bold text-emerald-400">+{current.damage} HP</span>
                   </p>
                 )}
-                {current.effect && <EffectChips effect={current.effect} className="mt-1 justify-center" />}
+                {current.effect && <EffectChips effect={current.effect} className="mt-1 max-w-full justify-center [&_.truncate]:whitespace-normal" />}
               </>
             ) : finished ? (
               <div>

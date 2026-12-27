@@ -11,6 +11,7 @@ import { defaultCombatRoleFor, normalizeCombatRole } from "@/lib/combat-roles";
 import { canSelectTrainingStance } from "@/lib/training-journey-state";
 import { runLeagueCombat, toLeagueMascot } from "@/lib/league-combat";
 import { recordLeagueBattleProgress } from "@/lib/training-journeys";
+import { loadLeagueAbilities } from "@/lib/league-abilities";
 import { normalizeBattleDivision, validateBattleDivision, evaluateBattleTeam } from "@/lib/battle-divisions";
 import { swissPairSlot, type PairingPlayer } from "@/lib/league-pairing";
 import { MEGA_STONES } from "@/lib/mega-evolution";
@@ -221,6 +222,7 @@ export async function getRushDataAction() {
       personality: true,
       statForce: true, statAgility: true, statInstinct: true, statVitality: true, statCharisma: true, diseasedAt: true,
       megaEvolvedAt: true, megaEvolvedFromPokemonId: true, primaryTypeOverride: true, secondaryTypeOverride: true,
+      abilityChoice: true, abilityTypeChoice: true, hiddenAbilityUnlocked: true,
       stanceUnlocks: { select: { stanceKey: true } },
     },
   }) : [];
@@ -702,7 +704,7 @@ export async function adminRunRushDayAction(leagueId: string, battleDate: string
       const a = idsA.map((id, i) => toLeagueMascot(map.get(id)!, i + 1, rolesA[id]));
       const b = idsB.map((id, i) => toLeagueMascot(map.get(id)!, i + 1, rolesB[id]));
       const [bondsA, bondsB, opposingBondEffects] = await Promise.all([getTeamBondCombatContext(a.map((mascot) => mascot.id)), getTeamBondCombatContext(b.map((mascot) => mascot.id)), getOpposingBondCombatEffects(a.map((mascot) => mascot.id), b.map((mascot) => mascot.id))]);
-      const result = runLeagueCombat(a, b, null, [], [], { bondLinks: [...bondsA.links, ...bondsB.links], opposingBondEffects });
+      const result = runLeagueCombat(a, b, null, [], [], { abilities: await loadLeagueAbilities(league.weekStart, [a, b]), bondLinks: [...bondsA.links, ...bondsB.links], opposingBondEffects });
       if(repetition!=="UNRESTRICTED")for(const id of [...idsA,...idsB])globallyUsed.add(id);
       const winnerId = result.winner === "A" ? match.playerAId : result.winner === "B" ? match.playerBId : null;
       const loserId = winnerId ? (winnerId === match.playerAId ? match.playerBId : match.playerAId) : null;
