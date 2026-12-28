@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { JohtoRewardOpening } from "@/app/(app)/torneios/[slug]/admin/_components/johto-reward-opening";
+import { JOHTO_BOXES } from "@/lib/johto-reward-boxes";
 import { expToNextLevel } from "@/lib/mascot-data";
-import { expItemAmount } from "@/lib/pve-challenge/config";
+import { expItemAmount, pveBox } from "@/lib/pve-challenge/config";
 import type { getPveState } from "@/lib/pve-challenge/service";
 import { pveBuyBoxAction, pveBuyExpAction } from "../actions";
 import { ExpPicker } from "./exp-picker";
@@ -24,6 +26,8 @@ export function ShopPanel({
 }) {
   const [busy, start] = useTransition();
   const [buyTier, setBuyTier] = useState<number | null>(null);
+  const [opening, setOpening] = useState<ShopBox | null>(null);
+  const openingTier = opening && pveBox(opening.id)?.tier;
   const locked = !!state.run;
   const item = state.expItems.find((i) => i.tier === buyTier) ?? null;
   const done = (fn: () => Promise<void>) => start(async () => { await fn(); await onRefresh(); });
@@ -85,15 +89,27 @@ export function ShopPanel({
                   </li>
                 ))}
               </ul>
-              <button disabled={busy || locked || state.coins < b.cost} onClick={() => done(async () => {
-                const r = await pveBuyBoxAction(b.id);
-                notify(r.ok ? `Caixa aberta: ${r.data.map((x) => `${x.quantity}× ${x.label}`).join(", ") || "vazia"}` : r.error);
-              })} className="mt-auto w-full rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-black text-black disabled:opacity-35">Comprar e abrir · {b.cost} 🪙</button>
+              <button disabled={busy || locked || state.coins < b.cost} onClick={() => setOpening(b)} className="mt-auto w-full rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-black text-black disabled:opacity-35">Comprar e abrir · {b.cost} 🪙</button>
             </div>
           ))}
         </div>
         <p className="mt-3 text-[11px] text-slate-500">As moedas PvE são guardadas de um dia para o outro (sem validade); só o ganho diário é limitado.</p>
       </Panel>
+
+      {opening && openingTier && (
+        <JohtoRewardOpening
+          title={opening.name} message={opening.subtitle} color={JOHTO_BOXES[openingTier].color} tier={openingTier}
+          texts={{ eyebrow: "DESAFIOS PVE · LOJA", sealed: `Ao abrir, você gasta ${opening.cost.toLocaleString("pt-BR")} moedas PvE.`, summaryTitle: "Prêmios garantidos!" }}
+          loadRewards={async () => {
+            const r = await pveBuyBoxAction(opening.id);
+            if (!r.ok) throw new Error(r.error);
+            // O aviso na página fica como registro, mesmo que a janela seja fechada antes do fim.
+            notify(`Caixa aberta: ${r.data.map((x) => `${x.quantity}× ${x.label}`).join(", ") || "vazia"}`);
+            return r.data;
+          }}
+          onClose={() => { setOpening(null); void onRefresh(); }}
+        />
+      )}
     </div>
   );
 }

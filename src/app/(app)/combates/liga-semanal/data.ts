@@ -3,6 +3,7 @@ import { getChampionHighlights, getWeeklyHighlights } from "@/lib/weekly-league-
 import { prisma } from "@/lib/prisma";
 import { weeklyLeagueKey } from "@/lib/weekly-league-key";
 import { WEEKLY_MODIFIERS } from "./constants";
+import { findAutoEnrollPlayers, isAutoEnrollOff } from "./enrollment";
 import { getActiveWeeklyLeagueSabotage, getOrderStepUnlockState } from "@/lib/raid-event";
 import { getWeeklyTeamEditWindow } from "./team-edit-window";
 
@@ -33,7 +34,7 @@ async function ensureCurrentLeague() {
   try {
     return await prisma.$transaction(async (tx) => {
       const league = await tx.weeklyMascotLeague.create({ data: { weekKey, weekStart: monday, weekEnd: friday, status: "ACTIVE", modifierJson: { ...modifier, dailyDate: battleDate, dailyHistory: [modifier.id] } } });
-      const players = await tx.player.findMany({ where: { active: true, user: { role: { notIn: ["ADMIN", "SUPER_ADMIN"] }, status: "ACTIVE" } }, select: { id: true } });
+      const players = await findAutoEnrollPlayers(tx, now);
       if (players.length) await tx.weeklyMascotLeagueParticipant.createMany({ data: players.map((player) => ({ leagueId: league.id, playerId: player.id })), skipDuplicates: true });
       return league;
     });
@@ -55,10 +56,14 @@ export async function getLeaguePageData(playerId: string, displayName: string, a
   let opponentAnalyses: Record<string, any> = {};
   // Preferência de esconder resultados (spoiler) e partidas já reveladas pelo jogador.
   let hideResults = false;
+  let autoEnroll = true;
+  let casualMode = false;
   let revealedMatchIds: string[] = [];
   try {
-    const prefRow = await prisma.player.findUnique({ where: { id: playerId }, select: { hideLeagueResults: true } });
+    const prefRow = await prisma.player.findUnique({ where: { id: playerId }, select: { hideLeagueResults: true, notes: true, casualMode: true } });
     hideResults = prefRow?.hideLeagueResults ?? false;
+    autoEnroll = !isAutoEnrollOff(prefRow?.notes);
+    casualMode = prefRow?.casualMode ?? false;
   } catch {}
   let lastChampion: {
     playerName: string; weekKey: string; points: number; wins: number; losses: number;
@@ -390,6 +395,8 @@ export async function getLeaguePageData(playerId: string, displayName: string, a
     opponentAnalyses,
     lastChampion,
     hideResults,
+    autoEnroll,
+    casualMode,
     revealedMatchIds,
   };
 }

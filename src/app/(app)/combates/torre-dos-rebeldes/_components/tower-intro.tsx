@@ -1,4 +1,5 @@
 "use client";
+import { hasAccountSeen, markAccountSeen } from "@/app/(app)/_components/account-seen";
 
 import { useEffect, useState } from "react";
 
@@ -88,11 +89,11 @@ export function TowerIntro({ forceKey = 0 }: { forceKey?: number }) {
       setOpen(true);
       return;
     }
-    if (!localStorage.getItem("tower-intro-seen-v6")) setOpen(true);
+    hasAccountSeen("tower-intro-seen-v6").then((seen) => { if (!seen) setOpen(true); });
   }, [forceKey]);
   if (!open) return null;
   const close = () => {
-    localStorage.setItem("tower-intro-seen-v6", "1");
+    markAccountSeen("tower-intro-seen-v6");
     setOpen(false);
   };
   const current = pages[page];

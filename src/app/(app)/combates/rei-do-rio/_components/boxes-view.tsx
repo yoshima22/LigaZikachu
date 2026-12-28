@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { JohtoRewardOpening } from "@/app/(app)/torneios/[slug]/admin/_components/johto-reward-opening";
 import { PT, fmtPts } from "@/lib/rei-do-rio/config";
 import type { BoxesView } from "@/lib/rei-do-rio/wallet";
 import { ItemIcon } from "@/app/(app)/amigo-oculto/_components/package-ui";
@@ -9,13 +10,15 @@ import { Card, Empty, Skeleton, Title } from "./rei-ui";
 
 const TIER_RING = ["", "border-emerald-400/30", "border-sky-400/30", "border-sky-300/40", "border-fuchsia-400/30", "border-fuchsia-300/40", "border-amber-400/40", "border-amber-300/50", "border-amber-200/70"];
 
+const TIER_COLOR = ["#ffd273", "#34d399", "#38bdf8", "#7dd3fc", "#e879f9", "#f0abfc", "#fbbf24", "#fcd34d", "#fde68a"];
+
 // Caixas de recompensa: pontos do ranking acumulados entre as semanas viram saldo; cada caixa abre 1 vez e deixa escolher 1 de 3 opções.
 export function BoxesView({ onToast }: { onToast: (ok: boolean, text: string) => void }) {
   const [data, setData] = useState<BoxesView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [pick, setPick] = useState<Record<string, string>>({});
-  const [pending, start] = useTransition();
+  const [opening, setOpening] = useState<{ box: BoxesView["boxes"][number]; option: BoxesView["boxes"][number]["options"][number] } | null>(null);
 
   const load = useCallback(async () => {
     const r = await loadBoxesAction();
@@ -28,14 +31,10 @@ export function BoxesView({ onToast }: { onToast: (ok: boolean, text: string) =>
   const boxes = [...data.boxes].sort((a, b) => b.cost - a.cost);
   const claimedN = boxes.filter((b) => b.claimed).length;
 
-  const claim = (boxKey: string, name: string) => {
-    const optionKey = pick[boxKey];
-    if (!optionKey) return onToast(false, "Escolha uma das 3 opções primeiro.");
-    start(async () => {
-      const r = await claimBoxAction(boxKey, optionKey);
-      onToast(r.ok, r.ok ? `🎁 ${name} resgatada! O prêmio está na sua Caixa de Presentes.` : r.error ?? "Não foi possível resgatar.");
-      await load();
-    });
+  const claim = (box: BoxesView["boxes"][number]) => {
+    const option = box.options.find((o) => o.key === pick[box.key]);
+    if (!option) return onToast(false, "Escolha uma das 3 opções primeiro.");
+    setOpening({ box, option });
   };
 
   return (
@@ -93,13 +92,34 @@ export function BoxesView({ onToast }: { onToast: (ok: boolean, text: string) =>
                       </label>
                     );
                   })}
-                  {!b.claimed && <button disabled={!can || pending || !pick[b.key]} onClick={() => claim(b.key, b.name)} className="w-full rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-black text-slate-900 hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40">{can ? (pick[b.key] ? `Resgatar por ${b.cost.toLocaleString("pt-BR")} pontos` : "Escolha 1 dos 3 prêmios") : "Pontos insuficientes"}</button>}
+                  {!b.claimed && <button disabled={!can || !pick[b.key]} onClick={() => claim(b)} className="w-full rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-black text-slate-900 hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40">{can ? (pick[b.key] ? `Resgatar por ${b.cost.toLocaleString("pt-BR")} pontos` : "Escolha 1 dos 3 prêmios") : "Pontos insuficientes"}</button>}
                 </div>
               )}
             </div>
           );
         })}
       </div>
+
+      {opening && (
+        <JohtoRewardOpening
+          title={`${opening.box.emoji} ${opening.box.name}`} message={`Sua escolha: ${opening.option.label}`} color={TIER_COLOR[opening.box.tier] ?? "#ffd273"}
+          tier={opening.box.tier >= 7 ? "special" : opening.box.tier >= 4 ? "rare" : "common"}
+          texts={{
+            eyebrow: "REI DO RIO · RECOMPENSAS",
+            sealed: `Ao abrir, você gasta ${opening.box.cost.toLocaleString("pt-BR")} pontos. Cada caixa só pode ser resgatada uma vez.`,
+            summaryTitle: "Um prêmio digno da realeza!",
+            note: "Os prêmios estão na sua Caixa de Presentes. Passe lá para retirar.",
+          }}
+          loadRewards={async () => {
+            const { box, option } = opening;
+            const r = await claimBoxAction(box.key, option.key);
+            if (!r.ok) throw new Error(r.error ?? "Não foi possível resgatar.");
+            onToast(true, `🎁 ${box.name} resgatada! O prêmio está na sua Caixa de Presentes.`);
+            return option.items.map((i) => ({ id: i.name, label: i.name, kind: i.egg ? "egg" as const : "cosmetic" as const, quantity: i.qty, icon: <ItemIcon item={i} size={48} /> }));
+          }}
+          onClose={() => { setOpening(null); void load(); }}
+        />
+      )}
     </div>
   );
 }

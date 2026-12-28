@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { Fragment, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, GripVertical, Loader2, Search, Sparkles, X, Zap } from "lucide-react";
 import { useMascotBuffAction, useLuckyEggAction, useWeaknessPolicyAction, usePicnicBasketAction, useNeutralizationZoneAction, useVacationTicketAction, useXpShareAction, removeXpShareAction, useRainbowFeatherAction, useMegaStoneAction, useMegaReverterAction, useAbilityTmAction, searchOwnedMascotsForItemAction } from "../actions";
 import { MEGA_FORM_IDS, getMegaStoneByType, isMegaStoneType } from "@/lib/mega-evolution";
-import { PERSONALITY_LABEL, PERSONALITY_DESCRIPTION, getMascotStatusGrowthMultiplier, shortMascotCode } from "@/lib/mascot-data";
+import { PERSONALITY_LABEL, PERSONALITY_DESCRIPTION, getMascotStatusGrowthMultiplier } from "@/lib/mascot-data";
+import type { PlayerSpritePreferences } from "@/lib/sprite-preferences";
+import { ITEM_GROUPS, itemGroup, organizeItems, type ItemGroupKey } from "./item-groups";
+import { MascotCode, MascotSprite, MascotTargetDetails, type MascotTarget } from "./mascot-target";
 import { FRESH_WATER_IMAGE } from "@/lib/item-image-assets";
 import { getAbilityTmDef, readAbilityTmKey } from "@/lib/abilities/tm";
 
@@ -20,16 +23,7 @@ interface BuffItem {
   description?: string; imageUrl?: string;
   metadata?: { eggTier?: string; adminLabOriginOverride?: boolean; commonSpeciesOnly?: boolean; kind?: string; abilityKey?: string } | null;
 }
-interface MascotOption {
-  id: string; name: string; pokemonId: number; level: number; isEquipped: boolean; isFavorite: boolean;
-  arenaState?: string;
-  restingUntil?: Date | string | null;
-  hatchedFromEggType?: string | null; hatchedFromEggOrigin?: string | null;
-  proteinDoses?: number;
-  activeBuffTypes?: string[];
-  diseasedAt?: Date | string | null;
-  hiddenAbilityUnlocked?: boolean;
-}
+type MascotOption = MascotTarget;
 
 type RainbowFeatherSnapshot = {
   name: string;
@@ -112,9 +106,10 @@ interface Props {
   proteinDoses?: Record<string, number>;
   /** mascotId → buffs ativos (para detectar sobreposição de EXP_BOOST) */
   activeBuffsByMascot?: Record<string, string[]>;
+  spritePreferences?: PlayerSpritePreferences | null;
 }
 
-export function BuffPanel({ buffs, mascots, proteinDoses = {}, activeBuffsByMascot = {} }: Props) {
+export function BuffPanel({ buffs, mascots, proteinDoses = {}, activeBuffsByMascot = {}, spritePreferences }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   // Erro fixo na tela (além do toast): nada de falha silenciosa ao usar um item.
@@ -129,10 +124,9 @@ export function BuffPanel({ buffs, mascots, proteinDoses = {}, activeBuffsByMasc
   const [search, setSearch] = useState("");
   const [results, setResults] = useState<MascotOption[]>([]);
   const [searching, setSearching] = useState(false);
-  const [showResults, setShowResults] = useState(false);
   const [mascotPage, setMascotPage] = useState(0);
   const searchSeq = useRef(0);
-  const comboRef = useRef<HTMLDivElement | null>(null);
+  const useDialog = useRef<HTMLDialogElement | null>(null);
 
   useEffect(() => {
     const q = search.trim();
@@ -150,17 +144,15 @@ export function BuffPanel({ buffs, mascots, proteinDoses = {}, activeBuffsByMasc
     return () => window.clearTimeout(timer);
   }, [search]);
 
-  // Fecha o dropdown de busca ao clicar fora dele.
+  // Janela de uso do item (dialog nativo: prende o foco e fecha com Esc).
+  const usingItem = selectedBuff !== "";
   useEffect(() => {
-    if (!showResults) return;
-    const onDocPointerDown = (e: PointerEvent) => {
-      if (comboRef.current && !comboRef.current.contains(e.target as Node)) setShowResults(false);
-    };
-    document.addEventListener("pointerdown", onDocPointerDown);
-    return () => document.removeEventListener("pointerdown", onDocPointerDown);
-  }, [showResults]);
+    const el = useDialog.current;
+    if (usingItem && el && !el.open) el.showModal();
+    if (!usingItem && el?.open) el.close();
+  }, [usingItem]);
 
-  // Se o item selecionado acabou (saiu do inventário), esconde a barra de uso.
+  // Se o item selecionado acabou (saiu do inventário), fecha a janela de uso.
   useEffect(() => {
     if (selectedBuff && !buffs.some((b) => b.id === selectedBuff)) {
       setSelectedBuff("");
@@ -168,17 +160,21 @@ export function BuffPanel({ buffs, mascots, proteinDoses = {}, activeBuffsByMasc
       setSelectedMascotObj(null);
       setSearch("");
       setResults([]);
-      setShowResults(false);
     }
   }, [buffs, selectedBuff]);
 
   // ── Reorganização de itens (ordem manual + drag-and-drop) com paginação ──────
   const ITEMS_PER_PAGE = 12;
   const ORDER_STORAGE_KEY = "mascot-item-order-v1";
+  const MODE_STORAGE_KEY = "mascot-item-order-mode-v1";
   const [itemOrder, setItemOrder] = useState<string[]>([]);
   const [reorderMode, setReorderMode] = useState(false);
   const [itemQuery, setItemQuery] = useState("");
   const [page, setPage] = useState(0);
+  // Automática até o jogador salvar uma ordem manual ou escolher outra opção.
+  const [autoOrder, setAutoOrder] = useState(true);
+  // Categorias filtradas, na ordem em que foram tocadas: essa ordem manda na lista enquanto o filtro estiver ativo.
+  const [groupFilter, setGroupFilter] = useState<ItemGroupKey[]>([]);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
 
@@ -186,12 +182,24 @@ export function BuffPanel({ buffs, mascots, proteinDoses = {}, activeBuffsByMasc
     try {
       const raw = localStorage.getItem(ORDER_STORAGE_KEY);
       if (raw) setItemOrder(JSON.parse(raw) as string[]);
+      const mode = localStorage.getItem(MODE_STORAGE_KEY);
+      setAutoOrder(mode ? mode === "auto" : !raw);
     } catch { /* ignora armazenamento indisponível */ }
   }, []);
 
   const persistOrder = (ids: string[]) => {
     setItemOrder(ids);
     try { localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(ids)); } catch { /* ignora */ }
+  };
+
+  const changeMode = (auto: boolean) => {
+    setAutoOrder(auto);
+    setPage(0);
+    try { localStorage.setItem(MODE_STORAGE_KEY, auto ? "auto" : "manual"); } catch { /* ignora */ }
+  };
+  const toggleGroup = (key: ItemGroupKey) => {
+    setGroupFilter((prev) => prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]);
+    setPage(0);
   };
 
   if (buffs.length === 0) return null;
@@ -287,19 +295,18 @@ export function BuffPanel({ buffs, mascots, proteinDoses = {}, activeBuffsByMasc
   })();
   const mascotHasExpBoost = selectedMascotActiveBuffs.includes("EXP_BOOST");
 
+  const closeUse = () => { if (pending) return; searchSeq.current += 1; setSelectedBuff(""); clearMascot(); setInlineError(null); };
   const pickMascot = (mascot: MascotOption) => {
     setSelectedMascot(mascot.id);
     setSelectedMascotObj(mascot);
     setSearch("");
     setResults([]);
-    setShowResults(false);
   };
   const clearMascot = () => {
     setSelectedMascot("");
     setSelectedMascotObj(null);
     setSearch("");
     setResults([]);
-    setShowResults(false);
   };
 
   // Ordena os itens conforme a ordem salva; itens novos entram no fim.
@@ -316,9 +323,16 @@ export function BuffPanel({ buffs, mascots, proteinDoses = {}, activeBuffsByMasc
   })();
   // Busca nos itens (nome/descrição). Em "Reorganizar" a lista completa é usada para não bagunçar a ordem.
   const nq = itemQuery.trim().normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  // Filtro cujo último item acabou deixa de valer sozinho.
+  const availableGroups = ITEM_GROUPS
+    .map((g) => ({ ...g, count: buffs.filter((b) => itemGroup(b) === g.key).length }))
+    .filter((g) => g.count > 0);
+  const activeGroups = groupFilter.filter((key) => availableGroups.some((g) => g.key === key));
+  const grouped = !reorderMode && (activeGroups.length > 0 || autoOrder);
+  const listedBuffs = grouped ? organizeItems(buffs, activeGroups) : orderedBuffs;
   const visibleBuffs = reorderMode || !nq
-    ? orderedBuffs
-    : orderedBuffs.filter((b) => `${b.name} ${b.description ?? ""}`.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().includes(nq));
+    ? listedBuffs
+    : listedBuffs.filter((b) => `${b.name} ${b.description ?? ""}`.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().includes(nq));
   const totalPages = Math.max(1, Math.ceil(visibleBuffs.length / ITEMS_PER_PAGE));
   const safePage = Math.min(page, totalPages - 1);
   const pageStart = safePage * ITEMS_PER_PAGE;
@@ -473,7 +487,6 @@ export function BuffPanel({ buffs, mascots, proteinDoses = {}, activeBuffsByMasc
         setSelectedMascotObj(null);
         setSearch("");
         setResults([]);
-        setShowResults(false);
         setMascotPage(0);
         // A Pena mantém o painel montado para exibir o comparativo. O card é
         // recarregado ao fechar o modal; outros itens continuam atualizando já.
@@ -489,15 +502,29 @@ export function BuffPanel({ buffs, mascots, proteinDoses = {}, activeBuffsByMasc
         <h2 className="font-semibold text-slate-200">Itens Especiais</h2>
         <span className="text-xs text-slate-500">— use em seus mascotes</span>
         {orderedBuffs.length > 1 && (
-          <button
-            type="button"
-            onClick={() => { setReorderMode((v) => !v); setDraggingId(null); }}
-            className={`ml-auto rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-              reorderMode ? "border-[#FFCB05]/50 bg-[#FFCB05]/15 text-[#FFCB05]" : "border-border text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            {reorderMode ? "Concluir" : "Reorganizar"}
-          </button>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {!reorderMode && (
+              <div role="group" aria-label="Ordem dos itens" className="flex overflow-hidden rounded-lg border border-border text-[11px] font-semibold">
+                {[true, false].map((auto) => (
+                  <button key={String(auto)} type="button" aria-pressed={autoOrder === auto} onClick={() => changeMode(auto)}
+                    className={`px-2.5 py-1 transition-colors ${autoOrder === auto ? "bg-[#FFCB05]/20 text-[#FFCB05]" : "text-slate-400 hover:text-slate-200"}`}>
+                    {auto ? "Automática" : "Manual"}
+                  </button>
+                ))}
+              </div>
+            )}
+            {(!autoOrder || reorderMode) && (
+              <button
+                type="button"
+                onClick={() => { setReorderMode((v) => !v); setDraggingId(null); setGroupFilter([]); setPage(0); }}
+                className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  reorderMode ? "border-[#FFCB05]/50 bg-[#FFCB05]/15 text-[#FFCB05]" : "border-border text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                {reorderMode ? "Concluir" : "Reorganizar"}
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -512,6 +539,27 @@ export function BuffPanel({ buffs, mascots, proteinDoses = {}, activeBuffsByMasc
             className="w-full bg-transparent text-sm text-slate-200 outline-none placeholder:text-slate-600"
           />
         </label>
+      )}
+      {!reorderMode && availableGroups.length > 1 && (
+        <div className="space-y-1.5">
+          <div role="group" aria-label="Filtrar por tipo de item" className="flex flex-wrap gap-1.5">
+            <button type="button" aria-pressed={activeGroups.length === 0} onClick={() => { setGroupFilter([]); setPage(0); }}
+              className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${activeGroups.length === 0 ? "border-[#FFCB05]/60 bg-[#FFCB05]/15 text-[#FFCB05]" : "border-border text-slate-400 hover:text-slate-200"}`}>
+              Todos
+            </button>
+            {availableGroups.map((g) => {
+              const position = activeGroups.indexOf(g.key);
+              return (
+                <button key={g.key} type="button" aria-pressed={position >= 0} onClick={() => toggleGroup(g.key)}
+                  className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${position >= 0 ? "border-[#FFCB05]/60 bg-[#FFCB05]/15 text-[#FFCB05]" : "border-border text-slate-400 hover:text-slate-200"}`}>
+                  {position >= 0 && <b className="grid h-4 w-4 place-items-center rounded-full bg-[#FFCB05] text-[9px] text-slate-950">{position + 1}</b>}
+                  {g.emoji} {g.label} <span className="opacity-60">{g.count}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[10px] text-slate-500">Toque em mais de um tipo para montar a ordem: o primeiro que você tocar aparece primeiro.</p>
+        </div>
       )}
       {!reorderMode && nq && visibleBuffs.length === 0 && <p className="text-xs text-slate-500">Nenhum item encontrado.</p>}
 
@@ -566,12 +614,16 @@ export function BuffPanel({ buffs, mascots, proteinDoses = {}, activeBuffsByMasc
       ) : (
       /* Lista de buffs disponíveis (paginada) */
       <div className="grid gap-2 sm:grid-cols-2">
-        {pageBuffs.map(buff => {
+        {pageBuffs.map((buff, index) => {
+          const group = grouped ? ITEM_GROUPS.find((g) => g.key === itemGroup(buff)) : null;
+          const startsGroup = group && (index === 0 || itemGroup(pageBuffs[index - 1]) !== group.key);
           const emoji = BUFF_EMOJI[buff.type] ?? (isMegaStoneType(buff.type) ? "🔮" : "✨");
           const isThisProtein = buff.type === "MASCOT_BUFF_STAT";
           const areas = EXP_BUFF_AREAS[buff.type];
           return (
-            <button key={buff.id} type="button"
+            <Fragment key={buff.id}>
+            {startsGroup && <h3 className="mt-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 sm:col-span-2">{group.emoji} {group.label}</h3>}
+            <button type="button"
               onClick={() => {
                 setSelectedBuff(buff.id);
                 clearMascot();
@@ -616,29 +668,10 @@ export function BuffPanel({ buffs, mascots, proteinDoses = {}, activeBuffsByMasc
                     ))}
                   </div>
                 )}
-
-                {/* Indicador de limite da Proteína Zika */}
-                {isThisProtein && (
-                  <div className="mt-1.5 flex items-center gap-1.5">
-                    <div className="flex gap-1">
-                      {Array.from({ length: PROTEIN_LIMIT }).map((_, i) => (
-                        <div
-                          key={i}
-                          className={`h-2 w-4 rounded-full ${
-                            i < selectedMascotDoses ? "bg-green-400" : "bg-slate-700"
-                          }`}
-                        />
-                      ))}
-                    </div>
-                    <span className={`text-[9px] font-semibold ${proteinFull ? "text-red-400" : "text-slate-400"}`}>
-                      {selectedMascotDoses}/{PROTEIN_LIMIT} doses
-                      {selectedMascot ? "" : " (selecione mascote)"}
-                    </span>
-                    {proteinFull && <span className="text-[9px] text-red-400 font-bold">MÁXIMO</span>}
-                  </div>
-                )}
+                {isThisProtein && <p className="mt-1 text-[9px] font-semibold text-slate-400">Até {PROTEIN_LIMIT} doses por mascote</p>}
               </div>
             </button>
+            </Fragment>
           );
         })}
       </div>
@@ -667,148 +700,128 @@ export function BuffPanel({ buffs, mascots, proteinDoses = {}, activeBuffsByMasc
         </div>
       )}
 
-      {/* Alerta quando proteína selecionada e limite chegou */}
-      {isProtein && selectedMascot && proteinFull && (
-        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
-          Este mascote já recebeu {PROTEIN_LIMIT} doses de Proteína Zika — limite máximo atingido.
-        </div>
-      )}
-
-      {/* Alerta de substituição de EXP_BOOST */}
-      {isExpBuff && selectedMascot && mascotHasExpBoost && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300 flex items-start gap-2">
-          <span className="shrink-0">⚠️</span>
-          <span>Este mascote já tem uma <strong>Vitamina Elétrica</strong> ativa. Usar outra irá remover o buff atual e aplicar um novo no lugar.</span>
-        </div>
-      )}
-
-      {/* Seletor de mascote + botão */}
-      {selectedBuff && (
-        <div className="flex flex-wrap items-center gap-3">
-          {selectedBuffItem && PLAYER_LEVEL_ITEMS.has(selectedBuffItem.type) ? (
-            <p className="text-xs text-slate-400">{selectedBuffItem.type === "NEUTRALIZATION_ZONE" ? "Protege toda a sua conta do PvP da Arena Z por 1h. Uso: 1 vez por dia (reinicia à meia-noite, horário de Brasília)." : "Aplica-se automaticamente à Equipe Favorita, com até 6 mascotes livres."}</p>
-          ) : selectedMascotObj ? (
-            <div className="flex items-center gap-2 rounded-xl border border-[#FFCB05]/40 bg-[#FFCB05]/10 px-3 py-2 text-xs text-slate-100">
-              <span className="font-semibold">{selectedMascotObj.name}</span>
-              <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-[#FFCB05]">#{shortMascotCode(selectedMascotObj.id)}</span>
-              <span className="text-[10px] text-slate-400">
-                Nv.{selectedMascotObj.level}{selectedMascotObj.isEquipped ? " · ★ Companheiro" : selectedMascotObj.isFavorite ? " · ☆ Favorito" : ""}
-              </span>
-              <button type="button" onClick={clearMascot} aria-label="Trocar mascote" className="ml-1 rounded-full p-0.5 text-slate-400 hover:text-white">
-                <X size={13} />
-              </button>
-            </div>
-          ) : (
-          <div ref={comboRef} className="relative w-full max-w-xs">
-            <Search size={12} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
-            <input
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setShowResults(true); }}
-              onFocus={() => setShowResults(true)}
-              onKeyDown={(e) => { if (e.key === "Escape") { setShowResults(false); (e.currentTarget as HTMLInputElement).blur(); } }}
-              placeholder="Buscar mascote por nome ou código…"
-              className="w-full rounded-xl border border-border bg-slate-900 py-2 pl-7 pr-8 text-xs text-slate-200 outline-none placeholder:text-slate-600 focus:border-[#FFCB05]"
-            />
-            {searching ? (
-              <Loader2 size={12} className="absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-slate-500" />
-            ) : search ? (
-              <button type="button" onClick={() => { setSearch(""); setShowResults(false); }} aria-label="Limpar busca" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-500 hover:text-slate-200">
-                <X size={13} />
-              </button>
-            ) : null}
-            {showResults && (
-              <div className="absolute z-30 mt-1 w-full overflow-hidden rounded-xl border border-border bg-slate-950 shadow-xl">
-                <div className="max-h-64 overflow-y-auto">
-                  {mascotOptions.length === 0 ? (
-                    <p className="px-3 py-2 text-[11px] text-slate-500">{searching ? "Buscando…" : "Nenhum mascote encontrado."}</p>
-                  ) : pagedMascotOptions.map((m) => {
-                    const doses = isProtein ? (m.proteinDoses ?? 0) : 0;
-                    const maxed = isProtein && doses >= PROTEIN_LIMIT;
-                    const hasBoost = isExpBuff && (m.activeBuffTypes ?? []).includes("EXP_BOOST");
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        disabled={maxed}
-                        onClick={() => pickMascot(m)}
-                        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs text-slate-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <span className="min-w-0 truncate">
-                          {m.name}
-                          <span className="ml-1.5 font-mono text-[10px] text-[#FFCB05]">#{shortMascotCode(m.id)}</span>
-                          <span className="ml-1 text-[10px] text-slate-500">Nv.{m.level}{m.isEquipped ? " · ★" : m.isFavorite ? " · ☆" : ""}</span>
-                        </span>
-                        <span className="shrink-0 text-[9px] text-slate-500">
-                          {isProtein && doses > 0 ? `${doses}/${PROTEIN_LIMIT}` : ""}{maxed ? " MÁX" : ""}{hasBoost ? " ⚡" : ""}
-                        </span>
-                      </button>
-                    );
-                  })}
+      {/* Janela de uso: escolha do mascote alvo, detalhes, avisos e confirmação */}
+      {selectedBuffItem && (() => {
+        const playerLevel = PLAYER_LEVEL_ITEMS.has(selectedBuffItem.type);
+        const itemEmoji = BUFF_EMOJI[selectedBuffItem.type] ?? (isMegaStone ? "🔮" : "✨");
+        return (
+          <dialog
+            ref={useDialog}
+            aria-labelledby="use-item-title"
+            onCancel={(e) => { e.preventDefault(); closeUse(); }}
+            onClick={(e) => { if (e.target === e.currentTarget) closeUse(); }}
+            style={{ margin: "auto" }}
+            className="max-h-[92dvh] w-[min(640px,calc(100vw-16px))] overflow-hidden rounded-3xl border border-[#FFCB05]/30 bg-slate-950 p-0 text-slate-200 shadow-2xl backdrop:bg-black/80 backdrop:backdrop-blur-sm"
+          >
+            <div className="flex max-h-[92dvh] flex-col">
+              <header className="flex items-start gap-3 border-b border-border bg-slate-900/60 p-4">
+                {selectedBuffItem.imageUrl
+                  // eslint-disable-next-line @next/next/no-img-element
+                  ? <img src={selectedBuffItem.imageUrl} alt="" className="h-12 w-12 shrink-0 object-contain" />
+                  : <span className="text-4xl">{itemEmoji}</span>}
+                <div className="min-w-0 flex-1">
+                  <h3 id="use-item-title" className="text-base font-black text-white">{selectedBuffItem.name} <span className="text-xs font-bold text-[#FFCB05]">×{selectedBuffItem.quantity}</span></h3>
+                  {selectedBuffItem.bound && <p className="text-[10px] font-bold text-cyan-200">🔒 Vinculado à conta</p>}
+                  {selectedBuffItem.description && <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">{selectedBuffItem.description}</p>}
                 </div>
-                {mascotTotalPages > 1 && (
-                  <div className="flex items-center justify-between gap-2 border-t border-border bg-slate-950 px-2 py-1.5">
-                    <button type="button" disabled={mascotSafePage <= 0} onClick={() => setMascotPage(mascotSafePage - 1)} className="flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] text-slate-400 hover:text-slate-200 disabled:opacity-40">
-                      <ChevronLeft size={11} /> Anterior
-                    </button>
-                    <span className="text-[10px] text-slate-500">{mascotSafePage + 1}/{mascotTotalPages}</span>
-                    <button type="button" disabled={mascotSafePage >= mascotTotalPages - 1} onClick={() => setMascotPage(mascotSafePage + 1)} className="flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] text-slate-400 hover:text-slate-200 disabled:opacity-40">
-                      Próxima <ChevronRight size={11} />
-                    </button>
-                  </div>
+                <button type="button" disabled={pending} onClick={closeUse} aria-label="Fechar" className="rounded-full border border-slate-700 p-1.5 text-slate-400 hover:text-white disabled:opacity-40"><X size={16} /></button>
+              </header>
+
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+                {playerLevel ? (
+                  <p className="text-sm leading-relaxed text-slate-300">{selectedBuffItem.type === "NEUTRALIZATION_ZONE" ? "Protege toda a sua conta do PvP da Arena Z por 1h. Uso: 1 vez por dia (reinicia à meia-noite, horário de Brasília)." : "Aplica-se automaticamente à Equipe Favorita, com até 6 mascotes livres."}</p>
+                ) : selectedMascotObj ? (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Mascote escolhido</p>
+                      <button type="button" disabled={pending} onClick={clearMascot} className="text-xs font-semibold text-[#FFCB05] hover:underline disabled:opacity-40">Trocar mascote</button>
+                    </div>
+                    <MascotTargetDetails mascot={selectedMascotObj} spritePreferences={spritePreferences} />
+                  </>
+                ) : (
+                  <>
+                    <div className="relative">
+                      <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                      <input
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        aria-label="Buscar mascote por nome ou código"
+                        placeholder="Buscar mascote por nome ou código…"
+                        className="w-full rounded-xl border border-border bg-slate-900 py-2.5 pl-9 pr-9 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-[#FFCB05]"
+                      />
+                      {searching ? <Loader2 size={14} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-slate-500" />
+                        : search && <button type="button" onClick={() => setSearch("")} aria-label="Limpar busca" className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-500 hover:text-slate-200"><X size={14} /></button>}
+                    </div>
+                    {!search.trim() && <p className="text-[11px] text-slate-500">{isWeaknessPolicy ? "Mostrando os mascotes feridos ou em repouso, incluindo os do banco." : "Mostrando seus favoritos compatíveis. Busque para encontrar os mascotes do banco."}</p>}
+                    {mascotOptions.length === 0 ? (
+                      <p className="rounded-xl border border-dashed border-slate-700 p-6 text-center text-xs text-slate-400">
+                        {searching ? "Buscando…" : isWeaknessPolicy && !search.trim() ? "Nenhum mascote ferido ou em repouso." : "Nenhum mascote compatível encontrado."}
+                      </p>
+                    ) : (
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        {pagedMascotOptions.map((m) => {
+                          const doses = isProtein ? (m.proteinDoses ?? 0) : 0;
+                          const maxed = isProtein && doses >= PROTEIN_LIMIT;
+                          const hasBoost = isExpBuff && (m.activeBuffTypes ?? []).includes("EXP_BOOST");
+                          return (
+                            <button key={m.id} type="button" disabled={maxed} onClick={() => pickMascot(m)}
+                              className="flex items-center gap-2 rounded-xl border border-border bg-slate-900/60 p-2 text-left hover:border-[#FFCB05]/60 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-col sm:text-center">
+                              <MascotSprite mascot={m} spritePreferences={spritePreferences} className="h-14 w-14" />
+                              <span className="min-w-0 flex-1 sm:w-full">
+                                <span className="block truncate text-xs font-bold text-white">{m.isEquipped ? "★ " : m.isFavorite ? "☆ " : ""}{m.name}</span>
+                                <span className="text-[10px] text-slate-400">Nv.{m.level} <MascotCode id={m.id} /></span>
+                                {(doses > 0 || hasBoost) && <span className="block text-[10px] font-semibold text-amber-300">{doses > 0 ? `💊 ${doses}/${PROTEIN_LIMIT}${maxed ? " máximo" : ""}` : "⚡ EXP ativo"}</span>}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {mascotTotalPages > 1 && (
+                      <div className="flex items-center justify-center gap-3 text-[11px]">
+                        <button type="button" disabled={mascotSafePage <= 0} onClick={() => setMascotPage(mascotSafePage - 1)} className="flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-slate-300 disabled:opacity-40"><ChevronLeft size={12} /> Anterior</button>
+                        <span className="text-slate-500">{mascotSafePage + 1} de {mascotTotalPages}</span>
+                        <button type="button" disabled={mascotSafePage >= mascotTotalPages - 1} onClick={() => setMascotPage(mascotSafePage + 1)} className="flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-slate-300 disabled:opacity-40">Próxima <ChevronRight size={12} /></button>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {isProtein && selectedMascot && selectedMascotDoses > 0 && (
+                  <p className={`rounded-xl border px-3 py-2 text-xs ${proteinFull ? "border-red-500/30 bg-red-500/10 text-red-300" : "border-amber-500/30 bg-amber-500/10 text-amber-300"}`}>
+                    💊 {selectedMascotDoses}/{PROTEIN_LIMIT} doses de Proteína Zika usadas neste mascote{proteinFull ? ": limite máximo atingido." : "."}
+                  </p>
+                )}
+                {isExpBuff && selectedMascot && mascotHasExpBoost && (
+                  <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">⚠️ Este mascote já tem uma <strong>Vitamina Elétrica</strong> ativa. Usar outra remove o buff atual e aplica um novo no lugar.</p>
+                )}
+                {isRainbowFeather && selectedMascot && (
+                  <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-300">⚠️ Irreversível: volta à forma básica e ao nível 1, com nova personalidade e novos atributos.</p>
+                )}
+                {isRainbowFeather && selectedMascot && featherWarning && (
+                  <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-300">⚠️ {featherWarning}</p>
+                )}
+                {(blockReason || inlineError) && (
+                  <p role="alert" className="rounded-xl border border-red-500/50 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-200">🚫 {blockReason ?? inlineError}</p>
                 )}
               </div>
-            )}
-          </div>
-          )}
 
-          {isWeaknessPolicy && mascotOptions.length === 0 && (
-            <p className="w-full text-xs text-slate-400">
-              Nenhum mascote ferido ou em repouso, incluindo os mascotes do banco.
-            </p>
-          )}
-
-          {/* Aviso de doses do mascote selecionado */}
-          {isProtein && selectedMascot && selectedMascotDoses > 0 && !proteinFull && (
-            <span className="text-[10px] text-amber-400 font-semibold">
-              💊 {selectedMascotDoses}/{PROTEIN_LIMIT} doses usadas neste mascote
-            </span>
-          )}
-
-          {selectedBuffItem?.type === "RAINBOW_FEATHER" && selectedMascot && (
-            <div className="w-full space-y-2">
-              <p className="text-[10px] text-red-400 font-semibold">
-                ⚠️ IRREVERSÍVEL — volta à forma básica e ao nível 1, ressorteando personalidade e atributos
-              </p>
-              {featherWarning && (
-                <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[10px] font-semibold text-amber-300">
-                  ⚠️ {featherWarning}
-                </p>
-              )}
+              <footer className="flex gap-2 border-t border-border bg-slate-900/60 p-4">
+                <button type="button" disabled={pending} onClick={closeUse} className="flex-1 rounded-xl border border-slate-600 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-40">Cancelar</button>
+                <button
+                  type="button"
+                  disabled={pending || (!playerLevel && !(selectedMascotObj && isEligible(selectedMascotObj))) || (isProtein && proteinFull)}
+                  onClick={handleUse}
+                  className="flex-1 rounded-xl bg-[#FFCB05] px-4 py-2.5 text-sm font-black text-[#1A1A2E] hover:bg-[#FFD700] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {pending ? "Usando…" : "Usar item ✨"}
+                </button>
+              </footer>
             </div>
-          )}
+          </dialog>
+        );
+      })()}
 
-          {(blockReason || inlineError) && (
-            <div role="alert" className="w-full rounded-xl border border-red-500/50 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-200">
-              <p>🚫 {blockReason ?? inlineError}</p>
-              {inlineError && !blockReason && <button type="button" onClick={() => setInlineError(null)} className="mt-1 text-[10px] text-red-300 underline">Dispensar</button>}
-            </div>
-          )}
-
-          <button
-            type="button"
-            disabled={
-              pending ||
-              (!selectedMascot && !PLAYER_LEVEL_ITEMS.has(selectedBuffItem?.type ?? "")) ||
-              (!PLAYER_LEVEL_ITEMS.has(selectedBuffItem?.type ?? "") && !(selectedMascotObj && isEligible(selectedMascotObj))) ||
-              (isProtein && proteinFull)
-            }
-            onClick={handleUse}
-            className="rounded-xl bg-[#FFCB05] px-4 py-2 text-xs font-bold text-[#1A1A2E] hover:bg-[#FFD700] disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            {pending ? "Usando…" : "Usar item ✨"}
-          </button>
-        </div>
-      )}
 
       {waterResult && (
         <div

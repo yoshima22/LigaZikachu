@@ -11,7 +11,7 @@ import type { Prisma } from "@prisma/client";
 import { getStandbyUntilFromNotes, setStandbyUntilInNotes } from "@/lib/account-standby";
 import { parseNotificationSettings } from "@/lib/notification-preferences";
 import { retireArenaTeam } from "@/lib/arena-z";
-import { uploadAvatarToStorage } from "@/lib/avatar-storage";
+import { adaptUploadedAvatar, createAvatarUploadUrl, uploadAvatarToStorage } from "@/lib/avatar-storage";
 import { parseBirthDateInput } from "@/lib/birthday";
 
 const MAX_WISHLIST_POKEMON = 9;
@@ -206,6 +206,58 @@ export async function setBirthDateAction(birthDate: string): Promise<{ ok: boole
   if (res.count === 0) return { ok: false, error: "Sua data de aniversário já foi definida e não pode ser alterada." };
   revalidatePath("/perfil");
   return { ok: true };
+}
+
+async function currentPlayerId() {
+  const user = await getSessionUser();
+  if (!user) return null;
+  const player = await prisma.player.findUnique({ where: { userId: user.id }, select: { id: true } });
+  return player ? { userId: user.id, playerId: player.id } : null;
+}
+
+// GIF/WebP: o navegador envia direto ao Storage por esta URL e depois chama adaptAvatarUploadAction.
+export async function createAvatarUploadAction(): Promise<{ url?: string; error?: string }> {
+  const me = await currentPlayerId();
+  if (!me) return { error: "Não autenticado." };
+  try {
+    return { url: await createAvatarUploadUrl(me.playerId) };
+  } catch (err) {
+    console.error("[Perfil] avatar signed url failed", { playerId: me.playerId, err });
+    return { error: "Não consegui preparar o envio. Tente novamente." };
+  }
+}
+
+export async function adaptAvatarUploadAction(): Promise<{ dataUrl?: string; error?: string }> {
+  const me = await currentPlayerId();
+  if (!me) return { error: "Não autenticado." };
+  try {
+    return { dataUrl: await adaptUploadedAvatar(me.playerId) };
+  } catch (err) {
+    console.error("[Perfil] avatar adapt failed", { playerId: me.playerId, err });
+    return { error: "Não consegui adaptar este arquivo. Tente um GIF mais curto ou outra imagem." };
+  }
+}
+
+export async function saveAvatarAction(dataUrl: string): Promise<{ avatarUrl?: string; error?: string }> {
+  const me = await currentPlayerId();
+  if (!me) return { error: "Não autenticado." };
+  if (typeof dataUrl !== "string" || dataUrl.length > 3_500_000 || !/^data:image\/(png|jpeg|webp);base64,/.test(dataUrl)) {
+    return { error: "Imagem inválida." };
+  }
+  try {
+    const avatarUrl = await uploadAvatarToStorage(me.playerId, dataUrl);
+    await prisma.$transaction([
+      prisma.player.update({ where: { id: me.playerId }, data: { avatarUrl } }),
+      prisma.user.update({ where: { id: me.userId }, data: { image: avatarUrl } }),
+    ]);
+    revalidatePath("/perfil");
+    revalidatePath("/dashboard");
+    revalidatePath(`/jogadores/${me.playerId}`);
+    return { avatarUrl };
+  } catch (err) {
+    console.error("[Perfil] avatar save failed", { playerId: me.playerId, err });
+    return { error: "Falha ao salvar a foto. Tente novamente." };
+  }
 }
 
 export async function updatePlayerProfile(input: z.infer<typeof updateProfileSchema>) {

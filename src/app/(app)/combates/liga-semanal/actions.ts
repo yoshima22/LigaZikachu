@@ -8,6 +8,7 @@ import { bumpRecap, leagueEffectCounts, type RecapDelta } from "@/lib/player-rec
 import { getAppSession, getSessionPlayer } from "@/lib/session";
 import { isAdmin } from "@/lib/auth/permissions";
 import { WEEKLY_MODIFIERS, LEAGUE_ITEMS, MIN_WEEKLY_LEAGUE_MASCOTS } from "./constants";
+import { activeWeeklyPlayerWhere, findAutoEnrollPlayers, findEligibleWeeklyPlayers, isAutoEnrollOff, setAutoEnrollInNotes } from "./enrollment";
 import { toLeagueMascot, runLeagueCombat } from "@/lib/league-combat";
 import { recordLeagueBattleProgress } from "@/lib/training-journeys";
 import { swissPairSlot } from "@/lib/league-pairing";
@@ -53,14 +54,6 @@ function getTodayBrt() {
 
 const PATH = "/combates/liga-semanal";
 const ADMIN_ROLES = new Set(["ADMIN", "SUPER_ADMIN"]);
-function activeWeeklyPlayerWhere(now = new Date()) {
-  return {
-    active: true,
-    casualMode: false,
-    user: { role: { notIn: [Role.ADMIN, Role.SUPER_ADMIN] }, status: UserStatus.ACTIVE },
-  };
-}
-
 type RoleRecommendMascot = {
   id: string;
   preferredCombatRole?: string | null;
@@ -111,16 +104,6 @@ function buildDivisionValidTeam<T extends MegaCandidate>(preferred: T[], fallbac
   return selected;
 }
 
-async function findActiveWeeklyPlayers(client: Pick<typeof prisma, "player">, now = new Date()) {
-  const players = await client.player.findMany({
-    where: activeWeeklyPlayerWhere(now),
-    select: { id: true, notes: true, _count: { select: { mascots: true } } },
-  });
-  return players
-    .filter((player) => !isStandbyActive(player.notes, now) && player._count.mascots >= MIN_WEEKLY_LEAGUE_MASCOTS)
-    .map((player) => ({ id: player.id }));
-}
-
 // ── Read action (client refresh) ──────────────────────────────────────────
 
 export async function getLeagueDataAction() {
@@ -154,7 +137,7 @@ export async function getLeagueDataAction() {
       const pf = await prisma.player.findUnique({ where: { id: player.id }, select: { active: true, casualMode: true, notes: true, user: { select: { role: true, status: true } } } });
       const eligible = Boolean(pf?.active) && !pf?.casualMode
         && pf?.user?.role !== Role.ADMIN && pf?.user?.role !== Role.SUPER_ADMIN
-        && pf?.user?.status === UserStatus.ACTIVE && !isStandbyActive(pf?.notes ?? null);
+        && pf?.user?.status === UserStatus.ACTIVE && !isStandbyActive(pf?.notes ?? null) && !isAutoEnrollOff(pf?.notes);
       if (eligible) {
         const mascotCount = await prisma.mascot.count({ where: { playerId: player.id } });
         if (mascotCount < MIN_WEEKLY_LEAGUE_MASCOTS) {
@@ -195,7 +178,7 @@ export async function createLeagueAction() {
         },
       });
 
-      const allPlayers = await findActiveWeeklyPlayers(tx);
+      const allPlayers = await findAutoEnrollPlayers(tx);
 
       for (const p of allPlayers) {
         await tx.weeklyMascotLeagueParticipant.create({
@@ -242,7 +225,7 @@ export async function startWeeklyLeagueNowAction() {
         const stored = (league.modifierJson ?? {}) as Record<string, unknown>;
         league = await tx.weeklyMascotLeague.update({ where: { id: league.id }, data: { status: "ACTIVE", modifierJson: stored.dailyDate === battleDate ? undefined : { ...modifier, dailyDate: battleDate, dailyHistory: [...(Array.isArray(stored.dailyHistory) ? stored.dailyHistory : []), modifier.id].slice(-5) }, updatedAt: new Date() } });
       }
-      const activePlayers = await findActiveWeeklyPlayers(tx);
+      const activePlayers = await findAutoEnrollPlayers(tx);
       if (activePlayers.length) await tx.weeklyMascotLeagueParticipant.createMany({ data: activePlayers.map((player) => ({ id: createId(), leagueId: league!.id, playerId: player.id, updatedAt: new Date() })), skipDuplicates: true });
       return { leagueId: league.id, participants: activePlayers.length, modifier: modifier.name };
     });
@@ -404,6 +387,22 @@ export async function purgeInactivePlayersAction(leagueId: string) {
   } catch (err) {
     return { error: `Erro: ${String(err).slice(0, 200)}` };
   }
+}
+
+// ── Inscrição automática (preferência do jogador) ─────────────────────────
+
+/** Vale para as próximas ligas: quem já está na liga atual continua nela até o fim. */
+export async function setAutoEnrollAction(enabled: boolean): Promise<{ ok: boolean; error?: string }> {
+  const session = await getAppSession();
+  if (!session?.user) return { ok: false, error: "Não autenticado." };
+  const me = await getSessionPlayer(session.user.id);
+  if (!me) return { ok: false, error: "Jogador não encontrado." };
+  const player = await prisma.player.findUniqueOrThrow({ where: { id: me.id }, select: { notes: true } });
+  // A condição em `notes` evita apagar uma anotação ou um standby gravado ao mesmo tempo.
+  const saved = await prisma.player.updateMany({ where: { id: me.id, notes: player.notes }, data: { notes: setAutoEnrollInNotes(player.notes, enabled === true) } });
+  if (saved.count === 0) return { ok: false, error: "Não foi possível salvar agora. Tente novamente." };
+  revalidatePath(PATH);
+  return { ok: true };
 }
 
 // ── Join league ───────────────────────────────────────────────────────────
@@ -1699,7 +1698,7 @@ export async function fullLeagueResetAction(leagueId: string) {
       });
 
       // Purge inactive/deleted players
-      const validPlayers = await findActiveWeeklyPlayers(tx);
+      const validPlayers = await findEligibleWeeklyPlayers(tx);
       const validIds = new Set(validPlayers.map(p => p.id));
       const participants = await tx.weeklyMascotLeagueParticipant.findMany({
         where: { leagueId }, select: { id: true, playerId: true },
@@ -2034,7 +2033,7 @@ export async function runWeeklyLeagueAutomation(automationSecret: string, nowIso
     const { weekStart, weekEnd } = getWeekBounds();
     league = await prisma.$transaction(async (tx) => {
       const created = await tx.weeklyMascotLeague.create({ data: { id: createId(), weekKey, weekStart, weekEnd, status: "REGISTRATION", updatedAt: now } });
-      const players = await findActiveWeeklyPlayers(tx, now);
+      const players = await findAutoEnrollPlayers(tx, now);
       if (players.length) await tx.weeklyMascotLeagueParticipant.createMany({ data: players.map((player) => ({ id: createId(), leagueId: created.id, playerId: player.id, updatedAt: now })), skipDuplicates: true });
       return created;
     });

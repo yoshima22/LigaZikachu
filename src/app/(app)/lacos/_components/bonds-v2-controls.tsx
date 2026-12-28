@@ -1,4 +1,5 @@
 "use client";
+import { hasAccountSeen, markAccountSeen } from "@/app/(app)/_components/account-seen";
 
 import {
   useEffect,
@@ -1539,10 +1540,10 @@ export function BondsTutorial() {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
   useEffect(() => {
-    if (!window.localStorage.getItem("lacos-v2-guia-visto")) setOpen(true);
+    hasAccountSeen("lacos-v2-guia-visto").then((seen) => { if (!seen) setOpen(true); });
   }, []);
   function close() {
-    window.localStorage.setItem("lacos-v2-guia-visto", "1");
+    markAccountSeen("lacos-v2-guia-visto");
     setOpen(false);
   }
   const pages = [

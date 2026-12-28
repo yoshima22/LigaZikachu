@@ -50,6 +50,13 @@ export function OccurrenceNoticeGate({ initialNotices }: { initialNotices: Occur
     setBusy(false);
   };
 
+  const confirmAll = async () => {
+    setBusy(true);
+    await Promise.all(queue.map((n) => acknowledgeOccurrenceNoticeAction(n.id, n.kind).catch(() => null)));
+    setQueue([]);
+    setBusy(false);
+  };
+
   const palette = isReturn
     ? { frame: "border-sky-300/40 shadow-[0_0_60px_rgba(125,211,252,0.18)]", bg: "from-[#0b1d2e] via-[#0e2a35] to-[#0b2230]", eyebrow: "text-sky-300", title: "text-emerald-200", tag: "border-emerald-300/40 bg-emerald-400/10 text-emerald-200", button: "bg-emerald-300 text-slate-950 hover:bg-emerald-200", fog: "rgba(110,231,183,0.14)" }
     : { frame: "border-violet-300/40 shadow-[0_0_60px_rgba(139,92,246,0.25)]", bg: "from-[#140f2b] via-[#101536] to-[#0b1026]", eyebrow: "text-violet-300", title: "text-amber-200", tag: "border-amber-300/40 bg-amber-400/10 text-amber-200", button: "bg-amber-300 text-slate-950 hover:bg-amber-200", fog: "rgba(167,139,250,0.18)" };
@@ -89,7 +96,7 @@ export function OccurrenceNoticeGate({ initialNotices }: { initialNotices: Occur
         <button onClick={confirm} disabled={busy} className={`mt-5 w-full rounded-xl px-4 py-3 text-xs font-black uppercase tracking-widest transition-colors disabled:opacity-60 ${palette.button}`}>
           {isReturn ? "Que bom que voltou!" : "Entendi..."}
         </button>
-        {queue.length > 1 && <p className="mt-2 text-[10px] text-slate-500">+{queue.length - 1} aviso(s) a seguir</p>}
+        {queue.length > 1 && <button type="button" onClick={confirmAll} disabled={busy} className="mt-3 text-xs text-slate-400 underline hover:text-slate-200 disabled:opacity-60">Fechar todos (mais {queue.length - 1} a seguir)</button>}
       </div>
     </div>
   );

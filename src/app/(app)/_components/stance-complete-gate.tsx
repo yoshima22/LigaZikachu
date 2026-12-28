@@ -2,17 +2,19 @@
 
 import { useEffect, useState } from "react";
 import { getMascotImageRendering, getPreferredSpriteUrl } from "@/lib/sprite-preferences";
+import { markAccountSeen, readAccountSeen } from "./account-seen";
 import { fetchStanceCompleteNoticesAction, type StanceCompleteNotice } from "./stance-complete-actions";
 
 const POLL_MS = 60_000;
 const KEY = "stance-complete-seen";
 const SPARKS = Array.from({ length: 18 }, (_, i) => ({ left: (i * 37) % 100, delay: (i % 6) * 0.35, dur: 2.4 + (i % 5) * 0.4, size: 4 + (i % 3) * 2 }));
 
-function readSeen(): string[] {
-  try { return JSON.parse(localStorage.getItem(KEY) ?? "[]"); } catch { return []; }
+async function readSeen(): Promise<string[]> {
+  const v = await readAccountSeen<string[]>(KEY);
+  return Array.isArray(v) ? v : [];
 }
-function markSeen(id: string) {
-  try { localStorage.setItem(KEY, JSON.stringify([...readSeen(), id].slice(-50))); } catch { /* sem storage: aparece de novo na próxima visita */ }
+async function markSeen(ids: string[]) {
+  markAccountSeen(KEY, [...new Set([...(await readSeen()), ...ids])].slice(-50));
 }
 
 /** Animação de tela cheia quando uma jornada de postura é concluída (todas as missões feitas). */
@@ -25,7 +27,7 @@ export function StanceCompleteGate() {
       if (document.visibilityState !== "visible" || Date.now() - lastAt < POLL_MS - 1_000) return;
       lastAt = Date.now();
       const fresh = await fetchStanceCompleteNoticesAction().catch(() => []);
-      const seen = new Set(readSeen());
+      const seen = new Set(await readSeen());
       setQueue((prev) => {
         const known = new Set(prev.map((n) => n.id));
         const added = fresh.filter((n) => !seen.has(n.id) && !known.has(n.id));
@@ -40,13 +42,14 @@ export function StanceCompleteGate() {
 
   const n = queue[0];
   if (!n) return null;
-  const close = () => { markSeen(n.id); setQueue((prev) => prev.slice(1)); };
+  const close = () => { markSeen([n.id]); setQueue((prev) => prev.slice(1)); };
+  const closeAll = () => { markSeen(queue.map((q) => q.id)); setQueue([]); };
 
-  return <StanceCompleteCard n={n} onClose={close} more={queue.length - 1} />;
+  return <StanceCompleteCard n={n} onClose={close} onCloseAll={closeAll} more={queue.length - 1} />;
 }
 
 /** Cartão da animação; exportado para o preview do admin. */
-export function StanceCompleteCard({ n, onClose, more = 0 }: { n: StanceCompleteNotice; onClose: () => void; more?: number }) {
+export function StanceCompleteCard({ n, onClose, onCloseAll, more = 0 }: { n: StanceCompleteNotice; onClose: () => void; onCloseAll?: () => void; more?: number }) {
   return (
     <div className="fixed inset-0 z-[125] flex items-center justify-center overflow-hidden bg-black/85 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
       <style>{`
@@ -77,7 +80,7 @@ export function StanceCompleteCard({ n, onClose, more = 0 }: { n: StanceComplete
         <p className="mt-1 text-sm text-slate-300">Todas as missões foram cumpridas. A postura já pode ser equipada.</p>
         {n.effect && <p className="mx-auto mt-3 rounded-xl border border-amber-300/30 bg-amber-400/10 px-3 py-2 text-xs leading-relaxed text-amber-100">{n.effect}</p>}
         <button onClick={onClose} className="mt-5 w-full rounded-xl bg-amber-300 px-4 py-3 text-xs font-black uppercase tracking-widest text-slate-950 transition-colors hover:bg-amber-200">Incrível!</button>
-        {more > 0 && <p className="mt-2 text-[10px] text-slate-500">+{more} conclusão(ões) a seguir</p>}
+        {more > 0 && <button type="button" onClick={onCloseAll} className="mt-3 text-xs text-slate-400 underline hover:text-slate-200">Fechar todas (mais {more} a seguir)</button>}
       </div>
     </div>
   );

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { activateAccountStandby, setCasualModeAction, updateOwnPassword, updatePlayerProfile } from "../actions";
+import { AvatarUploader } from "./avatar-uploader";
 import { readDesktopChatPreference, writeDesktopChatPreference } from "@/lib/desktop-chat-preference";
 
 interface EditProfileFormProps {
@@ -52,25 +53,6 @@ export function EditProfileForm({ player }: EditProfileFormProps) {
     setDesktopChatEnabled(enabled);
     writeDesktopChatPreference(enabled);
     toast.success(enabled ? "Chat lateral ativado neste computador." : "Chat lateral desativado neste computador.");
-  }
-
-  function handleAvatarFile(file?: File) {
-    if (!file) return;
-
-    if (!file.type.startsWith("image/")) {
-      toast.error("Escolha um arquivo de imagem.");
-      return;
-    }
-
-    if (file.size > 850_000) {
-      toast.error("A imagem precisa ter menos de 850 KB por enquanto.");
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => setAvatarUrl(String(reader.result));
-    reader.onerror = () => toast.error("Nao consegui carregar a imagem.");
-    reader.readAsDataURL(file);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -241,26 +223,13 @@ export function EditProfileForm({ player }: EditProfileFormProps) {
         <label className="mb-1.5 block text-xs font-medium uppercase tracking-widest text-slate-500">
           Foto de perfil
         </label>
-        <Input
-          type="file"
-          accept="image/*"
-          onChange={(event) => handleAvatarFile(event.target.files?.[0])}
-          className="mb-2"
-        />
+        <AvatarUploader currentUrl={avatarUrl} onSaved={(url) => { setAvatarUrl(url); router.refresh(); }} />
         <Input
           value={avatarUrl}
           onChange={(e) => setAvatarUrl(e.target.value)}
-          placeholder="Cole uma URL ou carregue uma imagem acima"
+          placeholder="Ou cole o endereço (URL) de uma imagem e salve as alterações"
           className="bg-slate-900/70 border-border text-slate-100"
         />
-        {avatarUrl && (
-          <img
-            src={avatarUrl}
-            alt="Preview"
-            className="mt-2 h-16 w-16 rounded-full object-cover border-2 border-[#FFCB05]/30"
-            onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
-          />
-        )}
       </div>
 
       <div className="space-y-3 rounded-2xl border border-border bg-slate-950/50 p-4">

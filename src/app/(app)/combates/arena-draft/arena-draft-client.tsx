@@ -1,4 +1,5 @@
 "use client";
+import { hasAccountSeen, markAccountSeen } from "@/app/(app)/_components/account-seen";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
@@ -204,8 +205,7 @@ export function ArenaDraftClient({
     presetPage * 5,
   );
   useEffect(() => {
-    if (window.localStorage.getItem("arena-draft-intro-v1") !== "seen")
-      setTutorialOpen(true);
+    hasAccountSeen("arena-draft-intro-v1").then((seen) => { if (!seen) setTutorialOpen(true); });
   }, []);
   useEffect(() => {
     const term = challengeQuery.trim();
@@ -247,7 +247,7 @@ export function ArenaDraftClient({
     return () => window.clearInterval(timer);
   }, [activeMatch?.id, activeMatch?.state, router]);
   const closeTutorial = () => {
-    window.localStorage.setItem("arena-draft-intro-v1", "seen");
+    markAccountSeen("arena-draft-intro-v1");
     setTutorialOpen(false);
   };
   const catalogPageSize = 24;

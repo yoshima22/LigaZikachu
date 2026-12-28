@@ -3,8 +3,8 @@ import { JOHTO_BOXES, type JohtoBoxTier } from "@/lib/johto-reward-boxes";
 import styles from "./johto-rewards.module.css";
 
 /** CSS/SVG art keeps the lid, light and box independently animatable. */
-export function JohtoBoxArt({ tier, opening = false, small = false }: { tier: JohtoBoxTier; opening?: boolean; small?: boolean }) {
-  const color = JOHTO_BOXES[tier].color;
+export function JohtoBoxArt({ tier, color: customColor, opening = false, small = false }: { tier: JohtoBoxTier; color?: string; opening?: boolean; small?: boolean }) {
+  const color = customColor ?? JOHTO_BOXES[tier].color;
   return (
     <div aria-hidden="true" className={`${styles.boxArt} ${opening ? styles.boxOpening : ""} ${small ? styles.smallArt : ""}`} style={{ "--johto-accent": color } as CSSProperties}>
       <div className={styles.boxHalo} />

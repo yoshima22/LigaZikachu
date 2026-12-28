@@ -182,6 +182,9 @@ async function fetchMascotPageData(playerId: string) {
         restingUntil: true,
         hatchedFromEggType: true,
         hatchedFromEggOrigin: true,
+        personality: true,
+        isShiny: true,
+        statForce: true, statAgility: true, statCharisma: true, statInstinct: true, statVitality: true,
       },
       orderBy: [{ arenaState: "asc" }, { level: "desc" }, { id: "asc" }],
     }),
@@ -236,16 +239,18 @@ async function fetchMascotPageData(playerId: string) {
     })),
   }));
 
-  const activeMascotBuffs = featuredIds.length > 0 ? await retryMascotLoad(() => prisma.mascotBuff.findMany({
-    where: { mascotId: { in: featuredIds }, expiresAt: { gt: new Date() } },
+  // Inclui os feridos/em repouso do banco: a janela de uso de item mostra o que cada um tem anexado.
+  const buffOwnerIds = [...new Set([...featuredIds, ...weaknessPolicyMascots.map((m) => m.id)])];
+  const activeMascotBuffs = buffOwnerIds.length > 0 ? await retryMascotLoad(() => prisma.mascotBuff.findMany({
+    where: { mascotId: { in: buffOwnerIds }, expiresAt: { gt: new Date() } },
     select: { mascotId: true, type: true, expiresAt: true },
   })).catch((error) => {
     console.error("[Mascotes] Falha ao carregar buffs ativos; usando fallback.", error);
     return [];
   }) : [];
-  const proteinBoostedMascots = featuredIds.length > 0 ? await retryMascotLoad(() => prisma.mascotBuff.groupBy({
+  const proteinBoostedMascots = buffOwnerIds.length > 0 ? await retryMascotLoad(() => prisma.mascotBuff.groupBy({
     by: ["mascotId"],
-    where: { type: "STAT_BOOST", mascotId: { in: featuredIds }, expiresAt: { gt: new Date("2090-01-01") } },
+    where: { type: "STAT_BOOST", mascotId: { in: buffOwnerIds }, expiresAt: { gt: new Date("2090-01-01") } },
     _count: { id: true },
   })).catch((error) => {
     console.error("[Mascotes] Falha ao carregar doses de proteina; usando fallback.", error);
@@ -471,7 +476,7 @@ export default async function MascotesPage() {
 
   return (
     <div className="space-y-8">
-      <EvolutionWatcher playerId={player.id} mascots={featuredMascots.map((m) => ({ id: m.id, pokemonId: m.pokemonId }))} />
+      <EvolutionWatcher mascots={featuredMascots.map((m) => ({ id: m.id, pokemonId: m.pokemonId }))} />
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-[#FFCB05]/20 bg-gradient-to-r from-[#1A1A2E] via-[#201d38] to-[#1A1A2E] p-6">
         <div>
@@ -718,7 +723,12 @@ export default async function MascotesPage() {
     restingUntil: m.restingUntil,
     diseasedAt: "diseasedAt" in m ? m.diseasedAt as Date | null : null,
     hiddenAbilityUnlocked: "hiddenAbilityUnlocked" in m ? Boolean(m.hiddenAbilityUnlocked) : undefined,
+    personality: m.personality,
+    isShiny: m.isShiny,
+    statForce: m.statForce, statAgility: m.statAgility, statCharisma: m.statCharisma,
+    statInstinct: m.statInstinct, statVitality: m.statVitality,
   }])).values()]}
+  spritePreferences={spritePreferences}
   proteinDoses={Object.fromEntries(proteinBoostedMascots.map(b => [b.mascotId, b._count.id]))}
   activeBuffsByMascot={Object.fromEntries([...buffsByMascotId.entries()].map(([id, buffs]) => [id, buffs.map(b => b.type)]))}
 />

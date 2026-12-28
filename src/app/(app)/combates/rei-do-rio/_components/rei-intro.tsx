@@ -1,4 +1,5 @@
 "use client";
+import { hasAccountSeen, markAccountSeen } from "@/app/(app)/_components/account-seen";
 
 import { useCallback, useEffect, useState } from "react";
 import { REI_ASSETS } from "@/lib/rei-do-rio/assets";
@@ -127,9 +128,9 @@ export function ReiIntro({ cfg, forceKey = 0 }: { cfg: EditionView["edition"]["c
   const pages = buildPages(cfg);
   useEffect(() => {
     if (forceKey > 0) { setPage(0); setIndex(false); setOpen(true); return; }
-    try { if (!localStorage.getItem(KEY)) setOpen(true); } catch { /* sem storage: não abre sozinho */ }
+    hasAccountSeen(KEY).then((seen) => { if (!seen) setOpen(true); });
   }, [forceKey]);
-  const close = useCallback(() => { try { localStorage.setItem(KEY, "1"); } catch { /* ignore */ } setOpen(false); }, []);
+  const close = useCallback(() => { markAccountSeen(KEY); setOpen(false); }, []);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {

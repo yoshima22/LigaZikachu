@@ -1,5 +1,6 @@
 "use server";
 
+import { claimEvolutions, type SeenEvolution } from "@/lib/evolution-seen";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { getSessionUser, requireAdmin } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/prisma";
@@ -458,6 +459,11 @@ export async function searchOwnedMascotsForItemAction(query: string): Promise<{
     hatchedFromEggOrigin: string | null;
     proteinDoses: number;
     activeBuffTypes: string[];
+    personality: string;
+    isShiny: boolean;
+    statForce: number; statAgility: number; statCharisma: number; statInstinct: number; statVitality: number;
+    hiddenAbilityUnlocked: boolean;
+    diseasedAt: Date | null;
   }[];
 }> {
   try {
@@ -498,6 +504,8 @@ export async function searchOwnedMascotsForItemAction(query: string): Promise<{
         id: true, pokemonId: true, nickname: true, level: true,
         isEquipped: true, isFavorite: true, arenaState: true, restingUntil: true,
         hatchedFromEggType: true, hatchedFromEggOrigin: true, diseasedAt: true,
+        personality: true, isShiny: true, hiddenAbilityUnlocked: true,
+        statForce: true, statAgility: true, statCharisma: true, statInstinct: true, statVitality: true,
       },
       orderBy: [{ isEquipped: "desc" }, { isFavorite: "desc" }, { level: "desc" }, { id: "asc" }],
       take: 40,
@@ -537,6 +545,11 @@ export async function searchOwnedMascotsForItemAction(query: string): Promise<{
         hatchedFromEggType: m.hatchedFromEggType,
         hatchedFromEggOrigin: m.hatchedFromEggOrigin,
         diseasedAt: m.diseasedAt,
+        personality: m.personality,
+        isShiny: m.isShiny,
+        hiddenAbilityUnlocked: m.hiddenAbilityUnlocked,
+        statForce: m.statForce, statAgility: m.statAgility, statCharisma: m.statCharisma,
+        statInstinct: m.statInstinct, statVitality: m.statVitality,
         proteinDoses: dosesByMascot.get(m.id) ?? 0,
         activeBuffTypes: buffsByMascot.get(m.id) ?? [],
       })),
@@ -2775,10 +2788,10 @@ export async function feedAllAction(
 }
 
 // Leve: id + espécie de TODOS os mascotes do jogador (inclui o banco), para detectar evoluções e tocar a animação.
-export async function getMascotFormsAction(): Promise<{ id: string; pokemonId: number }[]> {
+export async function claimEvolutionsAction(): Promise<SeenEvolution[]> {
   const user = await getSessionUser();
   if (!user) return [];
   const player = await getSessionPlayer(user.id);
   if (!player) return [];
-  return prisma.mascot.findMany({ where: { playerId: player.id }, select: { id: true, pokemonId: true } });
+  return prisma.$transaction((tx) => claimEvolutions(tx, player.id));
 }

@@ -29,6 +29,7 @@ import { TeamCombatAnalysisButton } from "@/components/team-combat-analysis";
 import {
   startWeeklyLeagueNowAction,
   joinLeagueAction,
+  setAutoEnrollAction,
   setModifierAction,
   simulateRoundAction,
   seedLeagueItemsAction,
@@ -118,6 +119,8 @@ type PageData = {
     runnersUp: { position: number; playerName: string; avatarUrl: string | null; points: number; wins: number; losses: number; playerId: string }[];
   } | null;
   hideResults: boolean;
+  autoEnroll: boolean;
+  casualMode: boolean;
   revealedMatchIds: string[];
   casualForcedNotice?: boolean;
   exclusionNotice?: { weekKey: string; mascotCount: number; min: number } | null;
@@ -212,13 +215,59 @@ export function LeagueClient({ initialData, replayStyle = "classic" }: { initial
       </div>
 
       <div>
-        {tab === "liga" && <LeagueTab data={data} />}
+        {tab === "liga" && <div className="space-y-4">{!data.player.isAdmin && <AutoEnrollCard data={data} refresh={refresh} />}<LeagueTab data={data} /></div>}
         {tab === "times" && <TeamsTab data={data} refresh={refresh} />}
         {tab === "resultados" && <ResultsTab data={data} replayStyle={replayStyle} />}
         {tab === "colinha" && <ColinhaTab />}
         {tab === "itens" && <ItemsTab data={data} refresh={refresh} />}
         {tab === "admin" && data.player.isAdmin && <AdminTab data={data} refresh={refresh} />}
       </div>
+    </div>
+  );
+}
+
+// ── Inscrição automática ───────────────────────────────────────────────────
+
+function AutoEnrollCard({ data, refresh }: { data: PageData; refresh: () => void }) {
+  const [enabled, setEnabled] = useState(data.autoEnroll);
+  const [pending, start] = useTransition();
+  const inLeague = data.participants.some((p: any) => p.playerId === data.player.id);
+  const leagueOpen = ["REGISTRATION", "ACTIVE"].includes(data.currentLeague?.status);
+
+  const toggle = () => start(async () => {
+    const next = !enabled;
+    const r = await setAutoEnrollAction(next);
+    if (!r.ok) { toast.error(r.error ?? "Não foi possível salvar."); return; }
+    setEnabled(next);
+    toast.success(next ? "Inscrição automática ligada." : "Inscrição automática desligada. Você fica de fora a partir da próxima liga.");
+    refresh();
+  });
+  const join = () => start(async () => {
+    const r = await joinLeagueAction(data.currentLeague.id);
+    if (r.error) { toast.error(r.error); return; }
+    toast.success("Você entrou na liga desta semana!");
+    refresh();
+  });
+
+  return (
+    <div className="space-y-3 rounded-2xl border border-border bg-slate-900/60 p-4">
+      <div className="flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="text-sm font-bold text-slate-100">Inscrição automática</h2>
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+            {enabled
+              ? "Você entra sozinho em cada nova Liga Semanal. Desligue para ficar de fora sem ativar o Modo Casual."
+              : `Você não será inscrito nas próximas Ligas Semanais.${inLeague && leagueOpen ? " Sua participação na liga desta semana continua até o fim." : ""} O resto do jogo não muda.`}
+          </p>
+          {data.casualMode && <p className="mt-1 text-[11px] text-sky-300">Seu Modo Casual está ativo e já deixa você fora das ligas.</p>}
+        </div>
+        <button type="button" role="switch" aria-checked={enabled} aria-label="Inscrição automática na Liga Semanal" disabled={pending} onClick={toggle} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${enabled ? "bg-green-500" : "bg-slate-600"}`}>
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${enabled ? "left-[22px]" : "left-0.5"}`} />
+        </button>
+      </div>
+      {!enabled && !inLeague && leagueOpen && !data.casualMode && (
+        <button type="button" disabled={pending} onClick={join} className="w-full rounded-xl border border-green-500/40 bg-green-500/10 px-4 py-2 text-xs font-bold text-green-300 hover:bg-green-500/20 disabled:opacity-50">Participar só da liga desta semana</button>
+      )}
     </div>
   );
 }

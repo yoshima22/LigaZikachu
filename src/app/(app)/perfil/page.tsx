@@ -189,6 +189,9 @@ async function MeusDecksPreview({ playerId }: { playerId: string }) {
   );
 }
 
+// Adaptar um GIF grande (server action do avatar) pode levar alguns segundos.
+export const maxDuration = 60;
+
 export default async function PerfilPage() {
   const session = await getAppSession();
   if (!session?.user) return null;

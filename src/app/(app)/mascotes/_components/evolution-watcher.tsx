@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { EvolutionAnimation } from "@/components/mascot/evolution-animation";
-import { EVOLUTION_REVERSE_MAP } from "@/lib/mascot-data";
-import { getMascotFormsAction } from "../actions";
+import { EVOLUTION_REVERSE_MAP, getPokemonName, getStaticSpriteUrl } from "@/lib/mascot-data";
+import { getMascotImageRendering } from "@/lib/sprite-preferences";
 import { getMegaStoneForMegaPokemon } from "@/lib/mega-evolution";
+import type { SeenEvolution } from "@/lib/evolution-seen";
+import { claimEvolutionsAction } from "../actions";
 
-type Seen = { id: string; pokemonId: number };
-type Queued = { key: string; mascotId: string; from: number; to: number; mega: boolean; stoneName?: string };
+type Evolution = SeenEvolution & { mega: boolean; stoneName?: string };
 
 // `from` está na linha evolutiva que leva a `to`? (exclui desevoluções, ex.: Pena Arco-Íris)
 function isForwardEvolution(from: number, to: number) {
@@ -23,66 +24,71 @@ function isForwardEvolution(from: number, to: number) {
   return false;
 }
 
+function toEvolution(e: SeenEvolution): Evolution[] {
+  const stone = getMegaStoneForMegaPokemon(e.to);
+  if (stone && stone.compatiblePokemonId === e.from) return [{ ...e, mega: true, stoneName: stone.stoneName }];
+  return isForwardEvolution(e.from, e.to) ? [{ ...e, mega: false }] : [];
+}
+
 /**
- * Toca a animação quando um mascote evoluiu/mega evoluiu desde a última visita.
- * Compara o pokemonId atual com o último visto neste navegador (localStorage);
- * a primeira visita e mascotes novos só gravam a base, sem animar.
+ * Mostra quem evoluiu/mega evoluiu desde a última visita. O servidor entrega cada evolução uma única vez
+ * por conta, então ela não se repete em outros aparelhos. Várias de uma vez viram uma janela só, com lista.
  */
-export function EvolutionWatcher({ playerId, mascots }: { playerId: string; mascots: Seen[] }) {
-  const [queue, setQueue] = useState<Queued[]>([]);
+export function EvolutionWatcher({ mascots }: { mascots: { id: string; pokemonId: number }[] }) {
+  const [pending, setPending] = useState<Evolution[]>([]);
+  const [playing, setPlaying] = useState<Evolution | null>(null);
 
+  // `mascots` muda a cada atualização da página: é o gatilho para conferir de novo. Sem cancelamento de propósito:
+  // a entrega é única, então uma resposta que chega depois de outra atualização não pode ser descartada.
   useEffect(() => {
-    let cancelled = false;
-    // Busca todos os mascotes (inclui o banco); se falhar, usa só os do time.
-    getMascotFormsAction().catch(() => mascots).then((all) => { if (!cancelled) check(all.length ? all : mascots); });
-    return () => { cancelled = true; };
+    claimEvolutionsAction()
+      .then((list) => { const found = list.flatMap(toEvolution); if (found.length) setPending((p) => [...p, ...found]); })
+      .catch(() => { /* sem aviso, nada quebra */ });
+  }, [mascots]);
 
-    function check(list: Seen[]) {
-    const storageKey = `evo-seen:${playerId}`;
-    try {
-      const raw = localStorage.getItem(storageKey);
-      const prev: Record<string, number> | null = raw ? JSON.parse(raw) : null;
-      const next: Record<string, number> = { ...(prev ?? {}) };
-      const found: Queued[] = [];
-      for (const m of list) {
-        const was = prev?.[m.id];
-        if (was !== undefined && was !== m.pokemonId) {
-          const stone = getMegaStoneForMegaPokemon(m.pokemonId);
-          if (stone && stone.compatiblePokemonId === was) {
-            found.push({ key: `${m.id}:${m.pokemonId}`, mascotId: m.id, from: was, to: m.pokemonId, mega: true, stoneName: stone.stoneName });
-          } else if (isForwardEvolution(was, m.pokemonId)) {
-            found.push({ key: `${m.id}:${m.pokemonId}`, mascotId: m.id, from: was, to: m.pokemonId, mega: false });
-          }
-        }
-        // Quem vai animar só vira "visto" ao fechar a animação (recarregar no meio da fila não perde as restantes).
-        if (!found.some((f) => f.mascotId === m.id)) next[m.id] = m.pokemonId;
-      }
-      localStorage.setItem(storageKey, JSON.stringify(next));
-      if (found.length) setQueue((q) => [...q, ...found.filter((f) => !q.some((x) => x.key === f.key))]);
-    } catch {
-      // sem localStorage: sem animação, nada quebra
-    }
-    }
-  }, [playerId, mascots]);
+  const single = pending.length === 1 ? pending[0] : null;
+  const current = playing ?? single;
+  if (current) {
+    return (
+      <EvolutionAnimation
+        key={`${current.id}:${current.to}`}
+        fromId={current.from}
+        toId={current.to}
+        mega={current.mega}
+        stoneName={current.stoneName}
+        onClose={() => { if (playing) setPlaying(null); else setPending([]); }}
+      />
+    );
+  }
+  if (!pending.length) return null;
 
-  const current = queue[0];
-  if (!current) return null;
   return (
-    <EvolutionAnimation
-      key={current.key}
-      fromId={current.from}
-      toId={current.to}
-      mega={current.mega}
-      stoneName={current.stoneName}
-      onClose={() => {
-        try {
-          const key = `evo-seen:${playerId}`;
-          const map = JSON.parse(localStorage.getItem(key) ?? "{}");
-          map[current.mascotId] = current.to;
-          localStorage.setItem(key, JSON.stringify(map));
-        } catch {}
-        setQueue((q) => q.slice(1));
-      }}
-    />
+    <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="evolution-summary-title">
+      <div className="flex max-h-[85dvh] w-full max-w-md flex-col rounded-3xl border border-[#FFCB05]/40 bg-gradient-to-b from-[#1e1b4b] to-[#05030f] p-5 text-center shadow-[0_0_70px_rgba(255,203,5,.2)]">
+        <p className="text-[10px] font-black uppercase tracking-[0.25em] text-[#FFCB05]">Enquanto você esteve fora</p>
+        <h2 id="evolution-summary-title" className="mt-1 text-xl font-black text-white">{pending.length} mascotes evoluíram!</h2>
+        <p className="mt-1 text-xs text-slate-400">Toque em um deles para ver a animação.</p>
+        <ul className="mt-4 min-h-0 space-y-2 overflow-y-auto pr-1">
+          {pending.map((e) => (
+            <li key={`${e.id}:${e.to}`}>
+              <button type="button" onClick={() => setPlaying(e)} className={`flex w-full items-center gap-2 rounded-2xl border px-3 py-2 text-left hover:bg-white/10 ${e.mega ? "border-fuchsia-400/40 bg-fuchsia-500/10" : "border-white/10 bg-white/5"}`}>
+                {[e.from, e.to].map((id, i) => (
+                  <span key={id} className="flex items-center gap-2">
+                    {i === 1 && <span className="text-[#FFCB05]">→</span>}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={getStaticSpriteUrl(id)} alt="" className="h-12 w-12 object-contain" style={{ imageRendering: getMascotImageRendering(id) }} />
+                  </span>
+                ))}
+                <span className="min-w-0 flex-1">
+                  <b className="block truncate text-sm text-white">{e.nickname ?? getPokemonName(e.to)}</b>
+                  <span className="block truncate text-[11px] text-slate-400">{getPokemonName(e.from)} → {getPokemonName(e.to)}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <button type="button" onClick={() => setPending([])} className="mt-4 w-full rounded-xl bg-[#FFCB05] px-4 py-3 text-sm font-black text-[#1A1A2E] hover:bg-[#FFD700]">Entendi</button>
+      </div>
+    </div>
   );
 }
