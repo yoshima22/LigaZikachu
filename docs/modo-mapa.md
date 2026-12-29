@@ -126,7 +126,7 @@ As condições de cada líder de Johto e Hoenn estão em `johto.ts` e `hoenn.ts`
 - `src/lib/world-map/map.ts`: mapa, caminhos, horários e posição dos barcos.
 - `src/lib/world-map/life.ts`: treinadores de estrada e elementos de cada lugar, lidos de `src/world-data/<região>/life.json`, gerado por `npx tsx scripts/build-world-trainers.ts`.
 - `src/app/(app)/mundo/hunt-dialog.tsx` e `ball-stage.tsx`: janela da captura, com os golpes e a bola animados na mesma cena.
-- `src/lib/world-map/scene.ts`: cenário da captura, desenhado por código conforme o lugar (campo, floresta, montanha, praia, deserto, caverna, gelo, lava, interior) e a hora de Brasília.
+- `src/lib/world-map/scene.ts`: escolhe o cenário da captura (imagens em `public/mundo/cenas/`) conforme o lugar (campo, floresta, montanha, praia, deserto, caverna, gelo, lava, interior) e a hora de Brasília.
 - `src/lib/world-map/map.test.ts`: `npx tsx src/lib/world-map/map.test.ts` joga o modo inteiro.
 - `scripts/build-world-map.mjs kanto|johto|hoenn|arte`: gera os mapas (`public/mundo/<região>`, `src/world-data/<região>/map.json`) ou as pessoas, líderes e insígnias. Fontes: Kanto de pret/pokefirered, Hoenn de pret/pokeemerald, Johto de evilchinesefood/PKMN-World (jogo de fãs, sem versão oficial em GBA).
 

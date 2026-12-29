@@ -6,7 +6,7 @@ import { TrainerCanvas } from "@/components/trainer/trainer-canvas";
 import { TYPE_HEX } from "@/components/replay/replay-canvas";
 import type { Trainer } from "@/lib/trainer-creator/trainer";
 import type { Throw } from "@/lib/world-map/game";
-import { SCENE, padOf, paintScene, sceneOf } from "@/lib/world-map/scene";
+import { PADS, lightOf, sceneOf } from "@/lib/world-map/scene";
 
 type Phase = "idle" | "fly" | "absorb" | "fall" | "shake" | "caught" | "broke" | "fled";
 /** Um golpe da luta, já com o texto pronto. */
@@ -15,7 +15,7 @@ export type Hit = TurnLog & { attackerType?: string };
 // As posições são os pés de cada um: tudo o que se mexe parte do chão.
 const STYLE = `
 @keyframes bs-breathe{50%{transform:scale(1.015,.975)}}
-@keyframes bs-travel{from{left:20%;bottom:9%}to{left:73%;bottom:25%}}
+@keyframes bs-travel{from{left:29%;bottom:9%}to{left:73%;bottom:25%}}
 @keyframes bs-arc{0%{transform:translateY(-55px) rotate(0)}50%{transform:translateY(-135px) rotate(540deg);animation-timing-function:ease-in}100%{transform:translateY(-70px) rotate(1080deg)}}
 @keyframes bs-pitch{0%{transform:none}25%{transform:translateX(-8px) rotate(-7deg)}55%{transform:translateX(16px) rotate(8deg)}100%{transform:none}}
 @keyframes bs-absorb{0%{transform:none;filter:none}35%{transform:scale(1.06);filter:brightness(0) invert(1) drop-shadow(0 0 14px #f0abfc)}100%{transform:translateY(-70px) scale(0);filter:brightness(0) invert(1) drop-shadow(0 0 14px #f0abfc)}}
@@ -99,9 +99,8 @@ type Ally = { id: string; name: string; sprite: string; down: boolean };
 export function BallStage({ id, sprite, name, place, hour, allies, hit, beat, shot, gone, fainted, onEnd, trainer, children }: {
   id: string; sprite: string; name: string; place: string; hour: number; allies: Ally[]; hit: Hit | null; beat: number; shot: Throw | null; gone: boolean; fainted: boolean; onEnd: () => void; trainer: Trainer; children?: ReactNode;
 }) {
-  const [phase, setPhase] = useState<Phase>("idle"), end = useRef(onEnd), scenery = useRef<HTMLCanvasElement>(null);
+  const [phase, setPhase] = useState<Phase>("idle"), end = useRef(onEnd);
   end.current = onEnd;
-  useEffect(() => { const context = scenery.current?.getContext("2d"); if (context) paintScene(context, place, hour); }, [place, hour]);
   useEffect(() => {
     if (!shot) return setPhase("idle");
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -118,12 +117,14 @@ export function BallStage({ id, sprite, name, place, hour, allies, hit, beat, sh
   const spin: Partial<Record<Phase, string>> = { fly: "bs-arc .75s ease-out forwards", fall: "bs-fall .75s ease-in forwards", shake: "bs-shake .95s ease-in-out infinite", caught: "bs-click .5s ease-out forwards", broke: "bs-pop .45s ease-out forwards", fled: "bs-pop .45s ease-out forwards" };
   const act = (who: string) => (!hit ? undefined : hit.targetId === who && hit.action !== "HEAL" ? "bs-hurt .9s ease-out" : hit.actorId === who ? "bs-lunge .7s ease-in-out" : undefined);
   const text = phase === "caught" ? "Capturado!" : phase === "broke" ? "Escapou!" : phase === "fled" ? "Fugiu!" : phase === "shake" ? `${name} está tentando sair…` : hit ? `${hit.actorName} ${hit.action === "HEAL" ? "recuperou vida de" : "acertou"} ${hit.targetName}` : null;
-  const [light, dark] = padOf(sceneOf(place));
-  const pad = (className: string) => <span aria-hidden className={`absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 rounded-[50%] border-b-[6px] opacity-90 ${className}`} style={{ background: light, borderColor: dark }} />;
+  const scene = sceneOf(place), tint = lightOf(scene, hour);
+  const pad = (className: string) => <span aria-hidden className={`absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 rounded-[50%] border-b-[6px] border-black/35 opacity-90 ${className}`} style={{ backgroundColor: PADS[scene], backgroundImage: tint ? `linear-gradient(${tint},${tint})` : undefined, backgroundBlendMode: "multiply" }} />;
   return (
-    <div className="ball-stage relative h-64 overflow-hidden rounded-2xl border border-white/15 shadow-inner sm:h-80">
+    <div className="ball-stage relative h-64 overflow-hidden rounded-2xl border border-white/15 shadow-inner sm:h-80" style={{ background: PADS[scene] }}>
       <style>{STYLE}</style>
-      <canvas ref={scenery} width={SCENE.width} height={SCENE.height} aria-hidden className="absolute inset-0 h-full w-full object-cover [image-rendering:pixelated]" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={`/mundo/cenas/${scene}.webp`} alt="" className="absolute inset-0 h-full w-full object-cover" />
+      {tint && <span aria-hidden className="absolute inset-0 mix-blend-multiply" style={{ background: tint }} />}
 
       <div className="absolute bottom-[25%] left-[73%]">
         {pad("h-10 w-40 sm:h-14 sm:w-64")}
@@ -138,7 +139,7 @@ export function BallStage({ id, sprite, name, place, hour, allies, hit, beat, sh
         {pad("h-9 w-32 sm:h-12 sm:w-52")}
         <Shadow className="h-3 w-14 sm:h-4 sm:w-20" />
         {/* A folha deixa 6% de folga sob os pés e mais ainda dos lados. */}
-        <div key={phase === "fly" ? "throw" : "stand"} className="absolute bottom-0 left-0 -ml-16 h-32 w-32 origin-bottom sm:-ml-[5.5rem] sm:h-44 sm:w-44" style={phase === "fly" ? { animation: "bs-pitch .6s ease-out" } : undefined}><TrainerCanvas trainer={trainer} direction={2} label="Você" className="h-full w-full translate-y-[6%]" /></div>
+        <div key={phase === "fly" ? "throw" : "stand"} className="absolute bottom-0 left-0 -ml-16 h-32 w-32 origin-bottom sm:-ml-[5.5rem] sm:h-44 sm:w-44" style={phase === "fly" ? { animation: "bs-pitch .6s ease-out" } : undefined}><TrainerCanvas trainer={trainer} direction={3} label="Você" className="h-full w-full translate-y-[6%]" /></div>
       </div>
 
       {allies.map((ally, i) => (

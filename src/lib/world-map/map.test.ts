@@ -7,6 +7,7 @@ import { COURSES, MAPS, NODES, boatsNow, edgeKey, isRevealed, passage, placeOn, 
 import { LIFE, elementsAt } from "./life";
 import { existsSync } from "node:fs";
 import { SAMPLES } from "./samples";
+import { PADS, sceneOf } from "./scene";
 import { INFO, SPOTS, spotsIn, trainerSpot } from "./spots";
 
 // ---------- dados
@@ -194,6 +195,7 @@ assert(fleeChance(wildAt(1), { ...target, origin: "CELESTIAL" }) > fleeChance(wi
 for (const region of REGION_IDS) for (const node of MAPS[region].nodes) if (node.type !== "city") assert(elementsAt(node.id).length, `sem elemento: ${node.id}`);
 for (const region of REGION_IDS) assert(NPCS.filter((npc) => npc.road && regionOf(npc.place) === region).length > LIFE[region].trainers.length * 0.75, "desafiantes demais ficaram de fora");
 for (const npc of NPC_BY_ID.values()) assert(prizeOf(npc) === null || prizeOf(npc)![0] in ITEMS);
+for (const scene of Object.keys(PADS)) assert(existsSync(`public/mundo/cenas/${scene}.webp`) && MAP.nodes.some((node) => sceneOf(node.id) === scene), `cenário sem imagem ou sem lugar: ${scene}`);
 for (const id of [...Object.keys(ITEMS), ...Object.keys(KEYS)]) assert(existsSync(`public/mundo/itens/${id}.png`), `sem ícone: ${id}`);
 for (const id of Object.keys(ITEMS) as ItemId[]) assert(id === "masterbola" || Object.values(PLACES).some((place) => place.market?.includes(id)), `${id} não está à venda`);
 
