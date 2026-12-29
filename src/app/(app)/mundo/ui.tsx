@@ -20,3 +20,5 @@ export function PlaceLink({ id, label, onLocate }: { id: string; label?: string;
 
 const CLOCK = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
 export const clock = (time: number) => CLOCK.format(Math.round(time / 60_000) * 60_000);
+/** Hora do dia em Brasília, para a luz do cenário. */
+export const hourAt = (now: number) => new Date(now - 3 * 3_600_000).getUTCHours();

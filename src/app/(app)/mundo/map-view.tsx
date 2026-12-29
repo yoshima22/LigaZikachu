@@ -9,7 +9,7 @@ import { badgesIn, gymAt, npcsAt, regionNow, type Save } from "@/lib/world-map/g
 import { SPOTS, leaderUrl, lookUrl, trainerSpot, type Spot } from "@/lib/world-map/spots";
 import { MAPS, NODES, boatsNow, isRevealed, nameOf, regionOf, passage, positionAt, shipAt, type Leg, type Means, type Plan, type Point, type RegionMap } from "@/lib/world-map/map";
 import { spotOf, type Traveler } from "./travelers";
-import { BUTTON } from "./ui";
+import { BUTTON, hourAt } from "./ui";
 
 const TILE = 16;
 const MAX_ZOOM = 3;
@@ -18,7 +18,7 @@ const TYPE_LABEL = { city: "Cidade", route: "Rota", special: "Local especial" };
 const SPOT_ZOOM = 0.6; // a partir daqui dá para distinguir prédios e pessoas
 const BUILDING = { center: { Icon: HeartPulse, tone: "bg-rose-500", w: 5, h: 4.6 }, market: { Icon: ShoppingBag, tone: "bg-sky-500", w: 5, h: 4.4 }, gym: { Icon: Trophy, tone: "bg-amber-400", w: 6.5, h: 5 }, house: { Icon: Home, tone: "bg-slate-700", w: 5, h: 4.4 } } as const;
 /** Cor do céu pela hora do modo (Brasília). */
-const skyAt = (now: number) => { const hour = new Date(now - 3 * 3_600_000).getUTCHours(); return hour >= 19 || hour < 5 ? "bg-indigo-950/40" : hour >= 17 || hour < 7 ? "bg-orange-500/15" : ""; };
+const skyAt = (now: number) => { const hour = hourAt(now); return hour >= 19 || hour < 5 ? "bg-indigo-950/40" : hour >= 17 || hour < 7 ? "bg-orange-500/15" : ""; };
 const center = (value: number) => value * TILE + TILE / 2;
 const line = (points: Point[]) => points.map(([x, y]) => `${center(x)},${center(y)}`).join(" ");
 

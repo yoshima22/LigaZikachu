@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Anchor, ArrowLeftRight, Backpack, Coins, ListChecks, Map as MapIcon, Swords, X, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { DEFAULT_TRAINER, type Trainer } from "@/lib/trainer-creator/trainer";
-import { KEYS, REFUSE_STAMINA, REGIONS, REGION_IDS, STAMINA, type Key, type Npc, type RegionId } from "@/lib/world-map/content";
+import { ITEMS, KEYS, REFUSE_STAMINA, REGIONS, REGION_IDS, STAMINA, isBall, type ItemId, type Key, type Npc, type RegionId } from "@/lib/world-map/content";
 import { badgesIn, bagCount, destination, meansOf, prizeOf, nextGym, regionNow, rosterOf, routeTo, staminaAt, teamOf, tripStatus, type Mascot } from "@/lib/world-map/game";
 import { COURSES, NODES, isRevealed, nameOf, placeOn, regionOf } from "@/lib/world-map/map";
 import { leaderUrl, badgeUrl, lookUrl, trainerSpot, INFO, SPOT_BY_ID } from "@/lib/world-map/spots";
@@ -104,7 +104,7 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
       <header className="rounded-3xl border border-cyan-300/20 bg-[radial-gradient(circle_at_0%_0%,rgba(34,211,238,.16),transparent_40%),linear-gradient(120deg,#0a1428,#0b1020)] p-3 text-xs text-slate-300 sm:px-5">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <div className="flex items-center gap-3">
-            <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-2xl border border-cyan-300/30 bg-slate-950"><TrainerCanvas trainer={trainer} className="h-20 w-20 max-w-none" /></span>
+            <span className="flex h-[72px] w-16 shrink-0 items-end justify-center overflow-hidden rounded-2xl border border-cyan-300/30 bg-gradient-to-b from-sky-900 to-slate-950"><TrainerCanvas trainer={trainer} className="h-20 w-20 max-w-none shrink-0" /></span>
             <div><strong className="block text-base text-white">{name}</strong><button type="button" onClick={onLeave} title="Trocar de modo" className="mt-0.5 inline-flex items-center gap-1 rounded-full border border-cyan-300/30 bg-cyan-300/10 px-2.5 py-0.5 font-semibold text-cyan-100 hover:border-cyan-200">Modo {VARIANTS[variant].name} <ArrowLeftRight size={12} /></button></div>
           </div>
           <div className="min-w-36 flex-1 sm:max-w-56"><p className="flex justify-between"><span className="flex items-center gap-1"><Zap size={13} className="text-yellow-300" /> Stamina</span><strong className="tabular-nums text-white">{Math.floor(stamina)}/{STAMINA.max}</strong></p><div className="mt-1 h-2.5 overflow-hidden rounded-full bg-slate-800"><div className="h-full rounded-full bg-gradient-to-r from-amber-400 to-yellow-300" style={{ width: `${(stamina / STAMINA.max) * 100}%` }} /></div></div>
@@ -172,9 +172,9 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
           <button type="button" className={BUTTON} onClick={game.realTime}>Voltar à hora real</button>
           <button type="button" className={BUTTON} onClick={() => game.replace({ ...save, stamina: { value: STAMINA.max, at: now }, coins: save.coins + 500, bag: { ...save.bag, pokebola: 10, grandebola: 5, ultrabola: 5, masterbola: 1 } })}>Encher stamina, +500 moedas e bolas</button>
           <button type="button" disabled={!next} className={BUTTON} onClick={() => next && game.replace({ ...save, badges: [...save.badges, next.id] })}>Ganhar próxima insígnia</button>
-          <button type="button" className={BUTTON} onClick={() => game.replace({ ...save, keys: Object.keys(KEYS) as Key[] })}>Ter todos os itens-chave</button>
           <label className="flex items-center gap-2">Ir para <select value={region} onChange={(event) => { const { start } = REGIONS[event.target.value as RegionId]; game.replace({ ...save, at: start, lastCenter: start, trip: null, wild: null }); }} className={FIELD}>{REGION_IDS.map((id) => <option key={id} value={id}>{REGIONS[id].name}</option>)}</select></label>
           <button type="button" className={BUTTON} onClick={() => { if (window.confirm("Apagar o progresso deste navegador e começar de novo em Pallet?")) game.restart(); }}>Recomeçar</button>
+          <AddItems game={game} />
           <span>Treinadores vencidos em {regionName}: {npcs.filter((npc) => save.beaten.includes(npc.id)).length} de {npcs.length}</span>
         </div>
       </details>
@@ -183,5 +183,28 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
       {hunting && <HuntDialog key={hunting.id} game={game} target={hunting} mascots={mascots} trainer={trainer} name={name} onClose={() => setHunting(null)} />}
       {trading && player && <TradeDialog player={player} game={game} onClose={() => setTrading(false)} />}
     </div>
+  );
+}
+
+/** Teste: põe qualquer item na mochila, sem respeitar o limite de espaço. */
+function AddItems({ game }: { game: Game }) {
+  const { save } = game, [choice, setChoice] = useState("pokebola"), [amount, setAmount] = useState(5);
+  const ids = Object.keys(ITEMS) as ItemId[], keys = Object.keys(KEYS) as Key[], isKey = choice === "keys" || choice in KEYS;
+  const add = () => {
+    if (isKey) game.replace({ ...save, keys: [...new Set([...save.keys, ...(choice === "keys" ? keys : [choice as Key])])] });
+    else game.replace({ ...save, bag: { ...save.bag, ...Object.fromEntries((choice === "all" ? ids : [choice as ItemId]).map((id) => [id, (save.bag[id] ?? 0) + amount])) } });
+    toast.success(isKey ? (choice === "keys" ? "Todos os itens-chave adicionados." : `${KEYS[choice as Key].name} adicionado.`) : `${amount}x ${choice === "all" ? "de cada item" : ITEMS[choice as ItemId].name} na mochila.`);
+  };
+  return (
+    <form className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-700 p-2" onSubmit={(event) => { event.preventDefault(); add(); }}>
+      <label className="flex items-center gap-2">Adicionar <select value={choice} onChange={(event) => setChoice(event.target.value)} className={FIELD}>
+        <optgroup label="Tudo"><option value="all">Um pouco de cada item</option><option value="keys">Todos os itens-chave</option></optgroup>
+        <optgroup label="Bolas">{ids.filter(isBall).map((id) => <option key={id} value={id}>{ITEMS[id].name}</option>)}</optgroup>
+        <optgroup label="Itens">{ids.filter((id) => !isBall(id)).map((id) => <option key={id} value={id}>{ITEMS[id].name}</option>)}</optgroup>
+        <optgroup label="Itens-chave">{keys.map((id) => <option key={id} value={id}>{KEYS[id].name}</option>)}</optgroup>
+      </select></label>
+      {!isKey && <input type="number" min={1} max={99} required aria-label="Quantidade" value={amount || ""} onChange={(event) => setAmount(Math.floor(Number(event.target.value)))} className={`${FIELD} w-16`} />}
+      <button type="submit" className={BUTTON}>Adicionar</button>
+    </form>
   );
 }

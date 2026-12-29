@@ -61,7 +61,7 @@ const TEX_FOR: Record<string, string> = {
 const TEX_FILES = ["impact", "fire", "water", "electric", "ice", "shadow", "pokeball", "pokeball-open"];
 
 // Cores por tipo (hex p/ canvas — as classes Tailwind não servem aqui).
-const TYPE_HEX: Record<string, string> = {
+export const TYPE_HEX: Record<string, string> = {
   normal: "#A8A878", fire: "#F08030", water: "#6890F0", grass: "#78C850",
   electric: "#F8D030", psychic: "#F85888", fighting: "#C03028", dark: "#705848",
   steel: "#B8B8D0", dragon: "#7038F8", fairy: "#EE99AC", ghost: "#705898",

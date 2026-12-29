@@ -23,6 +23,9 @@ function quizFor(npc: Npc) {
   return quizzes.get(npc.id)!;
 }
 
+/** Neste modo a arena animada é o padrão; quem escolheu o clássico no perfil continua com ele. */
+const replayStyle = () => { try { return localStorage.getItem("zc:replayStyle") === "classic" ? "classic" : "modern"; } catch { return "modern"; } };
+
 export function BattleDialog({ npc, game, mascots, name, onClose }: { npc: Npc; game: Game; mascots: Mascot[]; name: string; onClose: () => void }) {
   const { save, dispatch } = game, dialog = useRef<HTMLDialogElement>(null);
   const team = teamOf(save, mascots).map((mascot) => ({ ...mascot, hp: hpOf(save, mascot.id), status: save.status[mascot.id], role: save.roles[mascot.id] ?? mascot.role }));
@@ -51,7 +54,7 @@ export function BattleDialog({ npc, game, mascots, name, onClose }: { npc: Npc; 
   if (result && watching) return (
     <div>{/* a margem do espaçamento do pai fica aqui, e não na tela cheia do replay */}
     <LeagueBattleReplayModal
-      playerAName={name} playerBName={npc.name} playerAId="player" winnerId={result.won ? "player" : npc.id}
+      playerAName={name} playerBName={npc.name} playerAId="player" winnerId={result.won ? "player" : npc.id} defaultStyle={replayStyle()}
       replay={result.log as TurnLog[]} lineupA={result.mine} lineupB={result.theirs}
       playerASurvivors={Object.values(result.hp).filter((hp) => hp > 0).length} resultNote={result.reason ?? undefined} onFinish={() => setWatching(false)}
     />

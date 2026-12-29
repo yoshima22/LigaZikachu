@@ -76,7 +76,7 @@ Kanto vem primeiro. Johto abre com as 8 insígnias de Kanto, e Hoenn com as 8 de
 | S.S. Aqua: Vermilion e Olivine | 25 min | 60 moedas |
 | Navio para Hoenn: Olivine e Littleroot | 60 min | 100 moedas |
 
-O destino precisa estar fora da névoa. Entre regiões não se gasta stamina, ninguém intercepta e não dá para mudar de rumo. Em "Ferramentas de teste", "Ir para" leva direto a qualquer região.
+O destino precisa estar fora da névoa. Entre regiões não se gasta stamina, ninguém intercepta e não dá para mudar de rumo. Em "Ferramentas de teste", "Ir para" leva direto a qualquer região, e "Adicionar" põe qualquer item ou item-chave na mochila, sem limite de espaço.
 
 | Região | Líderes, na ordem | Destino final |
 | --- | --- | --- |
@@ -125,7 +125,8 @@ As condições de cada líder de Johto e Hoenn estão em `johto.ts` e `hoenn.ts`
 - `src/lib/world-map/battle.ts`: luta, usando o motor da Liga com habilidades e o replay dela. O motor ganhou a opção `startingStatus`, usada só aqui.
 - `src/lib/world-map/map.ts`: mapa, caminhos, horários e posição dos barcos.
 - `src/lib/world-map/life.ts`: treinadores de estrada e elementos de cada lugar, lidos de `src/world-data/<região>/life.json`, gerado por `npx tsx scripts/build-world-trainers.ts`.
-- `src/app/(app)/mundo/hunt-dialog.tsx` e `ball-stage.tsx`: janela da captura e animação da bola.
+- `src/app/(app)/mundo/hunt-dialog.tsx` e `ball-stage.tsx`: janela da captura, com os golpes e a bola animados na mesma cena.
+- `src/lib/world-map/scene.ts`: cenário da captura, desenhado por código conforme o lugar (campo, floresta, montanha, praia, deserto, caverna, gelo, lava, interior) e a hora de Brasília.
 - `src/lib/world-map/map.test.ts`: `npx tsx src/lib/world-map/map.test.ts` joga o modo inteiro.
 - `scripts/build-world-map.mjs kanto|johto|hoenn|arte`: gera os mapas (`public/mundo/<região>`, `src/world-data/<região>/map.json`) ou as pessoas, líderes e insígnias. Fontes: Kanto de pret/pokefirered, Hoenn de pret/pokeemerald, Johto de evilchinesefood/PKMN-World (jogo de fãs, sem versão oficial em GBA).
 
