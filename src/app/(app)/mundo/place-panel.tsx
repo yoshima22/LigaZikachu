@@ -1,0 +1,141 @@
+"use client";
+
+import { Fragment, type ReactNode } from "react";
+import { Anchor, ArrowLeft, ChevronRight, Coins, HeartPulse, Info, MapPinned, Search, ShoppingBag, Swords, Trophy, Users } from "lucide-react";
+import { worldModeAsset } from "@/world-data/assets";
+import { BOAT_FARE, BOAT_HOURS, GYMS, ITEMS, KEYS, LOCKS, NPC_BY_ID, PLACES, SEARCH, type Lock, type Npc } from "@/lib/world-map/content";
+import { gymAt, npcsAt, routeTo, searchReadyIn, staminaAt, teamOf, type Mascot } from "@/lib/world-map/game";
+import { MAP, NODES, boatStatus, edgeKey, isRevealed, nameOf } from "@/lib/world-map/map";
+import { typeLabel } from "@/lib/world-map/battle";
+import type { Traveler } from "./travelers";
+import type { Game } from "./use-game";
+import { INFO, SPOT_BY_ID, leaderUrl, lookUrl, spotsIn, trainerSpot } from "@/lib/world-map/spots";
+import { Rules } from "./objectives";
+import { PlayerList } from "./players";
+import { BUTTON, FIELD, MAIN_BUTTON, PlaceLink, duration, plural } from "./ui";
+
+const HOURS = BOAT_HOURS.map(([from, to]) => `${from}h às ${to}h`).join(", ").replace(/, ([^,]*)$/, " e $1");
+const needs = (lock: Lock) => [lock.key && KEYS[lock.key].name, lock.types && `um mascote de ${lock.types.map(typeLabel).join(" ou ")} no time`, lock.boat && `barco (${HOURS}, ${BOAT_FARE} moedas)`].filter(Boolean).join(", ou ");
+const GROUPS = [["city", "Cidades"], ["special", "Locais especiais"], ["route", "Rotas"]] as const;
+
+const soldAt = (key: NonNullable<Lock["key"]>) => Object.keys(PLACES).find((id) => PLACES[id].keys?.includes(key))!;
+
+function Section({ icon, title, image, children }: { icon: ReactNode; title: string; image?: string; children: ReactNode }) {
+  return <div>{image && <div aria-hidden className="mb-2 h-20 rounded-xl border border-white/10 bg-cover bg-center" style={{ backgroundImage: `url(${worldModeAsset(image)})` }} />}<h3 className="flex items-center gap-1.5 text-sm font-semibold text-white">{icon} {title}</h3><div className="mt-1.5 space-y-2">{children}</div></div>;
+}
+
+export function PlacePanel({ game, mascots, selectedId, spotId, onSpot, route, travelers, onSelect, onFight, onBag, onLocate, onPlayer }: {
+  game: Game; mascots: Mascot[]; selectedId: string; spotId: string | null; onSpot: (id: string | null) => void; route: ReturnType<typeof routeTo>; travelers: Traveler[]; onSelect: (id: string) => void; onFight: (npc: Npc) => void; onBag: () => void; onLocate: (id: string) => void; onPlayer: (id: string) => void;
+}) {
+  const { save, now, dispatch } = game, place = PLACES[selectedId] ?? {}, here = !save.trip && save.at === selectedId, badges = save.badges.length;
+  const rivals = npcsAt(save, selectedId), gym = gymAt(save, selectedId), boat = boatStatus(now), wait = searchReadyIn(save, now);
+  const people = travelers.filter((item) => !item.trip && item.at === selectedId);
+  const exits = MAP.edges.flatMap((edge) => (edge.a === selectedId ? edge.b : edge.b === selectedId ? edge.a : [])).filter((id) => isRevealed(id, badges));
+  const watered = exits.some((id) => LOCKS[edgeKey(selectedId, id)]?.boat);
+
+  const spots = spotsIn(selectedId), spot = spotId ? SPOT_BY_ID.get(spotId) : undefined, fighter = spotId ? rivals.find((npc) => npc.id === spotId) ?? null : null;
+  const beaten = spotId && !spot && !fighter ? NPC_BY_ID.get(spotId) : undefined;
+
+  const travel = !here && route && (
+    <div>
+      <p>{route.plan.stops.map((stop) => nameOf(stop.id)).join(" → ")}</p>
+      {route.turnAt && route.turnAt !== selectedId && <p className="text-slate-400">O novo caminho começa em {nameOf(route.turnAt)}.</p>}
+      {route.plan.passages.filter((item) => item.by).map((item) => <p key={item.lock.reason} className="text-emerald-300">{item.by} abre o caminho{item.boat ? ` (${BOAT_FARE} moedas)` : ""}.</p>)}
+      {route.plan.blocked.map(({ lock }) => <p key={lock.reason} className="mt-2 rounded-lg border border-red-400/30 bg-red-950/40 px-3 py-2 text-red-100">{lock.reason} <strong>Precisa de {needs(lock)}.</strong>{lock.key && <> À venda em <PlaceLink id={soldAt(lock.key)} onLocate={onLocate} />.</>}</p>)}
+      <button type="button" disabled={route.plan.blocked.length > 0 || staminaAt(save, now) < route.stamina} onClick={() => dispatch({ type: "travel", to: selectedId })} className={`${MAIN_BUTTON} mt-3 w-full`}>
+        {route.plan.blocked.length ? "Caminho bloqueado" : `${route.turnAt ? "Mudar destino" : "Viajar"}: ${duration(route.minutes)}, ${route.stamina < 0 ? `devolve ${-route.stamina}` : route.stamina} de stamina`}
+      </button>
+      {!route.plan.blocked.length && staminaAt(save, now) < route.stamina && <p className="mt-1 text-amber-200">Stamina insuficiente. Pare num ponto mais perto, espere ou use um lanche.</p>}
+    </div>
+  );
+  const gymPart = gym && (
+    <Section icon={<Trophy size={14} />} title={`Ginásio de ${gym.gym.name}`}>
+      <p>Tipo {typeLabel(gym.gym.type)}, até {plural(gym.gym.team.length, "mascote", "mascotes")}. {GYMS.indexOf(gym.gym) + 1}º líder de Kanto.</p>
+      <Rules rules={gym.gym.rules} team={teamOf(save, mascots)} />
+      {gym.state === "beaten" ? <p className="font-semibold text-emerald-300">Insígnia conquistada</p>
+        : gym.state === "waiting" ? <p>Fechado por enquanto. Antes de {gym.gym.name}, vença nesta ordem: {GYMS.slice(badges, GYMS.indexOf(gym.gym)).map((item, i) => <Fragment key={item.id}>{i > 0 && " "}<span className="whitespace-nowrap"><PlaceLink id={item.place} label={item.name} onLocate={onLocate} />{i < GYMS.indexOf(gym.gym) - badges - 1 ? "," : "."}</span></Fragment>)}</p>
+        : <button type="button" disabled={!here} className={`${MAIN_BUTTON} w-full`} onClick={() => onFight(gym.gym)}><Swords size={15} /> Desafiar {gym.gym.name}</button>}
+    </Section>
+  );
+  const centerPart = place.center && (
+    <Section icon={<HeartPulse size={14} />} title="Recuperação e baú" image="healing-center.webp">
+      <div className="flex gap-2"><button type="button" disabled={!here} className={`${BUTTON} flex-1`} onClick={() => dispatch({ type: "heal" })}>Recuperar time</button><button type="button" disabled={!here} className={`${BUTTON} flex-1`} onClick={onBag}>Abrir baú e time</button></div>
+    </Section>
+  );
+  const marketPart = (place.market || place.keys) && (
+    <Section icon={<ShoppingBag size={14} />} title="À venda" image="regional-shop.webp">
+      {place.keys?.map((key) => <div key={key} className="flex items-center justify-between gap-2"><span><strong className="text-cyan-200">{KEYS[key].name}</strong><br />{KEYS[key].text}</span>{save.keys.includes(key) ? <span className="shrink-0 text-emerald-300">Você já tem</span> : <button type="button" aria-label={`Comprar ${KEYS[key].name} por ${KEYS[key].price} moedas`} disabled={!here || save.coins < KEYS[key].price} className={`${BUTTON} shrink-0`} onClick={() => dispatch({ type: "buyKey", key })}><Coins size={13} /> {KEYS[key].price}</button>}</div>)}
+      {place.market?.map((id) => <div key={id} className="flex items-center justify-between gap-2"><span><strong className="text-slate-100">{ITEMS[id].name}</strong><br />{ITEMS[id].text}</span><button type="button" aria-label={`Comprar ${ITEMS[id].name} por ${ITEMS[id].price} moedas`} disabled={!here || save.coins < ITEMS[id].price} className={`${BUTTON} shrink-0`} onClick={() => dispatch({ type: "buy", item: id })}><Coins size={13} /> {ITEMS[id].price}</button></div>)}
+    </Section>
+  );
+
+  // ---------- um prédio ou uma pessoa
+  const focus = spot ?? fighter ?? beaten;
+  if (focus) {
+    const leader = spot?.kind === "gym" ? gym?.gym : null, look = spot?.look ?? trainerSpot(focus.id)?.look ?? "man", line = leader ? leader.intro : spot ? spot.line : fighter ? fighter.intro : "Você já me venceu. Boa viagem!";
+    return (
+      <div className="space-y-4 text-xs leading-5 text-slate-300">
+        <button type="button" className={BUTTON} onClick={() => onSpot(null)}><ArrowLeft size={14} /> {nameOf(selectedId)}</button>
+        <div className="flex items-end gap-3 rounded-2xl border border-white/10 bg-[radial-gradient(circle_at_20%_100%,rgba(34,211,238,.22),transparent_60%)] px-4 pt-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={leader ? leaderUrl(leader.id) : lookUrl(look)} alt="" className={`shrink-0 object-contain object-bottom [image-rendering:pixelated] ${leader ? "h-28 w-24" : "h-20 w-12"}`} />
+          <div className="min-w-0 self-center pb-3"><h2 className="text-lg font-bold leading-6 text-white">{leader ? leader.name : focus.name}</h2><p className="text-slate-400">{leader ? `Líder em ${nameOf(selectedId)}` : spot?.owner && spot.owner !== spot.name ? spot.owner : nameOf(selectedId)}</p></div>
+        </div>
+        <p className="rounded-2xl rounded-tl-none bg-white/5 px-4 py-3 text-sm text-slate-100">“{line}”</p>
+        {!here && <>{travel}<p className="text-slate-400">As ações abrem quando você chegar.</p></>}
+        {fighter && <Section icon={<Swords size={14} />} title="Batalha"><p>Até {plural(fighter.team.length, "mascote", "mascotes")}, {fighter.coins} moedas{fighter.tier === "hard" ? ", difícil" : fighter.tier === "leader" ? ", muito difícil" : ""}.</p>{fighter.rules && <Rules rules={fighter.rules} team={teamOf(save, mascots)} />}<button type="button" disabled={!here} className={`${MAIN_BUTTON} w-full`} onClick={() => onFight(fighter)}><Swords size={15} /> Lutar</button></Section>}
+        {spot?.kind === "gym" && gymPart}
+        {spot?.kind === "center" && <>{centerPart}{!spots.some((item) => item.kind === "market") && marketPart}</>}
+        {spot?.kind === "market" && marketPart}
+        {spot?.about && <p className="flex gap-2 rounded-lg border border-slate-800 px-3 py-2 text-slate-400"><Info size={14} className="mt-0.5 shrink-0" /> {spot.about}</p>}
+      </div>
+    );
+  }
+
+  // ---------- o local inteiro
+  const info = INFO[selectedId], list = [...spots].sort((a, b) => Number(a.kind === "person") - Number(b.kind === "person"));
+  const row = (id: string, title: string, text: string, image: string, tall = false) => (
+    <li key={id}><button type="button" onClick={() => onSpot(id)} className="flex w-full items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/50 px-3 py-1.5 text-left hover:border-cyan-300/60">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={image} alt="" loading="lazy" className={`h-10 w-10 shrink-0 object-contain [image-rendering:pixelated] ${tall ? "scale-125" : ""}`} />
+      <span className="min-w-0 flex-1"><strong className="block text-sm text-slate-100">{title}</strong><span className="block truncate text-slate-400">{text}</span></span><ChevronRight size={15} className="shrink-0 text-slate-500" />
+    </button></li>
+  );
+  const KIND_TEXT = { center: "Recuperar time, baú", market: "Comprar itens", house: "Conversar", person: "Conversar", trainer: "Lutar" };
+
+  return (
+    <div className="space-y-4 text-xs leading-5 text-slate-300">
+      <label className="block text-slate-400">Local
+        <select value={selectedId} onChange={(event) => onSelect(event.target.value)} className={`${FIELD} mt-1 w-full text-sm`}>
+          {GROUPS.map(([type, label]) => <optgroup key={type} label={label}>{MAP.nodes.filter((node) => node.type === type && isRevealed(node.id, badges)).map((node) => <option key={node.id} value={node.id}>{node.name}</option>)}</optgroup>)}
+        </select>
+      </label>
+      <div>
+        <h2 className="text-2xl font-black text-white">{NODES.get(selectedId)!.name}</h2>
+        {info?.motto && <p className="text-sm italic text-cyan-200">“{info.motto}”</p>}
+        {here && <p className="font-semibold text-emerald-300">Você está aqui</p>}
+        {info && <p className="mt-1 text-sm">{info.text}</p>}
+      </div>
+      {travel}
+
+      {(gym || list.length > 0 || rivals.length > 0) && (
+        <Section icon={<MapPinned size={14} />} title="O que há aqui">
+          <p className="text-slate-400">Toque aqui ou direto no mapa.</p>
+          <ul className="space-y-1.5">
+            {list.map((item) => item.kind === "gym" && gym ? row(item.id, `Ginásio de ${gym.gym.name}`, `Tipo ${typeLabel(gym.gym.type)}, ${gym.state === "beaten" ? "vencido" : gym.state === "open" ? "aberto para você" : "fechado por enquanto"}`, leaderUrl(gym.gym.id), true) : row(item.id, item.name, item.kind === "gym" ? "" : KIND_TEXT[item.kind], lookUrl(item.look!)))}
+            {rivals.map((npc) => row(npc.id, npc.name, `Treinador, ${npc.coins} moedas${npc.tier === "easy" ? "" : ", difícil"}`, lookUrl(trainerSpot(npc.id)?.look ?? "man")))}
+          </ul>
+        </Section>
+      )}
+      {watered && <Section icon={<Anchor size={14} />} title="Barco"><p>{boat.open ? <span className="text-emerald-300">Embarcando agora, por mais {duration(boat.minutes)}.</span> : <span className="text-amber-200">Próximo barco em {duration(boat.minutes)}.</span>} Funciona das {HOURS} (Brasília) e custa {BOAT_FARE} moedas. Com um mascote de Água no time, você atravessa a qualquer hora.</p></Section>}
+      <Section icon={<Search size={14} />} title="Vasculhar">
+        <button type="button" disabled={!here || wait > 0} className={`${BUTTON} w-full`} onClick={() => dispatch({ type: "search" })}>{here && wait > 0 ? `De novo em ${duration(Math.ceil(wait))}` : `Procurar itens (${SEARCH.stamina} de stamina)`}</button>
+      </Section>
+      <Section icon={<MapPinned size={14} />} title="Caminhos daqui"><p className="flex flex-wrap gap-1.5">{exits.map((id) => <button key={id} type="button" className={BUTTON} onClick={() => onSelect(id)}>{nameOf(id)}</button>)}</p></Section>
+      <Section icon={<Users size={14} />} title={`Jogadores aqui (${people.length})`}>
+        <PlayerList key={selectedId} players={people} now={now} onOpen={onPlayer} />
+      </Section>
+      {place.soon && <p className="rounded-lg border border-slate-800 px-3 py-2 text-slate-400">{place.soon}: em breve.</p>}
+    </div>
+  );
+}

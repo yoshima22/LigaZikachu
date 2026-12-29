@@ -14,6 +14,7 @@ export type Combatant = {
   type: string;
   sprite: string;
   maxHp: number;
+  startHp?: number; // vida com que entra, quando menor que a máxima
   side: "A" | "B";
   role?: string; // rótulo de postura (define frente/trás no campo)
   types?: string[];
@@ -143,7 +144,7 @@ export function ReplayCanvas({ data, compact = false, hideLabels = false, loop: 
         g.forEach((c, i) => {
           const y = H * (i + 1) / (g.length + 1);
           actors[c.id] = {
-            c, hx: x, hy: y, x, y, hp: c.maxHp, shownHp: c.maxHp,
+            c, hx: x, hy: y, x, y, hp: c.startHp ?? c.maxHp, shownHp: c.startHp ?? c.maxHp,
             face: side === "A" ? -1 : 1, kx: 0, ky: 0, fainted: false, faintT: 0,
             shield: 0, flash: 0, wobble: Math.random() * Math.PI * 2,
             rtx: x, rty: y, roamCd: Math.random() * 600,

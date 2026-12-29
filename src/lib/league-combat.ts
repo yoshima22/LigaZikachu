@@ -10,7 +10,8 @@ import type { BondCombatLink, OpposingBondCombatEffect } from "@/lib/mascot-bond
 import { createStanceEngine, type StanceEngine, type StanceReaction } from "./stance-effects";
 import { absorbWithShield, getDefenderPullChance, getProvokerDamageMult, getProvokerRedirectMult, getSaboteurProcChance, getSurvivorThreshold, resolveHealWithShield } from "./combat-roles";
 import { isUpdate1209Live } from "./update-2026-12-09";
-import { createAbilityEngine, type AbilityEngine, type AbilityLineup, type AbilityStandalone } from "./abilities/combat";
+import { createAbilityEngine, emptyAbilityRuntime, type AbilityEngine, type AbilityLineup, type AbilityRuntime, type AbilityStandalone } from "./abilities/combat";
+import { STATUS_INFO, type StatusKind } from "./abilities/status";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -53,6 +54,8 @@ export type LeagueBattleResult = {
   reserveEntered?: boolean;
   /** Opt-in authoritative HP after all indirect effects (e.g. Guardian interception). */
   finalHpById?: Record<string, number>;
+  /** Estados sofridos e não curados por quem terminou de pé, mesmo que a duração na luta já tenha acabado (só com `startingStatus`). */
+  finalStatusById?: Record<string, StatusKind>;
 };
 
 export type LeagueCombatOptions = {
@@ -75,7 +78,26 @@ export type LeagueCombatOptions = {
   includeFinalHp?: boolean;
   /** Habilidades passivas dos dois times (id do mascote -> habilidade). Ausente = luta sem habilidades. */
   abilities?: AbilityLineup;
+  /** Estados alterados com que os mascotes entram (modo Mapa). Exige `abilities`, que pode ser um plano vazio. */
+  startingStatus?: Record<string, StatusKind>;
 };
+
+function runtimeWithStatus(statuses: Record<string, StatusKind>): AbilityRuntime {
+  const runtime = emptyAbilityRuntime();
+  for (const [id, kind] of Object.entries(statuses)) {
+    const until = STATUS_INFO[kind].duration[1];
+    if (kind === "FREEZE") runtime.freeze[id] = { stacks: [{ since: 0, until }], lockRound: null, sourceName: "luta anterior" };
+    else runtime.status[id] = { kind, since: 0, until, sourceId: null, sourceName: "luta anterior" };
+  }
+  return runtime;
+}
+/** Anota os estados ativos na rodada; quem perdeu o estado antes da hora foi curado e sai da lista. */
+function trackStatus(suffered: Map<string, { kind: StatusKind; until: number }>, runtime: AbilityRuntime, round: number) {
+  const active = new Map<string, { kind: StatusKind; until: number }>(Object.entries(runtime.status).map(([id, { kind, until }]) => [id, { kind, until }]));
+  for (const [id, { stacks }] of Object.entries(runtime.freeze)) if (!active.has(id)) active.set(id, { kind: "FREEZE", until: Math.max(0, ...stacks.map((stack) => stack.until)) });
+  for (const [id, { until }] of suffered) if (!active.has(id) && round <= until) suffered.delete(id);
+  for (const [id, status] of active) suffered.set(id, status);
+}
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -442,9 +464,10 @@ export function runLeagueCombat(
     if (ab && r.kind === "HEAL" && r.actorId === r.targetId) { ab.onLifesteal(by, r.amount); flushAbilityLog(); }
   };
   const ab: AbilityEngine<LeagueMascot> | null = options.abilities
-    ? createAbilityEngine<LeagueMascot>(options.abilities, { attackers: a, defenders: b, hp, debuffs, rand: Math.random, typesOf, getRound: () => round })
+    ? createAbilityEngine<LeagueMascot>(options.abilities, { attackers: a, defenders: b, hp, debuffs, rand: Math.random, typesOf, getRound: () => round }, options.startingStatus && runtimeWithStatus(options.startingStatus))
     : null;
   activeAbility = ab;
+  const suffered = new Map<string, { kind: StatusKind; until: number }>();
   const pushAbilityLog = (e: AbilityStandalone<LeagueMascot>) => {
     const by = e.actor; const to = e.target ?? e.actor;
     log.push({
@@ -568,6 +591,7 @@ export function runLeagueCombat(
       midBattleRerolled = true;
     }
 
+    if (ab && options.startingStatus) trackStatus(suffered, ab.snapshot(), round);
     ab?.onRoundStart(round);
     flushAbilityLog();
     st?.roundStart(round, debuffs);
@@ -953,6 +977,7 @@ export function runLeagueCombat(
     st?.roundEnd();
     round++;
   }
+  if (ab && options.startingStatus) trackStatus(suffered, ab.snapshot(), round);
   activeStance = null;
   activeAbility = null;
 
@@ -971,7 +996,7 @@ export function runLeagueCombat(
     teamADamageTaken: totalDmgB,
     teamBDamageTaken: totalDmgA,
     log,
-    ...(options.includeFinalHp ? { finalHpById: Object.fromEntries(hp) } : {}),
+    ...(options.includeFinalHp ? { finalHpById: Object.fromEntries(hp), ...(options.startingStatus ? { finalStatusById: Object.fromEntries([...suffered].filter(([id]) => (hp.get(id) ?? 0) > 0).map(([id, { kind }]) => [id, kind])) } : {}) } : {}),
     rounds: round - 1,
     // Cópias já com modificador semanal, sabotagem e itens aplicados. O replay
     // precisa deste snapshot para não tentar deduzir HP a partir do dano total.

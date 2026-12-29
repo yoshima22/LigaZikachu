@@ -1,0 +1,175 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeftRight, Backpack, Coins, ListChecks, Map as MapIcon, Swords, X, Zap } from "lucide-react";
+import { toast } from "sonner";
+import { DEFAULT_TRAINER, type Trainer } from "@/lib/trainer-creator/trainer";
+import { FLEE_STAMINA, GYMS, KEYS, NPCS, STAMINA, ZONES, type Key, type Npc } from "@/lib/world-map/content";
+import { bagCount, meansOf, rosterOf, routeTo, staminaAt, teamOf, tripStatus, type Mascot } from "@/lib/world-map/game";
+import { NODES, isRevealed, nameOf, positionAt } from "@/lib/world-map/map";
+import { leaderUrl, badgeUrl, INFO, SPOT_BY_ID } from "@/lib/world-map/spots";
+import { SAMPLES } from "@/lib/world-map/samples";
+import { TrainerCanvas } from "@/components/trainer/trainer-canvas";
+import { BagPanel } from "./bag-panel";
+import { BattleDialog } from "./battle-dialog";
+import { MapView } from "./map-view";
+import { ModeScreen } from "./mode-screen";
+import { Objectives } from "./objectives";
+import { PlacePanel } from "./place-panel";
+import { PlayerCard, PlayerList } from "./players";
+import { StarterScreen } from "./starter-screen";
+import { TradeDialog } from "./trade-dialog";
+import { useTravelers } from "./travelers";
+import { BUTTON, CARD, FIELD, MAIN_BUTTON, PlaceLink, duration } from "./ui";
+import { VARIANTS, useGame, type Game, type VariantId } from "./use-game";
+
+const SPEEDS = [[1, "Tempo real"], [60, "1 min = 1 s"], [300, "5 min = 1 s"]] as const;
+const HOUR = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+
+const CHOICE = "mapa-kanto-modo", FULL_TEAM = 6;
+
+/** Escolhe o modo; cada um monta o próprio jogo do zero, com o progresso guardado à parte. */
+export function WorldMap({ trainer, name, mascots }: { trainer: Trainer | null; name: string; mascots: Mascot[] }) {
+  const [variant, setVariant] = useState<VariantId | null | undefined>(undefined); // undefined até ler o navegador
+  useEffect(() => { let saved: string | null = null; try { saved = localStorage.getItem(CHOICE); } catch { /* bloqueado: pergunta de novo */ } setVariant(saved && saved in VARIANTS ? (saved as VariantId) : null); }, []);
+  const choose = (id: VariantId | null) => { try { if (id) localStorage.setItem(CHOICE, id); else localStorage.removeItem(CHOICE); } catch { /* segue só nesta visita */ } setVariant(id); };
+  if (variant === undefined) return <p className="py-20 text-center text-sm text-slate-400">Abrindo o mapa…</p>;
+  if (!variant) return <ModeScreen counts={{ padrao: mascots.filter(VARIANTS.padrao.allows).length, estendido: mascots.length }} onChoose={choose} />;
+  return <Play key={variant} variant={variant} trainer={trainer} name={name} mascots={mascots} onLeave={() => choose(null)} />;
+}
+
+function Play({ variant, trainer, name, mascots, onLeave }: { variant: VariantId; trainer: Trainer | null; name: string; mascots: Mascot[]; onLeave: () => void }) {
+  // Quem ainda não tem um time inteiro para o modo testa com os mascotes de exemplo.
+  const allowed = useMemo(() => { const own = mascots.filter(VARIANTS[variant].allows); return own.length >= FULL_TEAM ? own : [...own, ...SAMPLES]; }, [mascots, variant]);
+  const game = useGame(allowed, VARIANTS[variant].storage);
+  if (!game.save) return <p className="py-20 text-center text-sm text-slate-400">Abrindo o mapa…</p>;
+  if (game.save.starter === null) return <div className="space-y-3"><button type="button" className={BUTTON} onClick={onLeave}>Trocar de modo</button><StarterScreen onChoose={(index) => game.dispatch({ type: "starter", index })} /></div>;
+  return <Loaded game={{ ...game, save: game.save }} mascots={allowed} trainer={trainer ?? DEFAULT_TRAINER} name={name} variant={variant} onLeave={onLeave} />;
+}
+
+function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { game: Game; mascots: Mascot[]; trainer: Trainer; name: string; variant: VariantId; onLeave: () => void }) {
+  const { save, now, dispatch } = game, travelers = useTravelers(now);
+  const mascots = useMemo(() => rosterOf(save, owned), [save, owned]);
+  const [tab, setTab] = useState<"map" | "goals" | "bag">("map");
+  const [selected, setSelected] = useState(save.trip?.stops.at(-1)?.id ?? save.at);
+  const [spotId, setSpot] = useState<string | null>(null); // prédio ou pessoa aberta no painel
+  const [banner, setBanner] = useState<string | null>(null);
+  const [sheet, setSheet] = useState(false); // no celular, o painel abre por cima do mapa
+  const [group, setGroup] = useState<string[]>([]);
+  const [playerId, setPlayer] = useState<string | null>(null), [trading, setTrading] = useState(false);
+  const [rival, setRival] = useState<Npc | null>(null);
+  const [focus, setFocus] = useState<{ id: string; at: number; mark?: boolean } | null>(null);
+  const badges = save.badges.length, status = save.trip && tripStatus(save.trip, now);
+  const selectedId = isRevealed(selected, badges) ? selected : save.at;
+
+  const means = meansOf(save, mascots, now);
+  // Clicar em outro ponto sempre recalcula, também no meio de uma viagem.
+  const route = status?.ambush || (save.trip ? save.trip.stops.at(-1)!.id : save.at) === selectedId ? null : routeTo(save, selectedId, mascots, now);
+  const drawn = route?.plan ?? (save.trip && { points: save.trip.points, blocked: [] });
+  const spot = save.trip && status ? { ...positionAt(save.trip.points, status.share), moving: !status.ambush } : { x: NODES.get(save.at)!.x, y: NODES.get(save.at)!.y, direction: 0 as const, moving: false };
+  const next = GYMS.find((gym) => !save.badges.includes(gym.id)), zone = ZONES.find((item) => item.badges === badges + 1);
+  const stamina = staminaAt(save, now);
+
+  useEffect(() => { if (!save.trip) { setSelected(save.at); setSpot(null); setFocus({ id: save.at, at: Date.now() }); } }, [save.trip, save.at]); // ao chegar, mostra o que há no local
+
+  // Ao chegar, o nome do local aparece sobre o mapa, como nos jogos.
+  useEffect(() => { if (save.trip) return; setBanner(save.at); const timer = window.setTimeout(() => setBanner(null), 3500); return () => window.clearTimeout(timer); }, [save.trip, save.at]);
+
+  const openSpot = ({ id, place }: { id: string; place: string }) => { setSelected(place); setSpot(id); setGroup([]); setPlayer(null); setSheet(true); };
+  const open = (id: string, move = false) => { setSpot(null); setSelected(id); setGroup([]); setPlayer(null); setSheet(true); if (move) setFocus({ id, at: Date.now() }); };
+  /** Leva a câmera ao local e faz ele piscar, mesmo que ainda esteja na névoa. */
+  const locate = (id: string) => {
+    setTab("map"); setSheet(false); setSpot(null); setGroup([]); setPlayer(null); setFocus({ id, at: Date.now(), mark: true });
+    if (isRevealed(id, badges)) return setSelected(id);
+    const need = ZONES.find((item) => item.places.includes(id))!.badges;
+    toast.info(`${nameOf(id)} ainda está na névoa. A área abre quando você vencer ${GYMS[need - 1].name}.`);
+  };
+  /** Quem está parado num ponto cobre o ponto: o clique vale para o local. Só quem está na estrada abre a lista. */
+  const openGroup = (ids: string[]) => {
+    const parked = ids.map((id) => travelers.find((item) => item.id === id)).find((item) => item && !item.trip);
+    if (parked) return open(parked.at);
+    setSpot(null); setGroup(ids); setPlayer(null); setSheet(true);
+  };
+  const player = travelers.find((item) => item.id === playerId);
+  const people = group.flatMap((id) => travelers.find((item) => item.id === id) ?? []);
+
+  return (
+    <div className="space-y-3">
+      <header className="rounded-3xl border border-cyan-300/20 bg-[radial-gradient(circle_at_0%_0%,rgba(34,211,238,.16),transparent_40%),linear-gradient(120deg,#0a1428,#0b1020)] p-3 text-xs text-slate-300 sm:px-5">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="flex items-center gap-3">
+            <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-2xl border border-cyan-300/30 bg-slate-950"><TrainerCanvas trainer={trainer} className="h-20 w-20 max-w-none" /></span>
+            <div><strong className="block text-base text-white">{name}</strong><button type="button" onClick={onLeave} title="Trocar de modo" className="mt-0.5 inline-flex items-center gap-1 rounded-full border border-cyan-300/30 bg-cyan-300/10 px-2.5 py-0.5 font-semibold text-cyan-100 hover:border-cyan-200">Modo {VARIANTS[variant].name} <ArrowLeftRight size={12} /></button></div>
+          </div>
+          <div className="min-w-36 flex-1 sm:max-w-56"><p className="flex justify-between"><span className="flex items-center gap-1"><Zap size={13} className="text-yellow-300" /> Stamina</span><strong className="tabular-nums text-white">{Math.floor(stamina)}/{STAMINA.max}</strong></p><div className="mt-1 h-2.5 overflow-hidden rounded-full bg-slate-800"><div className="h-full rounded-full bg-gradient-to-r from-amber-400 to-yellow-300" style={{ width: `${(stamina / STAMINA.max) * 100}%` }} /></div></div>
+          <p className="flex items-center gap-1.5 text-sm"><Coins size={16} className="text-amber-300" /> <strong className="tabular-nums text-white">{save.coins}</strong> moedas</p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <ol aria-label={`${badges} de 8 insígnias`} className="flex gap-1.5 rounded-2xl border border-white/10 bg-slate-950/60 px-3 py-1.5">{GYMS.map((gym) => <li key={gym.id}><img src={badgeUrl(gym.id)} alt={gym.name} title={`${gym.name}: ${save.badges.includes(gym.id) ? "vencido" : "falta vencer"}`} className={`h-7 w-7 object-contain ${save.badges.includes(gym.id) ? "drop-shadow-[0_0_5px_rgba(253,224,71,.7)]" : "opacity-25 grayscale"}`} /></li>)}</ol>
+          <div className="flex items-center gap-2 text-sm text-slate-200 xl:ml-auto">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {next && <img src={leaderUrl(next.id)} alt="" className="h-12 w-12 object-contain [image-rendering:pixelated]" />}
+            <p>{!save.team.length ? "Comece montando seu time na aba Mochila, baú e time." : next ? <>Próximo líder: <strong className="text-white">{next.name}</strong><br /><span className="text-xs">em <PlaceLink id={next.place} onLocate={locate} />{zone && `, libera ${zone.name}`}</span></> : "Rumo ao Indigo Plateau!"}</p>
+          </div>
+        </div>
+        <div role="tablist" aria-label="Partes do modo" className="mt-3 flex gap-1 overflow-x-auto rounded-2xl bg-slate-950/60 p-1">
+          {([["map", "Mapa", MapIcon], ["goals", "Objetivos", ListChecks], ["bag", `Mochila, baú e time (${bagCount(save)})`, Backpack]] as const).map(([id, label, Icon]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold max-sm:px-1.5 max-sm:text-xs ${tab === id ? "bg-cyan-300 text-slate-950" : "text-slate-300 hover:bg-white/5"}`}><Icon size={16} className="max-sm:hidden" /> {label}</button>)}
+        </div>
+      </header>
+
+      {tab === "goals" && <Objectives save={save} team={teamOf(save, mascots)} now={now} onLocate={locate} />}
+      {tab === "bag" && <BagPanel game={game} mascots={mascots} rule={VARIANTS[variant].text} />}
+      <div className={tab === "map" ? "grid overflow-hidden rounded-3xl border border-cyan-300/20 shadow-2xl shadow-black/40 lg:grid-cols-[minmax(0,1fr)_380px]" : "hidden"}>
+        <MapView save={save} now={now} means={means} plan={drawn} selectedId={selectedId} travelers={travelers} me={{ name, trainer, ...spot }} focus={focus} spotId={spotId} onSpot={openSpot} onPlace={open} onGroup={openGroup}>
+          {banner && !save.trip && (
+            <div role="status" className="pointer-events-none absolute left-4 top-4 z-10 rounded-xl border-2 border-white/80 bg-slate-950/90 px-5 py-2"><strong className="block text-lg font-black text-white">{nameOf(banner)}</strong>{INFO[banner]?.motto && <span className="text-xs text-cyan-200">{INFO[banner].motto}</span>}</div>
+          )}
+          {save.trip && status && (
+            <section aria-label="Viagem atual" onPointerDown={(event) => event.stopPropagation()} className={`absolute inset-x-3 bottom-3 z-10 mx-auto max-w-md cursor-default rounded-xl border p-4 ${status.ambush ? "border-amber-300 bg-amber-950/95" : "border-emerald-400/50 bg-slate-950/90"}`}>
+              {status.ambush ? (
+                <>
+                  <p role="alert" className="text-sm font-bold text-white">{status.ambush.name} entrou no seu caminho!</p>
+                  <p className="mt-1 text-xs text-amber-100">A viagem fica parada até você resolver.</p>
+                  <div className="mt-3 flex gap-2"><button type="button" className={`${MAIN_BUTTON} flex-1`} onClick={() => setRival(status.ambush)}><Swords size={15} /> Lutar</button><button type="button" className={BUTTON} onClick={() => dispatch({ type: "flee" })}>Dar a volta (-{FLEE_STAMINA} stamina)</button></div>
+                </>
+              ) : (
+                <>
+                  <p className="flex justify-between gap-3 text-xs text-emerald-100"><strong className="text-sm text-white">{save.trip.boat ? "Navegando" : "Viajando"} para {nameOf(save.trip.stops.at(-1)!.id)}</strong> {duration(status.minutesLeft)}</p>
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-800"><div className="h-full bg-emerald-300" style={{ width: `${status.share * 100}%` }} /></div>
+                </>
+              )}
+            </section>
+          )}
+        </MapView>
+
+        <aside className={`border-cyan-300/20 bg-[#0a1122] p-4 lg:border-l max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:max-h-[68vh] max-lg:rounded-t-3xl max-lg:border-t lg:h-[calc(100dvh-190px)] lg:min-h-[560px] overflow-y-auto ${sheet ? "" : "max-lg:hidden"}`}>
+          <button type="button" aria-label="Fechar painel" className={`${BUTTON} sticky top-0 z-10 float-right lg:hidden`} onClick={() => setSheet(false)}><X size={16} /></button>
+          {player ? (
+            <><button type="button" className={`${BUTTON} mb-3`} onClick={() => setPlayer(null)}>Voltar</button><PlayerCard player={player} save={save} now={now} onTrade={() => setTrading(true)} /></>
+          ) : people.length > 0 ? (
+            <div className="text-xs text-slate-300">
+              <h2 className="text-base font-bold text-white">{people.length > 1 ? `${people.length} treinadores` : people[0].name}</h2>
+              <div className="mt-3"><PlayerList players={people} now={now} onOpen={setPlayer} /></div>
+              <button type="button" className={`${BUTTON} mt-4 w-full`} onClick={() => setGroup([])}>Voltar para {nameOf(selectedId)}</button>
+            </div>
+          ) : <PlacePanel game={game} mascots={mascots} selectedId={selectedId} spotId={spotId} onSpot={(id) => { setSpot(id); const found = id && SPOT_BY_ID.get(id); if (found) setFocus({ id: selectedId, at: Date.now() }); }} route={route} onLocate={locate} onPlayer={setPlayer} travelers={travelers} onSelect={(id) => open(id, true)} onFight={setRival} onBag={() => { setTab("bag"); setSheet(false); }} />}
+        </aside>
+      </div>
+
+      <details className={`${CARD} text-xs text-slate-300`}>
+        <summary className="cursor-pointer font-semibold text-slate-100">Ferramentas de teste (hora do modo: {HOUR.format(now)})</summary>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2">Velocidade <select value={game.speed} onChange={(event) => game.setSpeed(Number(event.target.value))} className={FIELD}>{SPEEDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          <button type="button" className={BUTTON} onClick={game.realTime}>Voltar à hora real</button>
+          <button type="button" className={BUTTON} onClick={() => game.replace({ ...save, stamina: { value: STAMINA.max, at: now }, coins: save.coins + 500 })}>Encher stamina e +500 moedas</button>
+          <button type="button" disabled={!next} className={BUTTON} onClick={() => next && game.replace({ ...save, badges: [...save.badges, next.id] })}>Ganhar próxima insígnia</button>
+          <button type="button" className={BUTTON} onClick={() => game.replace({ ...save, keys: Object.keys(KEYS) as Key[] })}>Ter todos os itens-chave</button>
+          <button type="button" className={BUTTON} onClick={() => { if (window.confirm("Apagar o progresso deste navegador e começar de novo em Pallet?")) game.restart(); }}>Recomeçar</button>
+          <span>Treinadores vencidos: {save.beaten.length} de {NPCS.length}</span>
+        </div>
+      </details>
+
+      {rival && <BattleDialog key={rival.id} npc={rival} game={game} mascots={mascots} name={name} onClose={() => setRival(null)} />}
+      {trading && player && <TradeDialog player={player} game={game} onClose={() => setTrading(false)} />}
+    </div>
+  );
+}

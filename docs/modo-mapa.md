@@ -1,0 +1,75 @@
+# World Mode: Kanto (em teste, só admin)
+
+Endereço: `/mundo`, só para admin da plataforma (substituiu o World Mode antigo; `/mundo/mapa` redireciona). O progresso fica no navegador. Nada é gravado no banco; ele só lê o personagem e os mascotes de quem abre.
+
+Dois modos, com progresso separado (`localStorage`):
+
+| Modo | Quem entra no time | Chave |
+| --- | --- | --- |
+| Padrão | Mascotes da Temporada 2 | `mapa-kanto-v1` |
+| Estendido | Mascotes de qualquer temporada | `mapa-kanto-estendido-v1` |
+
+Quem tem menos de 6 mascotes para o modo recebe também os de exemplo.
+
+## Como se joga
+
+1. Todos começam em Pallet Town com um inicial de Johto (escolha definitiva), 200 moedas do modo, 2 Poções e 1 Lanche. O inicial existe só neste modo, sobe 1 nível por treinador ou líder vencido e evolui.
+2. O time tem até 6 mascotes: o inicial e os permitidos no modo escolhido. Só dá para trocá-lo em um ponto com baú.
+3. Prédios e pessoas do mapa são clicáveis: cada um abre a própria tela (Centro, loja, líder, morador). Clicar num ponto mostra o que existe lá e calcula o caminho, também no meio de uma viagem (o novo caminho começa no próximo ponto). As ações só abrem para quem está no local.
+4. Viajar gasta tempo real e stamina: 1,5 por minuto de viagem, máximo 100, recupera 1 a cada 5 minutos.
+5. No caminho, um treinador ainda não vencido pode interceptar (55% por ponto). A viagem congela até lutar ou dar a volta (10 de stamina).
+6. Cada treinador só pode ser vencido uma vez. Quem perde pode tentar de novo.
+7. Vida e estados (veneno, queimadura, congelamento, sono, paralisia) ficam depois da luta. Só itens do modo ou o Centro Pokémon curam.
+8. Mochila: 12 espaços, usável em qualquer lugar. Baú e troca de time: só em Centros Pokémon.
+9. Vasculhar um local custa 8 de stamina e pode ser repetido a cada 12 horas.
+10. Trocas entre jogadores só dentro de cidades, com itens e moedas do modo: montar, travar, confirmar. Hoje o outro lado é simulado.
+11. A aba Objetivos mostra líder atual, treinadores que faltam, itens-chave e áreas. Nomes de locais levam a câmera até eles.
+
+## Líderes e áreas
+
+| Ordem | Líder | Condições | Vencer libera |
+| --- | --- | --- | --- |
+| 1 | Brock | Até nível 20; terminar com 20% da vida do time | Montanhas do norte |
+| 2 | Misty | Sem Fogo, Pedra ou Terra; levar Água, Planta ou Elétrico | Porto de Vermilion |
+| 3 | Lt. Surge | Só posturas de ataque; até nível 28; até 9 rodadas | Leste e Celadon |
+| 4 | Erika | Sem tipos repetidos; levar uma personalidade gentil | Costa sul |
+| 5 | Koga | Time entra envenenado; até nível 38 | Saffron |
+| 6 | Sabrina | Uma postura por mascote; levar Sombrio, Fantasma ou Inseto | Ilhas do sul |
+| 7 | Blaine | Charada (erro tira 30% da vida); levar Água, Pedra ou Terra | Nada novo |
+| 8 | Giovanni | Pelo menos 3 mascotes; uma personalidade ambiciosa; vencer com 2 de pé | Caminho da Liga |
+
+## Passagens bloqueadas
+
+| Onde | Abre com |
+| --- | --- |
+| Rock Tunnel | Lanterna, ou mascote Elétrico ou Fogo |
+| Diglett's Cave | Facão, ou mascote Planta ou Inseto |
+| Portões de Saffron | Chá gelado |
+| Snorlax (Rotas 12 e 16) | Flauta |
+| Power Plant | Mascote de Água |
+| Rotas de mar | Mascote de Água, ou barco (7h–9h, 12h–14h, 18h–22h de Brasília, 40 moedas) |
+
+## Arquivos
+
+- `src/lib/world-map/content.ts`: tudo que se ajusta (itens, preços, treinadores, líderes, áreas, bloqueios, horários, stamina).
+- `src/lib/world-map/spots.ts`: prédios, moradores, falas, posição dos treinadores e informações dos locais.
+- `src/lib/world-map/game.ts`: regras. `act(save, ação, contexto)` é pura, para rodar no servidor depois.
+- `src/lib/world-map/battle.ts`: luta, usando o motor da Liga com habilidades e o replay dela. O motor ganhou a opção `startingStatus`, usada só aqui.
+- `src/lib/world-map/map.test.ts`: `npx tsx src/lib/world-map/map.test.ts` joga o modo inteiro.
+- `scripts/build-world-map.mjs`: gera o mapa (`public/mundo/kanto`, `src/world-data/kanto/map.json`), as pessoas, os líderes, as insígnias e a Dra. Cleide (`public/mundo`).
+
+## Antes de abrir aos jogadores
+
+- Gravar o progresso no banco e rodar ações e lutas no servidor. Hoje o navegador decide tudo e dá para trapacear.
+- Trocar os treinadores de exemplo por jogadores reais, inclusive na mesa de troca (reserva e confirmação no servidor).
+- Tirar os mascotes de exemplo (`samples.ts`) e as ferramentas de teste.
+- Decidir sobre a arte: mapas, personagens e líderes vêm dos jogos da Nintendo e não têm licença para uso público.
+- Rever o equilíbrio com mascotes reais da Temporada 2.
+
+## Ideias
+
+- Bicicleta em Cerulean: viagens mais rápidas.
+- Outras regiões por Vermilion (navio), Saffron (trem) e Viridian (portão de Johto).
+- Desafio amistoso entre jogadores no mesmo ponto.
+- Clima por área e por dia, mudando rotas e itens encontrados.
+- Tabuleiro de missões nas cidades (entregas entre pontos).

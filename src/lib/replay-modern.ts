@@ -4,7 +4,7 @@ import { getStaticSpriteUrl, getPokemonTypes, getPokemonName } from "@/lib/masco
 import type { Combatant, ReplayTurn, ReplayData } from "@/components/replay/replay-canvas";
 import { shortEffectLabel } from "@/lib/replay-status";
 
-export type ReplayLineMon = { id: string; name?: string | null; pokemonId?: number; maxHp?: number | null; hp?: number | null; role?: string | null; ability?: { slug: string; state?: string; factor?: number; reason?: string | null; slot?: number } | null };
+export type ReplayLineMon = { id: string; name?: string | null; pokemonId?: number; maxHp?: number | null; startHp?: number | null; hp?: number | null; role?: string | null; ability?: { slug: string; state?: string; factor?: number; reason?: string | null; slot?: number } | null };
 export type ReplayLogEntry = {
   turn: number;
   actorId: string;
@@ -50,6 +50,7 @@ export function buildModernReplay(
       type: getPokemonTypes(pokemonId)[0] ?? "normal",
       sprite: getStaticSpriteUrl(pokemonId),
       maxHp: Math.max(1, mon.maxHp ?? mon.hp ?? 100),
+      startHp: mon.startHp ?? undefined,
       side,
       role: mon.role ?? roleFromLog(mon.id),
       types: getPokemonTypes(pokemonId),
@@ -64,7 +65,7 @@ export function buildModernReplay(
   // HP corrido (cosmético) a partir do dano/cura do log — garante números e
   // nocautes coerentes mesmo quando targetHpAfter não vem gravado.
   const maxById = new Map(teams.map((c) => [c.id, c.maxHp]));
-  const hp = new Map(teams.map((c) => [c.id, c.maxHp]));
+  const hp = new Map(teams.map((c) => [c.id, c.startHp ?? c.maxHp]));
 
   const hpOf = (id: string) => hp.get(id) ?? maxById.get(id) ?? 1;
   const turns: ReplayTurn[] = [];
