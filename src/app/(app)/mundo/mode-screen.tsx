@@ -12,8 +12,8 @@ const ART = { padrao: "battle-grassland.webp", estendido: "battle-mountain.webp"
 export function ModeScreen({ counts, onChoose }: { counts: Record<VariantId, number>; onChoose: (id: VariantId) => void }) {
   return (
     <section className="rounded-3xl border border-cyan-300/20 bg-[#070d1c] p-5 md:p-10">
-      <h2 className="text-3xl font-black text-white md:text-4xl">Como você quer viajar por Kanto?</h2>
-      <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">Cada modo guarda o próprio progresso. Você pode alternar entre eles quando quiser.</p>
+      <h2 className="text-3xl font-black text-white md:text-4xl">Como você quer viajar?</h2>
+      <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">A jornada começa em Kanto e segue para Johto e Hoenn. Cada modo guarda o próprio progresso. Você pode alternar entre eles quando quiser.</p>
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         {(Object.keys(VARIANTS) as VariantId[]).map((id) => {
           const Icon = ICONS[id], { name, text } = VARIANTS[id];

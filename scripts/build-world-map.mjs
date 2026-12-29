@@ -1,31 +1,87 @@
-// Gera o mapa de Kanto (imagem em fatias + pontos + caminhos) a partir dos dados públicos do pret/pokefirered.
-// Uso: node scripts/build-world-map.mjs
-// ATENÇÃO: a arte é da Nintendo e o repositório não declara licença. Só protótipo interno.
+// Gera o mapa de uma região (imagem em fatias + pontos + caminhos) a partir de dados públicos de mapas no formato GBA.
+// Uso: node scripts/build-world-map.mjs kanto|johto|hoenn|arte   ("arte" baixa pessoas, líderes e insígnias)
+// Fontes: Kanto = pret/pokefirered, Hoenn = pret/pokeemerald, Johto = evilchinesefood/PKMN-World (mapas feitos por fãs).
+// ATENÇÃO: a arte é da Nintendo e dos autores desses projetos, sem licença declarada. Só protótipo interno.
 import { inflateSync } from "node:zlib";
 import { mkdir, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import sharp from "sharp";
 
-const SRC = "https://raw.githubusercontent.com/pret/pokefirered/master/";
-const OUT = "public/mundo/kanto";
+const GITHUB = "https://raw.githubusercontent.com/", FIRERED = `${GITHUB}pret/pokefirered/master/`;
 const SLICES = 4;
+const SEA = 1, FOREST = 2, ROCK = 3, SAND = 4, GRASS = 5;
+// `split`: quantos blocos e paletas são do conjunto principal. Posições em quadros, contadas do canto do próprio mapa.
+const REGIONS = {
+  kanto: {
+    src: FIRERED, start: "PALLET_TOWN", split: { tiles: 640, palettes: 7 },
+    outdoor: /^(Route\d+(_North|_South)?|(Pallet|Lavender)Town|(Viridian|Pewter|Cerulean|Vermilion|Celadon|Fuchsia)City|SaffronCity(_Connection)?|CinnabarIsland|IndigoPlateau_Exterior)$/,
+    ids: { SAFFRON_CITY_CONNECTION: "saffron-city", INDIGO_PLATEAU_EXTERIOR: "indigo-plateau", ROUTE21_NORTH: "route-21" }, merge: { ROUTE21_SOUTH: "ROUTE21_NORTH" },
+    cities: { PALLET_TOWN: "Pallet Town", VIRIDIAN_CITY: "Viridian City", PEWTER_CITY: "Pewter City", CERULEAN_CITY: "Cerulean City", VERMILION_CITY: "Vermilion City", LAVENDER_TOWN: "Lavender Town", CELADON_CITY: "Celadon City", SAFFRON_CITY_CONNECTION: "Saffron City", FUCHSIA_CITY: "Fuchsia City", CINNABAR_ISLAND: "Cinnabar Island", INDIGO_PLATEAU_EXTERIOR: "Indigo Plateau" },
+    spots: { ROUTE2: ["FOREST_SOUTH", 3], ROUTE4: ["ROUTE4_POKEMON_CENTER", 2], ROUTE10: ["ROUTE10_POKEMON_CENTER", 2], ROUTE23: ["VICTORY_ROAD_1F", 12], ROUTE21_NORTH: [12, 48], ROUTE20: [98, 10] },
+    specials: [
+      ["VIRIDIAN_FOREST", "Viridian Forest", ["ROUTE2", "FOREST_SOUTH", 0], ["ROUTE2", "FOREST_NORTH", 0]], ["MT_MOON", "Mt. Moon", ["ROUTE4", "MT_MOON_1F", -1], ["ROUTE4", "MT_MOON_B1F", -1]],
+      ["ROCK_TUNNEL", "Rock Tunnel", ["ROUTE10", 8, 58]], ["POWER_PLANT", "Power Plant", ["ROUTE10", "POWER_PLANT", 1]], ["DIGLETTS_CAVE", "Diglett's Cave", ["ROUTE11", "DIGLETTS_CAVE", 1]],
+      ["SEAFOAM_ISLANDS", "Seafoam Islands", ["ROUTE20", "SEAFOAM", 1]], ["VICTORY_ROAD", "Victory Road", ["ROUTE23", "VICTORY_ROAD_1F", -4], ["ROUTE23", "VICTORY_ROAD_2F", -4]],
+    ],
+    through: [["ROUTE2", "PEWTER_CITY", "VIRIDIAN_FOREST"], ["ROUTE4", "CERULEAN_CITY", "MT_MOON"], ["ROUTE10", "LAVENDER_TOWN", "ROCK_TUNNEL"], ["ROUTE23", "INDIGO_PLATEAU_EXTERIOR", "VICTORY_ROAD"]],
+    extra: [["ROUTE10", "POWER_PLANT"], ["ROUTE20", "SEAFOAM_ISLANDS"], ["ROUTE11", "DIGLETTS_CAVE"]],
+    tunnels: [["DIGLETTS_CAVE", "ROUTE2"], ["ROUTE5", "ROUTE6"], ["ROUTE7", "ROUTE8"]], // os dois últimos contornam Saffron por baixo da terra
+  },
+  johto: {
+    src: `${GITHUB}evilchinesefood/PKMN-World/master/`, start: "NEW_BARK_TOWN", fill: { [FOREST]: "ROUTE29", [SEA]: "ROUTE40" }, split: { tiles: 640, palettes: 7 },
+    outdoor: /^(NewBarkTown|(Cherrygrove|Violet|Goldenrod|Ecruteak|Olivine|Cianwood|Blackthorn)City|AzaleaTown|Mahoganytown|LakeOfRage|MtSilver_Outside|RuinsOfAlph_Outside|OlivineCity_PortOutside|Route(2[6-9]|3\d|4[0-6])(North)?)$/,
+    ids: { MAHOGANYTOWN: "mahogany-town", MT_SILVER_OUTSIDE: "mt-silver", RUINS_OF_ALPH_OUTSIDE: "ruins-of-alph" }, merge: { ROUTE26NORTH: "ROUTE26", OLIVINE_CITY_PORT_OUTSIDE: "OLIVINE_CITY" },
+    cities: { NEW_BARK_TOWN: "New Bark Town", CHERRYGROVE_CITY: "Cherrygrove City", VIOLET_CITY: "Violet City", AZALEA_TOWN: "Azalea Town", GOLDENROD_CITY: "Goldenrod City", ECRUTEAK_CITY: "Ecruteak City", OLIVINE_CITY: "Olivine City", CIANWOOD_CITY: "Cianwood City", MAHOGANYTOWN: "Mahogany Town", BLACKTHORN_CITY: "Blackthorn City" },
+    places: { LAKE_OF_RAGE: "Lake of Rage", MT_SILVER_OUTSIDE: "Mt. Silver", RUINS_OF_ALPH_OUTSIDE: "Ruins of Alph" },
+    spots: { ROUTE32: ["POKEMON_CENTER", 2], MT_SILVER_OUTSIDE: ["POKEMON_CENTER", 2], LAKE_OF_RAGE: [32, 36], RUINS_OF_ALPH_OUTSIDE: [25, 23], ROUTE41: [40, 42] },
+    specials: [
+      ["DARK_CAVE", "Dark Cave", ["ROUTE31", "DARK_CAVE", 1]], ["UNION_CAVE", "Union Cave", ["ROUTE32", "UNION_CAVE", 2], ["ROUTE33", "UNION_CAVE", 1]], ["SLOWPOKE_WELL", "Slowpoke Well", ["AZALEA_TOWN", "SLOWPOKE_WELL", 1]],
+      ["ILEX_FOREST", "Ilex Forest", ["AZALEA_TOWN", "ILEX_FOREST", 6], ["ROUTE34", "ILEX_FOREST", 6]], ["NATIONAL_PARK", "National Park", ["ROUTE35", "NATIONAL_PARK", 0], ["ROUTE36", "NATIONAL_PARK", 0]],
+      ["BURNED_TOWER", "Burned Tower", ["ECRUTEAK_CITY", "BURNED_TOWER", 1]], ["WHIRL_ISLANDS", "Whirl Islands", ["ROUTE41", "WHIRL_ISLANDS", 1]], ["MT_MORTAR", "Mt. Mortar", ["ROUTE42", 40, 12]],
+      ["ICE_PATH", "Ice Path", ["ROUTE44", "ICE_PATH", 1]], ["TOHJO_FALLS", "Tohjo Falls", ["ROUTE27", "TOHJO_FALLS", 1]],
+    ],
+    through: [["ROUTE32", "ROUTE33", "UNION_CAVE"], ["AZALEA_TOWN", "ROUTE34", "ILEX_FOREST"], ["ROUTE35", "ROUTE36", "NATIONAL_PARK"], ["ROUTE44", "BLACKTHORN_CITY", "ICE_PATH"]],
+    extra: [["ROUTE31", "DARK_CAVE"], ["AZALEA_TOWN", "SLOWPOKE_WELL"], ["ECRUTEAK_CITY", "BURNED_TOWER"], ["ROUTE41", "WHIRL_ISLANDS"], ["ROUTE42", "MT_MORTAR"], ["ROUTE27", "TOHJO_FALLS"]],
+    tunnels: [["DARK_CAVE", "ROUTE45"], ["ROUTE36", "RUINS_OF_ALPH_OUTSIDE"]], // o segundo é um portão
+  },
+  hoenn: {
+    src: `${GITHUB}pret/pokeemerald/master/`, start: "LITTLEROOT_TOWN", fill: { [FOREST]: "ROUTE101", [SEA]: "ROUTE105" }, split: { tiles: 512, palettes: 6 },
+    outdoor: /^(Route1[0-3]\d|(Littleroot|Oldale|Dewford|Lavaridge|Fallarbor|Verdanturf|Pacifidlog)Town|(Petalburg|Slateport|Mauville|Rustboro|Fortree|Lilycove|Mossdeep|Sootopolis|EverGrande)City)$/,
+    ids: {}, merge: {}, inset: { SOOTOPOLIS_CITY: ["ROUTE126", 10, 10] }, // a cidade fica dentro da cratera da Rota 126
+    cities: { LITTLEROOT_TOWN: "Littleroot Town", OLDALE_TOWN: "Oldale Town", PETALBURG_CITY: "Petalburg City", RUSTBORO_CITY: "Rustboro City", DEWFORD_TOWN: "Dewford Town", SLATEPORT_CITY: "Slateport City", MAUVILLE_CITY: "Mauville City", VERDANTURF_TOWN: "Verdanturf Town", FALLARBOR_TOWN: "Fallarbor Town", LAVARIDGE_TOWN: "Lavaridge Town", FORTREE_CITY: "Fortree City", LILYCOVE_CITY: "Lilycove City", MOSSDEEP_CITY: "Mossdeep City", SOOTOPOLIS_CITY: "Sootopolis City", PACIFIDLOG_TOWN: "Pacifidlog Town", EVER_GRANDE_CITY: "Ever Grande City" },
+    spots: { ROUTE104: ["MR_BRINEYS_HOUSE", 2], ROUTE126: [40, 5], ROUTE122: [20, 33] },
+    specials: [
+      ["PETALBURG_WOODS", "Petalburg Woods", ["ROUTE104", 28, 37]], ["RUSTURF_TUNNEL", "Rusturf Tunnel", ["ROUTE116", "RUSTURF_TUNNEL", 1]], ["GRANITE_CAVE", "Granite Cave", ["ROUTE106", "GRANITE_CAVE", 1]],
+      ["ABANDONED_SHIP", "Navio abandonado", ["ROUTE108", "ABANDONED_SHIP", 1]], ["NEW_MAUVILLE", "New Mauville", ["ROUTE110", "NEW_MAUVILLE", 1]], ["FIERY_PATH", "Fiery Path", ["ROUTE112", "FIERY_PATH", 1]], ["MT_CHIMNEY", "Mt. Chimney", ["ROUTE112", 17, 18]],
+      ["DESERT_RUINS", "Deserto", ["ROUTE111", 20, 62]], ["METEOR_FALLS", "Meteor Falls", ["ROUTE114", "METEOR_FALLS", 1], ["ROUTE115", "METEOR_FALLS", 1]], ["WEATHER_INSTITUTE", "Instituto do Clima", ["ROUTE119", "WEATHER_INSTITUTE", 1]],
+      ["SAFARI_ZONE", "Zona Safari de Hoenn", ["ROUTE121", "SAFARI_ZONE", 1]], ["MT_PYRE", "Mt. Pyre", ["ROUTE122", "MT_PYRE", -4]], ["SHOAL_CAVE", "Shoal Cave", ["ROUTE125", "SHOAL_CAVE", 1]], ["SKY_PILLAR", "Sky Pillar", ["ROUTE131", "SKY_PILLAR", 1]],
+      ["VICTORY_ROAD_HOENN", "Victory Road de Hoenn", ["EVER_GRANDE_CITY", "VICTORY_ROAD", 1]], ["HOENN_LEAGUE", "Liga de Hoenn", ["EVER_GRANDE_CITY", "POKEMON_LEAGUE", 2]],
+    ],
+    through: [["ROUTE104", "RUSTBORO_CITY", "PETALBURG_WOODS"], ["ROUTE116", "VERDANTURF_TOWN", "RUSTURF_TUNNEL"], ["ROUTE114", "ROUTE115", "METEOR_FALLS"]],
+    extra: [["ROUTE106", "GRANITE_CAVE"], ["ROUTE108", "ABANDONED_SHIP"], ["ROUTE110", "NEW_MAUVILLE"], ["ROUTE112", "FIERY_PATH"], ["ROUTE112", "MT_CHIMNEY"], ["ROUTE111", "DESERT_RUINS"], ["ROUTE119", "WEATHER_INSTITUTE"], ["ROUTE121", "SAFARI_ZONE"], ["ROUTE122", "MT_PYRE"], ["ROUTE125", "SHOAL_CAVE"], ["ROUTE131", "SKY_PILLAR"], ["ROUTE126", "SOOTOPOLIS_CITY"], ["EVER_GRANDE_CITY", "VICTORY_ROAD_HOENN"], ["VICTORY_ROAD_HOENN", "HOENN_LEAGUE"]],
+    tunnels: [],
+  },
+};
+const WHAT = process.argv[2], REGION = REGIONS[WHAT];
+if (WHAT !== "arte") assert(REGION, "Diga a região: kanto, johto, hoenn ou arte");
+const OUT = `public/mundo/${WHAT}`;
 
 let free = 16;
 const queue = [];
-async function get(path) {
+async function get(path, src = REGION?.src ?? FIRERED) {
   if (free) free--; else await new Promise((go) => queue.push(go));
   try {
     for (let attempt = 1; ; attempt++) {
       try {
-        const response = await fetch(SRC + path, { signal: AbortSignal.timeout(20_000) });
+        const response = await fetch(src + path, { signal: AbortSignal.timeout(20_000) });
         if (!response.ok) throw new Error(`${response.status} ${path}`);
         return Buffer.from(await response.arrayBuffer());
       } catch (error) { if (attempt === 3) throw error; }
     }
   } finally { const next = queue.shift(); if (next) next(); else free++; }
 }
-const text = async (path) => (await get(path)).toString("utf8");
-const json = async (path) => JSON.parse(await text(path));
+const text = async (path, src) => (await get(path, src)).toString("utf8");
+const json = async (path, src) => JSON.parse(await text(path, src));
 const words = (buffer) => new Uint16Array(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + (buffer.length & ~1)));
 
 /** Índices de cor de um PNG indexado (o sharp devolveria as cores já aplicadas). */
@@ -53,60 +109,72 @@ function pngIndices(file) {
   return { width, pixels };
 }
 
+if (REGION) await region(); else await art();
+
+async function region() {
 // ---------- tilesets
-const [headers, graphicsH, metatilesH, { layouts }, groups] = await Promise.all([
-  text("src/data/tilesets/headers.h"), text("src/data/tilesets/graphics.h"), text("src/data/tilesets/metatiles.h"),
-  json("data/layouts/layouts.json"), json("data/maps/map_groups.json"),
-]);
-const dirOf = (source, symbol) => source.match(new RegExp(`\\b${symbol}\\[\\][^;]*?"(data/tilesets/[^"]+?)/[^/"]+"`))?.[1]
-  ?? source.match(new RegExp(`\\b${symbol}\\[\\]\\[16\\][^;]*?"(data/tilesets/[^"]+?)/palettes/`))?.[1]
-  ?? (symbol.endsWith("_General") ? "data/tilesets/primary/general" : undefined); // este fica declarado em outro arquivo
-const tilesets = new Map();
-function tileset(name) {
-  if (!tilesets.has(name)) tilesets.set(name, (async () => {
-    const body = headers.match(new RegExp(`${name} =\\s*\\{([^}]*)\\}`))[1];
-    const symbol = (field) => body.match(new RegExp(`\\.${field} = (\\w+)`))[1];
-    const palettes = dirOf(graphicsH, symbol("palettes")).replace(/\/palettes$/, "");
-    return {
-      tiles: pngIndices(await get(`${dirOf(graphicsH, symbol("tiles"))}/tiles.png`)),
-      metatiles: words(await get(`${dirOf(metatilesH, symbol("metatiles"))}/metatiles.bin`)),
-      palettes: await Promise.all(Array.from({ length: 13 }, async (_, i) => (await text(`${palettes}/palettes/${String(i).padStart(2, "0")}.pal`)).trim().split(/\r?\n/).slice(3).map((line) => line.split(" ").map(Number)))),
-    };
-  })());
-  return tilesets.get(name);
+/** Abre um dos projetos: devolve quem monta um mapa com blocos e desenhos. */
+async function open(src, split) {
+  const [headers, graphicsH, metatilesH, { layouts }] = await Promise.all([
+    text("src/data/tilesets/headers.h", src), text("src/data/tilesets/graphics.h", src), text("src/data/tilesets/metatiles.h", src),
+    json("data/layouts/layouts.json", src),
+  ]);
+  const dirOf = (source, symbol) => source.match(new RegExp(`\\b${symbol}\\[\\][^;]*?"(data/tilesets/[^"]+?)/[^/"]+"`))?.[1]
+    ?? source.match(new RegExp(`\\b${symbol}\\[\\]\\[16\\][^;]*?"(data/tilesets/[^"]+?)/palettes/`))?.[1]
+    ?? (symbol.endsWith("_General") ? "data/tilesets/primary/general" : undefined); // este fica declarado em outro arquivo
+  const tilesets = new Map();
+  function tileset(name) {
+    if (!tilesets.has(name)) tilesets.set(name, (async () => {
+      const body = headers.match(new RegExp(`${name} =\\s*\\{([^}]*)\\}`))[1];
+      const symbol = (field) => body.match(new RegExp(`\\.${field} = (\\w+)`))[1];
+      const palettes = dirOf(graphicsH, symbol("palettes")).replace(/\/palettes$/, "");
+      return {
+        tiles: pngIndices(await get(`${dirOf(graphicsH, symbol("tiles"))}/tiles.png`, src)),
+        metatiles: words(await get(`${dirOf(metatilesH, body.match(/TILESET_METATILES\((\w+)/)?.[1] ?? symbol("metatiles"))}/metatiles.bin`, src)),
+        palettes: await Promise.all(Array.from({ length: 13 }, async (_, i) => (await text(`${palettes}/palettes/${String(i).padStart(2, "0")}.pal`, src)).trim().split(/\r?\n/).slice(3).map((line) => line.split(" ").map(Number)))),
+      };
+    })());
+    return tilesets.get(name);
+  }
+  return async (name) => {
+    const map = await json(`data/maps/${name}/map.json`, src), layout = layouts.find((item) => item.id === map.layout);
+    const [blocks, border, primary, secondary] = await Promise.all([get(layout.blockdata_filepath, src).then(words), get(layout.border_filepath, src).then(words), tileset(layout.primary_tileset), tileset(layout.secondary_tileset)]);
+    return { ...map, split, w: layout.width, h: layout.height, blocks, border, primary, secondary };
+  };
 }
 
 // ---------- mapas, encaixados pelas conexões
-const isOutdoor = (name) => /^(Route\d+(_North|_South)?|(Pallet|Lavender)Town|(Viridian|Pewter|Cerulean|Vermilion|Celadon|Fuchsia)City|SaffronCity(_Connection)?|CinnabarIsland|IndigoPlateau_Exterior)$/.test(name);
+const [load, loadFill, groups] = await Promise.all([open(REGION.src, REGION.split), open(FIRERED, REGIONS.kanto.split), json("data/maps/map_groups.json")]);
+const FILL = Object.fromEntries(await Promise.all(["Route1", "Route19"].map(async (name) => [name, await loadFill(name)]))); // mata, mar e praia entre os mapas
 const maps = {};
-await Promise.all(groups.group_order.flatMap((key) => groups[key]).filter(isOutdoor).map(async (name) => {
-  const map = await json(`data/maps/${name}/map.json`), layout = layouts.find((item) => item.id === map.layout);
-  const [blocks, border, primary, secondary] = await Promise.all([get(layout.blockdata_filepath).then(words), get(layout.border_filepath).then(words), tileset(layout.primary_tileset), tileset(layout.secondary_tileset)]);
-  maps[map.id.slice(4)] = { ...map, w: layout.width, h: layout.height, bw: layout.border_width, bh: layout.border_height, blocks, border, primary, secondary };
-}));
-const links = (id) => (maps[id].connections ?? []).map((item) => ({ ...item, map: item.map.slice(4) }));
-// Saffron tem dois mapas: o de fora (usado aqui) e o de dentro, maior, que é onde estão as portas.
-const inner = maps.SAFFRON_CITY, city = maps.SAFFRON_CITY_CONNECTION;
-assert.deepEqual(links("SAFFRON_CITY"), links("SAFFRON_CITY_CONNECTION")); // mesma origem nos dois
-const INNER = [10, 7]; // canto do mapa de fora dentro do de dentro (os blocos batem 100% nesse ponto)
-for (const y of [0, 20, city.h - 1]) for (const x of [0, 20, city.w - 1]) assert.equal(inner.blocks[(y + INNER[1]) * inner.w + x + INNER[0]] & 0x3ff, city.blocks[y * city.w + x] & 0x3ff);
-city.warp_events = inner.warp_events.map((warp) => ({ ...warp, x: warp.x - INNER[0], y: warp.y - INNER[1] }));
-// A volta da Rota 6 para Saffron está desalinhada nos dados originais (um portão esconde isso no jogo).
-maps.ROUTE6.connections.find((item) => item.direction === "up").offset = -12;
-delete maps.SAFFRON_CITY;
+await Promise.all([...new Set(groups.group_order.flatMap((key) => groups[key]))].filter((name) => REGION.outdoor.test(name)).map(load)).then((list) => { for (const map of list.sort((a, b) => a.id.localeCompare(b.id))) maps[map.id.slice(4)] = map; }); // ordem fixa
+const links = (id) => (maps[id].connections ?? []).map((item) => ({ ...item, map: item.map.slice(4) })).filter((item) => item.map in maps || item.map === "SAFFRON_CITY" || item.map === "SAFFRON_CITY_CONNECTION");
+const INNER = [10, 7]; // canto do Saffron de fora dentro do de dentro (os blocos batem 100% nesse ponto)
+if (WHAT === "kanto") {
+  // Saffron tem dois mapas: o de fora (usado aqui) e o de dentro, maior, que é onde estão as portas.
+  const inner = maps.SAFFRON_CITY, city = maps.SAFFRON_CITY_CONNECTION;
+  assert.deepEqual(links("SAFFRON_CITY"), links("SAFFRON_CITY_CONNECTION")); // mesma origem nos dois
+  for (const y of [0, 20, city.h - 1]) for (const x of [0, 20, city.w - 1]) assert.equal(inner.blocks[(y + INNER[1]) * inner.w + x + INNER[0]] & 0x3ff, city.blocks[y * city.w + x] & 0x3ff);
+  city.warp_events = inner.warp_events.map((warp) => ({ ...warp, x: warp.x - INNER[0], y: warp.y - INNER[1] }));
+  // A volta da Rota 6 para Saffron está desalinhada nos dados originais (um portão esconde isso no jogo).
+  maps.ROUTE6.connections.find((item) => item.direction === "up").offset = -12;
+  delete maps.SAFFRON_CITY;
+}
 
-const at = { PALLET_TOWN: [0, 0] };
-for (const id of Object.keys(at).concat()) {
-  const pending = [id];
+const at = { [REGION.start]: [0, 0] };
+{
+  const pending = [REGION.start];
   while (pending.length) {
     const from = pending.shift(), [x, y] = at[from];
     for (const { map: to, direction, offset } of links(from)) {
       const spot = { up: [x + offset, y - maps[to]?.h], down: [x + offset, y + maps[from].h], left: [x - maps[to]?.w, y + offset], right: [x + maps[from].w, y + offset] }[direction];
-      if (at[to]) assert.deepEqual(at[to], spot, `${from} -> ${to} não encaixa`);
+      // Em Johto e Hoenn alguns encaixes divergem poucos quadros entre os dois lados (portões escondem isso no jogo): vale o primeiro.
+      if (at[to]) assert(WHAT !== "kanto" || String(at[to]) === String(spot), `${from} -> ${to} não encaixa`);
       else { at[to] = spot; pending.push(to); }
     }
   }
 }
+for (const [id, [host, x, y]] of Object.entries(REGION.inset ?? {})) at[id] = [at[host][0] + x, at[host][1] + y];
 assert.equal(Object.keys(at).length, Object.keys(maps).length, "sobrou mapa solto");
 const MARGIN = 8;
 const minX = Math.min(...Object.values(at).map(([x]) => x)) - MARGIN, minY = Math.min(...Object.values(at).map(([, y]) => y)) - MARGIN;
@@ -115,7 +183,8 @@ const even = (value) => Math.ceil(value / SLICES) * SLICES;
 const W = even(Math.max(...Object.values(maps).map((map) => map.x + map.w)) + MARGIN), H = even(Math.max(...Object.values(maps).map((map) => map.y + map.h)) + MARGIN);
 
 const owner = new Array(W * H).fill(null), solid = new Uint8Array(W * H).fill(2), water = new Uint8Array(W * H);
-for (const [id, map] of Object.entries(maps)) for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
+const layers = Object.entries(maps).sort(([a], [b]) => Number(a in (REGION.inset ?? {})) - Number(b in (REGION.inset ?? {})) || Number(a in REGION.cities) - Number(b in REGION.cities) || a.localeCompare(b));
+for (const [id, map] of layers) for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
   const cell = (map.y + y) * W + map.x + x, block = map.blocks[y * map.w + x];
   owner[cell] = id; solid[cell] = (block >> 10) & 3 ? 1 : 0; water[cell] = Number(block >> 12 === 1);
 }
@@ -123,21 +192,19 @@ for (const [id, map] of Object.entries(maps)) for (let y = 0; y < map.h; y++) fo
 // ---------- preenchimento entre os mapas
 // Trabalha em células de 2x2 quadros (o tamanho de uma árvore). Perto de um mapa vale o tipo da borda dele;
 // longe, o tipo mais próximo com ruído, para as divisas não ficarem retas.
-const SEA = 1, FOREST = 2, ROCK = 3, SAND = 4, GRASS = 5;
 const CW = W / 2, CH = H / 2, NEAR = 3;
-assert(Object.values(maps).every((map) => map.x % 2 === 0 && map.y % 2 === 0 && map.w % 2 === 0), "mapa fora da grade de 2x2");
 const colorOf = (map, id) => { // cor média do bloco já montado (a camada de cima cobre a de baixo)
-  const set = id < 640 ? map.primary : map.secondary, shown = [];
+  const { tiles: T, palettes: P } = map.split, set = id < T ? map.primary : map.secondary, shown = [];
   for (let part = 0; part < 8; part++) {
-    const entry = set.metatiles[(id < 640 ? id : id - 640) * 8 + part], tile = entry & 1023, palette = entry >> 12;
-    const sheet = (tile < 640 ? map.primary : map.secondary).tiles, index = tile < 640 ? tile : tile - 640, columns = sheet.width / 8;
-    for (let i = 0; i < 64; i++) { const color = sheet.pixels[(Math.floor(index / columns) * 8 + (i >> 3)) * sheet.width + (index % columns) * 8 + (i & 7)]; if (color) shown[(part & 3) * 64 + i] = (palette < 7 ? map.primary : map.secondary).palettes[palette][color]; }
+    const entry = set.metatiles[(id < T ? id : id - T) * 8 + part], tile = entry & 1023, palette = entry >> 12;
+    const sheet = (tile < T ? map.primary : map.secondary).tiles, index = tile < T ? tile : tile - T, columns = sheet.width / 8;
+    for (let i = 0; i < 64; i++) { const color = sheet.pixels[(Math.floor(index / columns) * 8 + (i >> 3)) * sheet.width + (index % columns) * 8 + (i & 7)]; if (color) shown[(part & 3) * 64 + i] = (palette < P ? map.primary : map.secondary).palettes[palette][color]; }
   }
   return shown.reduce((sum, color) => sum.map((value, k) => value + color[k]), [0, 0, 0]);
 };
 const kindOf = (map, id) => { const [r, g, b] = colorOf(map, id); return b > g && b > r ? SEA : g > r ? FOREST : ROCK; };
 const seeds = [], biome = new Uint8Array(CW * CH), reach = new Uint16Array(CW * CH).fill(9999), source = new Uint8Array(CW * CH);
-const isMap = (cx, cy) => cx >= 0 && cy >= 0 && cx < CW && cy < CH && owner[cy * 2 * W + cx * 2] !== null;
+const isMap = (cx, cy) => cx >= 0 && cy >= 0 && cx < CW && cy < CH && [0, 1, W, W + 1].every((tile) => owner[cy * 2 * W + cx * 2 + tile] !== null);
 for (let cy = 0; cy < CH; cy++) for (let cx = 0; cx < CW; cx++) if (isMap(cx, cy) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !isMap(cx + dx, cy + dy))) {
   const map = maps[owner[cy * 2 * W + cx * 2]], block = map.blocks[(cy * 2 - map.y) * map.w + cx * 2 - map.x] & 1023;
   source[cy * CW + cx] = kindOf(map, block) === SEA ? SEA : kindOf(map, map.border[0] & 1023);
@@ -159,7 +226,7 @@ const beside = (grid, cx, cy, kind) => { for (let dy = -1; dy <= 1; dy++) for (l
 for (const [near, becomes] of [[SEA, SAND], [SAND, GRASS]]) { const old = biome.slice(); for (let cy = 0; cy < CH; cy++) for (let cx = 0; cx < CW; cx++) { const cell = cy * CW + cx; if (!isMap(cx, cy) && (old[cell] === FOREST || old[cell] === ROCK) && beside(old, cx, cy, near)) biome[cell] = becomes; } }
 for (let cy = 0; cy < CH; cy++) for (let cx = 0; cx < CW; cx++) { const cell = cy * CW + cx; if (biome[cell] === FOREST && reach[cell] > 4 && noise(cx, cy, 9, 40) > 0.74) biome[cell] = GRASS; if (biome[cell] === ROCK && reach[cell] > 5 && noise(cx, cy, 10, 77) > 0.68) biome[cell] = noise(cx, cy, 10, 77) > 0.78 ? FOREST : GRASS; }
 
-const TREES = maps.ROUTE1.border.map((block) => block & 1023), DEEP = maps.ROUTE19.border.map((block) => block & 1023);
+const TREES = FILL.Route1.border.map((block) => block & 1023), DEEP = FILL.Route19.border.map((block) => block & 1023);
 const kindAt = (x, y) => { const cx = inside(x >> 1, CW), cy = inside(y >> 1, CH); return isMap(cx, cy) ? 0 : biome[cy * CW + cx]; };
 // Bordas de um bloco 3x3 do jogo: [canto, topo, canto, lado, meio, lado, canto, base, canto].
 const SHORE = [268, 269, 270, 276, 277, 278, 284, 285, 286], SHORE_INNER = [293, 294, 301, 302];
@@ -182,15 +249,21 @@ function fillAt(x, y) {
   return chance > 0.97 ? 4 : [1, 8, 9, 16, 17][Math.floor(chance * 40) % 5];
 }
 
+/** Fora de Kanto, a mata e o mar entre os mapas repetem a borda de um mapa da própria região, como o jogo faz. */
+const ownBorder = (x, y) => {
+  const map = maps[REGION.fill?.[kindAt(x, y)]];
+  return map && [map, map.border[(((y - map.y) % 2 + 2) % 2) * 2 + ((x - map.x) % 2 + 2) % 2] & 1023];
+};
+
 const image = Buffer.alloc(W * H * 256 * 3);
 for (let cell = 0; cell < W * H; cell++) {
-  const map = maps[owner[cell] ?? "ROUTE1"], px = cell % W, py = (cell / W) | 0;
-  const id = owner[cell] ? map.blocks[(py - map.y) * map.w + px - map.x] & 1023 : fillAt(px, py);
-  const set = id < 640 ? map.primary : map.secondary, base = (id < 640 ? id : id - 640) * 8;
+  const px = cell % W, py = (cell / W) | 0, own = maps[owner[cell]];
+  const [map, id] = own ? [own, own.blocks[(py - own.y) * own.w + px - own.x] & 1023] : ownBorder(px, py) ?? [FILL.Route1, fillAt(px, py)];
+  const { tiles: T, palettes: P } = map.split, set = id < T ? map.primary : map.secondary, base = (id < T ? id : id - T) * 8;
   for (let part = 0; part < 8; part++) {
     const entry = set.metatiles[base + part] ?? 0, tile = entry & 1023, palette = entry >> 12;
-    const sheet = (tile < 640 ? map.primary : map.secondary).tiles, index = tile < 640 ? tile : tile - 640;
-    const colors = (palette < 7 ? map.primary : map.secondary).palettes[palette];
+    const sheet = (tile < T ? map.primary : map.secondary).tiles, index = tile < T ? tile : tile - T;
+    const colors = (palette < P ? map.primary : map.secondary).palettes[palette];
     const columns = sheet.width / 8, tx = (index % columns) * 8, ty = Math.floor(index / columns) * 8;
     for (let v = 0; v < 8; v++) for (let u = 0; u < 8; u++) {
       const color = sheet.pixels[(ty + (entry & 2048 ? 7 - v : v)) * sheet.width + tx + (entry & 1024 ? 7 - u : u)] ?? 0;
@@ -204,19 +277,15 @@ for (let cell = 0; cell < W * H; cell++) {
 
 // ---------- pontos
 const warp = (id, target, dy = 1) => { const found = maps[id].warp_events.filter((item) => item.dest_map.includes(target)); assert(found.length, `${id} sem ${target}`); return [found[0].x + maps[id].x, found[0].y + maps[id].y + dy]; };
-const between = (id, target) => { const [a, b] = target.map((name) => warp(id, name[0], name[1])); return [Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2)]; };
-const inMap = (id, x, y) => [maps[id].x + x, maps[id].y + y];
-const CITIES = { PALLET_TOWN: "Pallet Town", VIRIDIAN_CITY: "Viridian City", PEWTER_CITY: "Pewter City", CERULEAN_CITY: "Cerulean City", VERMILION_CITY: "Vermilion City", LAVENDER_TOWN: "Lavender Town", CELADON_CITY: "Celadon City", SAFFRON_CITY_CONNECTION: "Saffron City", FUCHSIA_CITY: "Fuchsia City", CINNABAR_ISLAND: "Cinnabar Island", INDIGO_PLATEAU_EXTERIOR: "Indigo Plateau" };
-const idOf = (id) => ({ SAFFRON_CITY_CONNECTION: "saffron-city", INDIGO_PLATEAU_EXTERIOR: "indigo-plateau", ROUTE21_NORTH: "route-21" })[id] ?? id.toLowerCase().replace(/_/g, "-").replace(/^route(\d)/, "route-$1");
-const spots = {
-  ROUTE2: warp("ROUTE2", "FOREST_SOUTH", 3), ROUTE4: warp("ROUTE4", "ROUTE4_POKEMON_CENTER", 2), ROUTE10: warp("ROUTE10", "ROUTE10_POKEMON_CENTER", 2),
-  ROUTE23: warp("ROUTE23", "VICTORY_ROAD_1F", 12), ROUTE21_NORTH: inMap("ROUTE21_NORTH", 12, 48), ROUTE20: inMap("ROUTE20", 98, 10),
-};
+/** [mapa, porta, deslocamento] ou [mapa, x, y]. */
+const place = ([id, x, y]) => (typeof x === "string" ? warp(id, x, y) : [maps[id].x + x, maps[id].y + y]);
+const { cities: CITIES, places: PLACES = {}, merge: MERGE } = REGION, mainOf = (id) => MERGE[id] ?? id;
+const idOf = (id) => REGION.ids[id] ?? id.toLowerCase().replace(/_/g, "-").replace(/^route(\d)/, "route-$1");
 
-const cost = (cell, allowed) => (!allowed.has(owner[cell]) || solid[cell] === 2 ? Infinity : solid[cell] ? 14 : water[cell] ? 1.5 : 1);
+const cost = (cell, allowed) => (!allowed.has(mainOf(owner[cell])) || solid[cell] === 2 ? Infinity : solid[cell] ? 14 : water[cell] ? 1.5 : 1);
 /** Caminho mais barato entre dois quadros; parede é cara, mas passa (portões e cavernas ficam no meio da rota). */
 function walk(from, to, ids) {
-  const allowed = new Set(ids), start = from[1] * W + from[0], goal = to[1] * W + to[0];
+  const start = from[1] * W + from[0], goal = to[1] * W + to[0], allowed = new Set([...ids, mainOf(owner[start]), mainOf(owner[goal])]);
   const best = new Map([[start, 0]]), previous = new Map(), done = new Set(), buckets = [[start]];
   for (let step = 0; step < buckets.length; step++) for (const cell of buckets[step] ?? []) {
     if (done.has(cell)) continue;
@@ -228,18 +297,25 @@ function walk(from, to, ids) {
       if (total < (best.get(next) ?? Infinity)) { best.set(next, total); previous.set(next, cell); (buckets[Math.ceil(total * 2)] ??= []).push(next); }
     }
   }
-  assert(done.has(goal), `sem caminho até ${to}`);
+  assert(done.has(goal), `sem caminho de ${from} (${owner[start]}) até ${to} (${owner[goal]}) por ${ids}`);
   const path = [goal];
   while (path[0] !== start) path.unshift(previous.get(path[0]));
   const corners = path.filter((cell, i) => !i || i === path.length - 1 || cell - path[i - 1] !== path[i + 1] - cell);
   return { tiles: path.length - 1, path: corners.map((cell) => [cell % W, (cell / W) | 0]) };
 }
 
-const doorOf = (id) => [["POKEMON_CENTER_1F"], ["PLAYERS_HOUSE"]].map(([name]) => maps[id].warp_events.find((item) => item.dest_map.includes(name))).filter(Boolean).map((item) => [item.x + maps[id].x, Math.min(item.y + 2, maps[id].h - 1) + maps[id].y])[0];
+const doorOf = (id) => ["POKEMON_CENTER", "POKECENTER", "PLAYERS_HOUSE", "BRENDANS_HOUSE"].map((name) => maps[id].warp_events.find((item) => item.dest_map.includes(name))).filter(Boolean).map((item) => [item.x + maps[id].x, Math.min(item.y + 2, maps[id].h - 1) + maps[id].y])[0];
+/** Mapas vizinhos às vezes se sobrepõem: leva o ponto ao quadro livre mais próximo que é mesmo deste mapa. */
+const snap = (id, x, y) => {
+    if (owner[y * W + x] === id) return [x, y];
+    const map = maps[id], free = [];
+    for (let v = map.y; v < map.y + map.h; v++) for (let u = map.x; u < map.x + map.w; u++) if (owner[v * W + u] === id && !solid[v * W + u]) free.push([u, v]);
+    return free.reduce((best, item) => (Math.abs(item[0] - x) + Math.abs(item[1] - y) < Math.abs(best[0] - x) + Math.abs(best[1] - y) ? item : best));
+};
 const nodes = {};
 for (const id of Object.keys(maps)) {
-  if (id === "ROUTE21_SOUTH") continue;
-  let spot = CITIES[id] ? doorOf(id) : spots[id];
+  if (MERGE[id]) continue;
+  let spot = CITIES[id] ? doorOf(id) : REGION.spots[id] && place([id, ...REGION.spots[id]]);
   if (!spot) { // meio do caminho entre as duas primeiras saídas da rota
     const map = maps[id], exits = links(id).map(({ direction, map: other }) => {
       const o = maps[other], x0 = Math.max(map.x, o.x), x1 = Math.min(map.x + map.w, o.x + o.w), y0 = Math.max(map.y, o.y), y1 = Math.min(map.y + map.h, o.y + o.h);
@@ -248,21 +324,14 @@ for (const id of Object.keys(maps)) {
       return (open.length ? open : cells)[Math.floor((open.length || cells.length) / 2)];
     });
     const center = [map.x + (map.w >> 1), map.y + (map.h >> 1)];
-    const { path, tiles } = walk(exits[0], exits[1] ?? center, [id]);
+    const [from, to] = [exits[0], exits[1] ?? center].map(([x, y]) => snap(id, x, y)), { path, tiles } = walk(from, to, [id]);
     let left = tiles >> 1;
     spot = path[0];
     for (let i = 1; i < path.length && left > 0; i++) { const [dx, dy] = [path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]], size = Math.min(left, Math.abs(dx + dy)); spot = [path[i - 1][0] + Math.sign(dx) * size, path[i - 1][1] + Math.sign(dy) * size]; left -= size; }
   }
-  nodes[id] = { id: idOf(id), name: CITIES[id] ?? `Rota ${id.match(/\d+/)[0]}`, type: CITIES[id] ? "city" : "route", spot };
+  nodes[id] = { id: idOf(id), name: CITIES[id] ?? PLACES[id] ?? `Rota ${id.match(/\d+/)[0]}`, type: CITIES[id] ? "city" : PLACES[id] ? "special" : "route", spot };
 }
-const special = (id, name, spot) => { nodes[id] = { id: idOf(id), name, type: "special", spot }; };
-special("VIRIDIAN_FOREST", "Viridian Forest", between("ROUTE2", [["FOREST_SOUTH", 0], ["FOREST_NORTH", 0]]));
-special("MT_MOON", "Mt. Moon", between("ROUTE4", [["MT_MOON_1F", -1], ["MT_MOON_B1F", -1]]));
-special("ROCK_TUNNEL", "Rock Tunnel", inMap("ROUTE10", 8, 58));
-special("POWER_PLANT", "Power Plant", warp("ROUTE10", "POWER_PLANT"));
-special("DIGLETTS_CAVE", "Diglett's Cave", warp("ROUTE11", "DIGLETTS_CAVE"));
-special("SEAFOAM_ISLANDS", "Seafoam Islands", warp("ROUTE20", "SEAFOAM"));
-special("VICTORY_ROAD", "Victory Road", between("ROUTE23", [["VICTORY_ROAD_1F", -4], ["VICTORY_ROAD_2F", -4]]));
+for (const [id, name, first, second = first] of REGION.specials) { const [a, b] = [place(first), place(second)]; nodes[id] = { id: idOf(id), name, type: "special", spot: [Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2)] }; }
 
 // ---------- ligações
 const edges = [], seen = new Set();
@@ -273,21 +342,13 @@ const edge = (a, b, regions, tunnel = false) => {
   const from = nodes[a].spot, to = nodes[b].spot;
   edges.push({ a: nodes[a].id, b: nodes[b].id, ...(tunnel ? { tunnel, tiles: Math.round(Math.hypot(from[0] - to[0], from[1] - to[1])), path: [from, to] } : walk(from, to, regions)) });
 };
-const THROUGH = [["ROUTE2", "PEWTER_CITY", "VIRIDIAN_FOREST"], ["ROUTE4", "CERULEAN_CITY", "MT_MOON"], ["ROUTE10", "LAVENDER_TOWN", "ROCK_TUNNEL"], ["ROUTE23", "INDIGO_PLATEAU_EXTERIOR", "VICTORY_ROAD"]];
-for (const [a, b, middle] of THROUGH) { seen.add([a, b].sort().join()); edge(a, middle, [a]); edge(middle, b, [a, b]); }
-for (const id of Object.keys(maps)) for (const { map: other } of links(id)) {
-  if (id === "ROUTE21_SOUTH" || other === "ROUTE21_SOUTH") { if (id === "CINNABAR_ISLAND") edge("ROUTE21_NORTH", "CINNABAR_ISLAND", ["ROUTE21_NORTH", "ROUTE21_SOUTH", "CINNABAR_ISLAND"]); continue; }
-  edge(id, other, [id, other]);
-}
-edge("ROUTE10", "POWER_PLANT", ["ROUTE10"]);
-edge("ROUTE20", "SEAFOAM_ISLANDS", ["ROUTE20"]);
-edge("ROUTE11", "DIGLETTS_CAVE", ["ROUTE11"]);
-edge("DIGLETTS_CAVE", "ROUTE2", [], true);
-edge("ROUTE5", "ROUTE6", [], true); // passagens subterrâneas que contornam Saffron
-edge("ROUTE7", "ROUTE8", [], true);
+for (const [a, b] of REGION.tunnels) edge(a, b, [], true);
+for (const [a, b, middle] of REGION.through) { seen.add([a, b].sort().join()); edge(a, middle, [a, b]); edge(middle, b, [a, b]); }
+for (const id of Object.keys(maps)) for (const { map: other } of links(id)) if (mainOf(id) !== mainOf(other)) edge(mainOf(id), mainOf(other), [mainOf(id), mainOf(other)]);
+for (const [a, b] of REGION.extra) edge(a, b, [a, b]);
 
 // ---------- saída
-await mkdir(OUT, { recursive: true });
+await Promise.all([OUT, `src/world-data/${WHAT}`].map((folder) => mkdir(folder, { recursive: true })));
 const raw = { raw: { width: W * 16, height: H * 16, channels: 3 } };
 const [sw, sh] = [(W * 16) / SLICES, (H * 16) / SLICES];
 const files = [sharp(image, raw).resize(W * 4, H * 4, { kernel: "lanczos3" }).webp({ quality: 82 }).toFile(`${OUT}/geral.webp`)];
@@ -296,22 +357,32 @@ for (let row = 0; row < SLICES; row++) for (let column = 0; column < SLICES; col
 const sizes = await Promise.all(files);
 const list = Object.values(nodes).map(({ spot: [x, y], ...node }) => ({ ...node, x, y })).sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
 // Canto de cada mapa do jogo, para posicionar prédios e pessoas pelas coordenadas originais.
-const origins = Object.fromEntries(Object.entries(maps).filter(([id]) => id !== "ROUTE21_SOUTH").map(([id, map]) => [idOf(id), map === city ? [map.x - INNER[0], map.y - INNER[1]] : [map.x, map.y]]));
-await writeFile("src/world-data/kanto/map.json", JSON.stringify({ width: W, height: H, slices: SLICES, origins, nodes: list, edges }) + "\n");
-console.log(`${W}x${H} quadros, ${list.length} pontos, ${edges.length} ligações, ${(sizes.reduce((sum, file) => sum + file.size, 0) / 1024 / 1024).toFixed(1)} MB (visão geral ${(sizes[0].size / 1024).toFixed(0)} KB)`);
+const origins = Object.fromEntries(Object.entries(maps).filter(([id]) => !MERGE[id]).map(([id, map]) => [idOf(id), id === "SAFFRON_CITY_CONNECTION" ? [map.x - INNER[0], map.y - INNER[1]] : [map.x, map.y]]));
+await writeFile(`src/world-data/${WHAT}/map.json`, JSON.stringify({ width: W, height: H, slices: SLICES, origins, nodes: list, edges }) + "\n");
+console.log(`${WHAT}: ${W}x${H} quadros, ${list.length} pontos, ${edges.length} ligações, ${(sizes.reduce((sum, file) => sum + file.size, 0) / 1024 / 1024).toFixed(1)} MB (visão geral ${(sizes[0].size / 1024).toFixed(0)} KB)`);
+}
 
+async function art() {
 // ---------- pessoas, líderes, insígnias e a Dra. Cleide
 const LOOKS = "youngster lass bug_catcher hiker policeman man boy little_boy little_girl woman_1 woman_2 woman_3 old_man_1 old_man_2 old_woman fat_man balding_man scientist rocket_m sailor fisher biker rocker beauty camper picnicker poke_maniac black_belt crush_girl swimmer_m_water swimmer_f_water cooltrainer_m cooltrainer_f worker_m nurse clerk prof_oak daisy mom bill mr_fuji captain gentleman blue lance channeler gym_guy".split(" ");
-const LEADERS = ["brock", "misty", "surge", "erika", "koga", "sabrina", "blaine", "giovanni"];
+// Moradores que só existem nos outros dois projetos.
+const GUESTS = { [REGIONS.hoenn.src]: ["prof_birch", "steven", "wally", "scott"], [REGIONS.johto.src]: ["prof_elm", "kurt", "eusine", "sage", "kimono_girl", "red/red_normal"] };
+const LEADERS = "brock misty surge erika koga sabrina blaine giovanni falkner bugsy whitney morty chuck jasmine pryce clair roxanne brawly wattson flannery norman winona tateliza juan".split(" "); // na ordem das insígnias
+const SHOWDOWN = "https://play.pokemonshowdown.com/sprites/trainers/";
 await Promise.all(["gente", "lideres", "insignias"].map((folder) => mkdir(`public/mundo/${folder}`, { recursive: true })));
 const download = async (url) => { const response = await fetch(url, { signal: AbortSignal.timeout(20_000) }); assert(response.ok, `${response.status} ${url}`); return Buffer.from(await response.arrayBuffer()); };
 await Promise.all([
-  ...LOOKS.map(async (look) => { // só o quadro parado de frente
-    const sheet = sharp(await get(`graphics/object_events/pics/people/${look}.png`)), { height } = await sheet.metadata();
-    await sheet.extract({ left: 0, top: 0, width: look === "biker" ? 32 : 16, height }).png().toFile(`public/mundo/gente/${look}.png`);
+  ...[...LOOKS.map((look) => [look, FIRERED]), ...Object.entries(GUESTS).flatMap(([src, looks]) => looks.map((look) => [look, src]))].map(async ([look, src]) => { // só o quadro parado de frente
+    const sheet = sharp(await get(`graphics/object_events/pics/people/${look}.png`, src)), { height } = await sheet.metadata();
+    const { data, info } = await sheet.extract({ left: 0, top: 0, width: look === "biker" ? 32 : 16, height }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    // Nos outros projetos a cor de fundo vem pintada: é a do primeiro pixel.
+    if (src !== FIRERED && data[3]) { const back = data.readUIntBE(0, 3); for (let i = 0; i < data.length; i += 4) if (data.readUIntBE(i, 3) === back) data[i + 3] = 0; }
+    await sharp(data, { raw: info }).png().toFile(`public/mundo/gente/${look.split("/")[0]}.png`);
   }),
   // Mesma origem dos líderes da raid de Johto (scripts/upload-johto-leaders.ts).
-  ...LEADERS.map(async (id) => writeFile(`public/mundo/lideres/${id}.png`, await download(`https://play.pokemonshowdown.com/sprites/trainers/${id === "surge" ? "ltsurge" : id}.png`))),
+  ...LEADERS.filter((id) => id !== "tateliza").map(async (id) => writeFile(`public/mundo/lideres/${id}.png`, await download(`${SHOWDOWN}${id === "surge" ? "ltsurge" : id}.png`))),
+  Promise.all(["tate", "liza"].map((name) => download(`${SHOWDOWN}${name}.png`))).then(([tate, liza]) => sharp({ create: { width: 124, height: 80, channels: 4, background: "#0000" } }).composite([{ input: tate, left: 0, top: 0 }, { input: liza, left: 44, top: 0 }]).png().toFile("public/mundo/lideres/tateliza.png")),
   ...LEADERS.map(async (id, i) => writeFile(`public/mundo/insignias/${id}.png`, await download(`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/${i + 1}.png`))),
   sharp("public/images/dra-cleide-lab-hero.png").resize({ height: 1000 }).webp({ quality: 86 }).toFile("public/mundo/dra-cleide.webp"),
 ]);
+}

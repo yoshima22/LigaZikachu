@@ -1,17 +1,24 @@
-import raw from "@/world-data/kanto/map.json";
-import { BOAT_HOURS, KEYS, LOCKS, STAMINA, ZONES, type Key, type Lock } from "./content";
+import hoenn from "@/world-data/hoenn/map.json";
+import johto from "@/world-data/johto/map.json";
+import kanto from "@/world-data/kanto/map.json";
+import { BOAT_HOURS, KEYS, LOCKS, REGIONS, REGION_IDS, STAMINA, type Key, type Lock, type RegionId } from "./content";
 
 export type Point = [x: number, y: number]; // em quadros de 16px
 export type MapNode = { id: string; name: string; type: "city" | "route" | "special"; x: number; y: number };
 export type MapEdge = { a: string; b: string; tiles: number; path: Point[]; tunnel?: boolean };
-export const MAP = raw as unknown as { width: number; height: number; slices: number; origins: Record<string, Point>; nodes: MapNode[]; edges: MapEdge[] };
-export const NODES = new Map(MAP.nodes.map((node) => [node.id, node]));
+export type RegionMap = { width: number; height: number; slices: number; origins: Record<string, Point>; nodes: MapNode[]; edges: MapEdge[] };
+export const MAPS = { kanto, johto, hoenn } as unknown as Record<RegionId, RegionMap>;
+// Os nomes dos locais não se repetem entre as regiões, então o local já diz de qual região é.
+const EDGES = REGION_IDS.flatMap((region) => MAPS[region].edges);
+export const NODES = new Map(REGION_IDS.flatMap((region) => MAPS[region].nodes.map((node) => [node.id, { ...node, region }] as const)));
+export const regionOf = (id: string): RegionId => NODES.get(id)?.region ?? "kanto";
 export const nameOf = (id: string) => NODES.get(id)?.name ?? id;
 
 const TILES_PER_MINUTE = 4;
 export const minutesFor = (tiles: number) => Math.max(1, Math.round(tiles / TILES_PER_MINUTE));
 
-const zoneOf = new Map(ZONES.flatMap((zone) => zone.places.map((id) => [id, zone.badges] as const)));
+const zoneOf = new Map(Object.values(REGIONS).flatMap((region) => region.zones).flatMap((zone) => zone.places.map((id) => [id, zone.badges] as const)));
+/** `badges`: quantas insígnias da região do local. */
 export const isRevealed = (id: string, badges: number) => badges >= (zoneOf.get(id) ?? 0);
 
 const DAY = 86_400_000;
@@ -44,7 +51,7 @@ function search(from: string, to: string, usable: (edge: MapEdge) => boolean): M
     const id = [...open].reduce((a, b) => (best.get(b)! < best.get(a)! ? b : a));
     open.delete(id);
     if (id === to) break;
-    for (const edge of MAP.edges) {
+    for (const edge of EDGES) {
       if ((edge.a !== id && edge.b !== id) || !usable(edge)) continue;
       const next = edge.a === id ? edge.b : edge.a, total = best.get(id)! + edge.tiles;
       if (total < (best.get(next) ?? Infinity)) { best.set(next, total); came.set(next, edge); open.add(next); }
@@ -66,7 +73,7 @@ export function planTrip(from: string, to: string, means: Means): Plan | null {
   return edges?.length ? along(from, edges, means) : null;
 }
 /** Junta duas partes de um caminho pelas paradas (cada uma vizinha da anterior). */
-export const planStops = (ids: string[], means: Means): Plan => along(ids[0], ids.slice(1).map((id, i) => MAP.edges.find((edge) => edgeKey(edge.a, edge.b) === edgeKey(ids[i], id))!), means);
+export const planStops = (ids: string[], means: Means): Plan => along(ids[0], ids.slice(1).map((id, i) => EDGES.find((edge) => edgeKey(edge.a, edge.b) === edgeKey(ids[i], id))!), means);
 
 function along(from: string, edges: MapEdge[], means: Means): Plan {
   const total = edges.reduce((sum, edge) => sum + edge.tiles, 0);

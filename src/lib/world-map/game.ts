@@ -4,8 +4,8 @@ import { getPokemonName, getPokemonTypes, getSpriteUrl } from "@/lib/mascot-data
 import { resolveAbilitySlug } from "@/lib/abilities";
 import type { StatusKind } from "@/lib/abilities/status";
 import { toLeagueMascot } from "@/lib/league-combat";
-import { BAG_SIZE, BOAT_FARE, FLEE_STAMINA, GYMS, INTERCEPT_CHANCE, ITEMS, KEYS, NPCS, NPC_BY_ID, PLACES, SEARCH, STAMINA, START_BAG, START_COINS, STARTERS, STARTER_LEVEL, type Gym, type ItemId, type Key, type Npc } from "./content";
-import { NODES, boatStatus, isRevealed, planStops, planTrip, type Means, type Plan, type Point } from "./map";
+import { BAG_SIZE, BOAT_FARE, FLEE_STAMINA, GYMS, INTERCEPT_CHANCE, ITEMS, KEYS, NPCS, NPC_BY_ID, PLACES, PORTS, REGIONS, SEARCH, STAMINA, START_BAG, START_COINS, STARTERS, STARTER_LEVEL, type Gym, type ItemId, type Key, type Npc, type Port, type RegionId } from "./content";
+import { NODES, boatStatus, isRevealed, regionOf, planStops, planTrip, type Means, type Plan, type Point } from "./map";
 
 export type Mascot = {
   id: string; pokemonId: number; name: string; level: number; types: string[]; role: string; personality: string | null; sprite: string;
@@ -46,21 +46,30 @@ export const rosterOf = (save: Save, mascots: Mascot[]) => { const starter = sta
 export const leagueUnit = (m: Mascot, slot = 1, role = m.role) => toLeagueMascot({ id: m.id, playerId: "player", pokemonId: m.pokemonId, nickname: m.name, level: m.level, statForce: m.force, statAgility: m.agility, statInstinct: m.instinct, statVitality: m.vitality, statCharisma: m.charisma, primaryTypeOverride: m.types[0], secondaryTypeOverride: m.types[1], personality: m.personality }, slot, role);
 
 // ---------- leituras
+export const regionNow = (save: Pick<Save, "at">) => regionOf(save.at);
+export const badgesIn = (save: Save, region: RegionId = regionNow(save)) => REGIONS[region].gyms.filter((gym) => save.badges.includes(gym.id)).length;
+export const nextGym = (save: Save) => REGIONS[regionNow(save)].gyms.find((gym) => !save.badges.includes(gym.id));
+/** Ligações com outras regiões que saem de um local. `closed` diz o que falta para usar. */
+export const portsAt = (save: Save, place: string): { port: Port; to: string; closed: string | null }[] => PORTS.filter((port) => port.ends.includes(place)).map((port) => {
+  const to = port.ends[port.ends[0] === place ? 1 : 0], region = REGIONS[regionOf(to)], before = region.needs;
+  const missing = before && badgesIn(save, before) < REGIONS[before].gyms.length;
+  return { port, to, closed: missing ? `Vença os ${REGIONS[before].gyms.length} líderes de ${REGIONS[before].name} para embarcar.` : isRevealed(to, badgesIn(save, regionOf(to))) ? null : `${NODES.get(to)!.name} ainda está na névoa. Chegue lá por ${region.name} primeiro.` };
+});
 export const staminaAt = (save: Save, now: number) => Math.min(STAMINA.max, save.stamina.value + Math.max(0, now - save.stamina.at) / MINUTE / STAMINA.minutesPerPoint);
 export const bagCount = (save: Save) => Object.values(save.bag).reduce((sum, amount) => sum + (amount ?? 0), 0);
 export const hpOf = (save: Save, id: string) => save.hp[id] ?? 1;
 export const teamOf = (save: Save, mascots: Mascot[]) => save.team.flatMap((id) => mascots.find((mascot) => mascot.id === id) ?? []);
 export const hasCenter = (save: Save) => !save.trip && Boolean(PLACES[save.at]?.center);
 export const meansOf = (save: Save, mascots: Mascot[], now: number): Means => ({
-  badges: save.badges.length, keys: save.keys, boat: boatStatus(now).open && save.coins >= BOAT_FARE,
+  badges: badgesIn(save), keys: save.keys, boat: boatStatus(now).open && save.coins >= BOAT_FARE,
   team: teamOf(save, mascots).filter((mascot) => hpOf(save, mascot.id) > 0),
 });
 /** Quem ainda dá para enfrentar no local; o líder aparece à parte. */
 export const npcsAt = (save: Save, place: string) => NPCS.filter((npc) => npc.place === place && !save.beaten.includes(npc.id));
 export function gymAt(save: Save, place: string): { gym: Gym; state: "beaten" | "open" | "waiting"} | null {
-  const index = GYMS.findIndex((gym) => gym.place === place);
-  if (index < 0) return null;
-  const gym = GYMS[index], next = GYMS.find((item) => !save.badges.includes(item.id));
+  const gym = GYMS.find((item) => item.place === place);
+  if (!gym) return null;
+  const next = REGIONS[regionOf(place)].gyms.find((item) => !save.badges.includes(item.id));
   return { gym, state: save.badges.includes(gym.id) ? "beaten" : next === gym ? "open" : "waiting" };
 }
 export type TripStatus = { share: number; minutesLeft: number; ambush: Npc | null; arrived: boolean };
@@ -82,7 +91,7 @@ export function canFight(save: Save, npcId: string, now: number): boolean {
  * diferença a pagar (negativa devolve) e `minutes` o tempo que falta.
  */
 export function routeTo(save: Save, to: string, mascots: Mascot[], now: number): { plan: Plan; stamina: number; minutes: number; turnAt: string | null } | null {
-  if (!isRevealed(to, save.badges.length)) return null;
+  if (regionOf(to) !== regionNow(save) || (save.trip && regionOf(save.trip.stops.at(-1)!.id) !== regionNow(save)) || !isRevealed(to, badgesIn(save))) return null;
   const means = meansOf(save, mascots, now);
   if (!save.trip) { const plan = planTrip(save.at, to, means); return plan && { plan, stamina: plan.stamina, minutes: plan.minutes, turnAt: null }; }
   const { trip } = save, { share } = tripStatus(trip, now), index = Math.max(1, trip.stops.findIndex((stop) => stop.share > share)), turn = trip.stops[index];
@@ -98,7 +107,7 @@ export const searchReadyIn = (save: Save, now: number) => Math.max(0, ((save.sea
 
 // ---------- ações
 export type Action =
-  | { type: "travel"; to: string } | { type: "settle" } | { type: "flee" } | { type: "heal" } | { type: "search" }
+  | { type: "travel"; to: string } | { type: "cross"; to: string } | { type: "settle" } | { type: "flee" } | { type: "heal" } | { type: "search" }
   | { type: "buy"; item: ItemId } | { type: "buyKey"; key: Key } | { type: "use"; item: ItemId; mascot?: string }
   | { type: "store"; item: ItemId } | { type: "take"; item: ItemId } | { type: "team"; ids: string[] } | { type: "role"; mascot: string; role: string }
   | { type: "battle"; npc: string; won: boolean; completed: boolean; hp: Record<string, number>; status?: Record<string, StatusKind> }
@@ -147,6 +156,15 @@ export function act(save: Save, action: Action, { now, mascots: owned, random = 
         return rival && random() < INTERCEPT_CHANCE ? [{ share: stop.share, npc: rival.id }] : [];
       }).slice(0, 2);
       return { save: { ...save, stamina: spendStamina(save, now, route.stamina), coins: save.coins - (boat ? BOAT_FARE : 0), repel: save.trip ? save.repel : false, trip: { stops: plan.stops, points: plan.points, minutes: plan.minutes, startedAt: now - (plan.minutes - route.minutes) * MINUTE, ambushes, boat, stamina: plan.stamina } } };
+    }
+    case "cross": {
+      if (save.trip) fail("Espere chegar.");
+      const found = portsAt(save, save.at).find((item) => item.to === action.to);
+      if (!found) return fail("Não há ligação daqui até lá.");
+      if (found.closed) fail(found.closed);
+      if (save.coins < found.port.coins) fail("Moedas insuficientes.");
+      const { x, y } = NODES.get(save.at)!; // fica no embarque até chegar: os dois lados são mapas diferentes
+      return { save: { ...save, coins: save.coins - found.port.coins, trip: { stops: [{ id: save.at, share: 0 }, { id: action.to, share: 1 }], points: [[x, y], [x, y]], minutes: found.port.minutes, startedAt: now, ambushes: [], boat: false, stamina: 0 } } };
     }
     case "flee": {
       const trip = save.trip ?? fail("Você não está viajando."), { ambush } = tripStatus(trip, now);
@@ -245,7 +263,7 @@ export function act(save: Save, action: Action, { now, mascots: owned, random = 
       if (!canFight(save, action.npc, now)) fail("Este desafio não está disponível.");
       const npc = NPC_BY_ID.get(action.npc)!, gym = GYMS.some((item) => item.id === npc.id), won = action.won && action.completed;
       const next: Save = { ...save, hp: { ...save.hp, ...action.hp }, trip: save.trip && resume(save.trip, now), status: { ...Object.fromEntries(Object.entries(save.status).filter(([id]) => !(id in action.hp))), ...action.status } };
-      if (!won) return { save: next, note: action.won ? "Você venceu a luta, mas não cumpriu o desafio." : `${npc.name} venceu desta vez.` };
+      if (!won) return { save: next, note: action.won ? "Você venceu a luta, mas não cumpriu o desafio." : `Desta vez a vitória foi de ${npc.name}.` };
       return { save: { ...next, coins: save.coins + npc.coins, beaten: gym ? save.beaten : [...save.beaten, npc.id], badges: gym ? [...save.badges, npc.id] : save.badges }, note: `Vitória! +${npc.coins} moedas.` };
     }
     case "starter":

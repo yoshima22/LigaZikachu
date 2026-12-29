@@ -8,7 +8,7 @@ import { loadTrainerState } from "@/lib/trainer-creator/store";
 import { WorldMap } from "./world-map";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "World Mode: Kanto" };
+export const metadata = { title: "World Mode" };
 
 /** Mascotes do jogador, de todas as temporadas; o modo escolhido filtra na tela. */
 async function loadMascots(playerId: string | undefined): Promise<Mascot[]> {
@@ -32,9 +32,9 @@ export default async function WorldModePage() {
   const [{ trainer }, mascots] = await Promise.all([loadTrainerState(player?.id ?? null), loadMascots(player?.id)]);
   return (
     <div className="mx-auto max-w-[1600px] space-y-3 px-3 py-4 sm:px-5">
-      <h1 className="sr-only">World Mode: Kanto</h1>
+      <h1 className="sr-only">World Mode</h1>
       <WorldMap trainer={trainer} name={player?.displayName ?? "Você"} mascots={mascots} />
-      <p className="text-xs leading-5 text-slate-500">Em teste, só para admin. O progresso fica salvo neste navegador e nada muda na sua conta. Mapa montado com dados do projeto pret/pokefirered. Arte e nomes pertencem a Nintendo, Creatures Inc. e GAME FREAK, sem vínculo oficial.</p>
+      <p className="text-xs leading-5 text-slate-500">Em teste, só para admin. O progresso fica salvo neste navegador e nada muda na sua conta. Mapas montados com dados dos projetos pret/pokefirered (Kanto), pret/pokeemerald (Hoenn) e PKMN-World, feito por fãs (Johto). Arte e nomes pertencem a Nintendo, Creatures Inc. e GAME FREAK, sem vínculo oficial.</p>
     </div>
   );
 }

@@ -1,14 +1,24 @@
 // npx tsx src/lib/world-map/map.test.ts
 import assert from "node:assert/strict";
 import { canEnter, fight, lineupProblem, ruleMet, makeQuiz, type Fighter } from "./battle";
-import { BAG_SIZE, BOAT_FARE, GYMS, ITEMS, KEYS, LOCKS, NPCS, NPC_BY_ID, PLACES, STAMINA, ZONES, type Key } from "./content";
-import { act, bagCount, gymAt, hpOf, meansOf, rosterOf, routeTo, starterOf, STARTER_ID, newSave, npcsAt, readSave, shiftSave, staminaAt, tripStatus, type Action, type Mascot, type Save } from "./game";
-import { MAP, NODES, boatStatus, edgeKey, isRevealed, passage, planTrip, positionAt } from "./map";
+import { BAG_SIZE, BOAT_FARE, GYMS, ITEMS, KEYS, LOCKS, NPCS, NPC_BY_ID, PLACES, PORTS, REGIONS, REGION_IDS, STAMINA, type Key, type RegionId } from "./content";
+import { act, badgesIn, bagCount, gymAt, hpOf, meansOf, rosterOf, routeTo, starterOf, STARTER_ID, newSave, npcsAt, readSave, shiftSave, staminaAt, tripStatus, type Action, type Mascot, type Save } from "./game";
+import { MAPS, NODES, regionOf, boatStatus, edgeKey, isRevealed, passage, planTrip, positionAt } from "./map";
 import { existsSync } from "node:fs";
 import { SAMPLES } from "./samples";
 import { INFO, SPOTS, spotsIn, trainerSpot } from "./spots";
 
 // ---------- dados
+const ALL = REGION_IDS.map((region) => MAPS[region]), MAP = { nodes: ALL.flatMap((map) => map.nodes), edges: ALL.flatMap((map) => map.edges) };
+assert.equal(NODES.size, MAP.nodes.length, "nome de local repetido entre regiões");
+for (const region of REGION_IDS) {
+  const { gyms, zones, places, npcs, locks, rows, info, trainers, start, hub, goal } = REGIONS[region];
+  assert.equal(gyms.length, 8);
+  for (const id of [start, hub, goal, ...Object.keys(places), ...Object.keys(rows), ...Object.keys(info), ...zones.flatMap((zone) => zone.places), ...[...npcs, ...gyms].map((npc) => npc.place), ...Object.keys(locks).flatMap((id) => id.split("~"))]) assert(NODES.has(id) && regionOf(id) === region, `${region}: local de fora: ${id}`);
+  for (const id of Object.keys(trainers)) assert(npcs.some((npc) => npc.id === id), `posição sem treinador: ${id}`);
+}
+for (const { ends } of PORTS) assert(ends.every((id) => NODES.has(id)) && regionOf(ends[0]) !== regionOf(ends[1]));
+const ZONES = REGION_IDS.flatMap((region) => REGIONS[region].zones);
 const edges = new Set(MAP.edges.map((edge) => edgeKey(edge.a, edge.b)));
 for (const id of Object.keys(LOCKS)) assert(edges.has(id), `bloqueio sem ligação: ${id}`);
 for (const id of [...Object.keys(PLACES), ...ZONES.flatMap((zone) => zone.places), ...[...NPC_BY_ID.values()].map((npc) => npc.place)]) assert(NODES.has(id), `local inexistente: ${id}`);
@@ -20,7 +30,7 @@ for (const edge of MAP.edges) for (const [id, point] of [[edge.a, edge.path[0]],
 for (const node of MAP.nodes) assert(INFO[node.id], `sem informação: ${node.id}`);
 for (const { place, look, x, y } of [...SPOTS, ...NPCS.map((npc) => ({ place: npc.place, ...trainerSpot(npc.id)! }))]) {
   assert(NODES.has(place) && look && existsSync(`public/mundo/gente/${look}.png`), `sem sprite: ${place} ${look}`);
-  assert(x >= 0 && y >= 0 && x < MAP.width && y < MAP.height, `fora do mapa: ${place}`);
+  assert(x >= 0 && y >= 0 && x < MAPS[regionOf(place)].width && y < MAPS[regionOf(place)].height, `fora do mapa: ${place}`);
 }
 for (const [id, place] of Object.entries(PLACES)) if (place.center) assert(spotsIn(id).some((spot) => spot.kind === "center"), `sem Centro para clicar: ${id}`);
 for (const gym of GYMS) assert(spotsIn(gym.place).some((spot) => spot.kind === "gym") && existsSync(`public/mundo/lideres/${gym.id}.png`), `sem ginásio para clicar: ${gym.name}`);
@@ -120,10 +130,10 @@ assert.deepEqual(readSave(JSON.parse(JSON.stringify(save)), now), save);
 assert.equal(readSave({ version: 9 }, now).at, "pallet-town");
 assert.equal(tripStatus(shiftSave(going, 5000).trip!, now + 5000).share, tripStatus(going.trip!, now).share);
 
-// ---------- do começo ao fim, sem mascote que abra caminho: dá para zerar comprando os itens
+// ---------- do começo ao fim, sem mascote nenhum para abrir caminho: dá para zerar as três regiões comprando os itens
 const clock = now;
 let days = 0;
-save = run({ ...newSave(now), lastCenter: "pallet-town" }, { type: "team", ids: team.map((mascot) => mascot.id) });
+save = newSave(now);
 const win = (npc: string) => { save = run(save, { type: "battle", npc, won: true, completed: true, hp: {} }); };
 const go = (to: string) => {
   for (let tries = 0; save.at !== to; tries++) {
@@ -139,17 +149,43 @@ const go = (to: string) => {
     for (const npc of npcsAt(save, save.at)) win(npc.id);
   }
 };
-for (const gym of GYMS) {
-  if (gym.place === "celadon-city") { go("cerulean-city"); save = run(save, { type: "buyKey", key: "lanterna" }); }
-  if (gym.place === "fuchsia-city") { go("lavender-town"); save = run(save, { type: "buyKey", key: "flauta" }); }
-  if (gym.place === "saffron-city") { go("celadon-city"); save = run(save, { type: "buyKey", key: "cha" }); }
-  go(gym.place);
-  assert.equal(gymAt(save, gym.place)!.state, "open", `${gym.name} fora de ordem`);
-  win(gym.id);
-}
-go("indigo-plateau");
+const cross = (to: string) => { save = run(save, { type: "cross", to }); now += save.trip!.minutes * 60_000; save = run(save, { type: "settle" }); assert.equal(save.at, to); };
+/** Onde comprar cada item-chave antes de ir atrás de um líder. */
+const SHOPPING: Record<string, [place: string, key: Key]> = { erika: ["cerulean-city", "lanterna"], koga: ["lavender-town", "flauta"], sabrina: ["celadon-city", "cha"], whitney: ["azalea-town", "facao"], morty: ["goldenrod-city", "regador"], clair: ["mahogany-town", "casaco"], flannery: ["mauville-city", "picareta"], tateliza: ["fortree-city", "detector"] };
+const shutPort = { ...save, at: "viridian-city" };
+assert.throws(() => run(shutPort, { type: "cross", to: "new-bark-town" }), /8 líderes de Kanto/);
+const tour = (region: RegionId) => {
+  const { gyms, goal, start } = REGIONS[region];
+  assert.equal(save.at, start);
+  for (const gym of gyms) {
+    const errand = SHOPPING[gym.id];
+    if (errand && !save.keys.includes(errand[1])) { go(errand[0]); save = run(save, { type: "buyKey", key: errand[1] }); }
+    go(gym.place);
+    assert.equal(gymAt(save, gym.place)!.state, "open", `${gym.name} fora de ordem`);
+    win(gym.id);
+  }
+  go(goal);
+  assert.equal(badgesIn(save), 8);
+  for (const node of MAPS[region].nodes) assert(planTrip(goal, node.id, { ...meansOf(save, SAMPLES, now), boat: true, team: [{ name: "", types: ["water"] }], keys: Object.keys(KEYS) as Key[] }) || node.id === goal, `sem caminho até ${node.id}`);
+};
+tour("kanto");
 days = (now - clock) / 86_400_000;
-assert.equal(save.badges.length, 8);
+go("viridian-city");
+const abroad = run(save, { type: "cross", to: "new-bark-town" });
+assert.equal(routeTo(abroad, "pallet-town", SAMPLES, now), null, "não muda de rumo entre regiões");
+assert.equal(tripStatus(abroad.trip!, now).share, 0);
+assert(Number.isFinite(positionAt(abroad.trip!.points, 0.5).x));
+cross("new-bark-town");
+assert.equal(badgesIn(save), 0, "cada região conta as próprias insígnias");
+assert.equal(planTrip("new-bark-town", "pallet-town", meansOf(save, SAMPLES, now)), null);
+tour("johto");
+go("olivine-city");
+cross("vermilion-city");
+assert.equal(badgesIn(save), 8, "Kanto continua completo na volta");
+cross("olivine-city");
+cross("littleroot-town");
+tour("hoenn");
+assert.equal(save.badges.length, 24);
 assert(save.coins >= BOAT_FARE);
 
 // ---------- lutas
@@ -158,6 +194,8 @@ assert.match(lineupProblem(NPC_BY_ID.get("misty")!, [fighters.find((mascot) => m
 assert.match(lineupProblem(NPC_BY_ID.get("sabrina")!, fighters.slice(0, 2).map((mascot) => ({ ...mascot, role: "ATTACKER" })))!, /postura diferente/);
 assert.match(lineupProblem(NPC_BY_ID.get("brock")!, fighters.filter((mascot) => mascot.level > 20).slice(0, 1))!, /nível 20/);
 assert.match(lineupProblem(NPC_BY_ID.get("brock")!, fighters.slice(0, 3))!, /No máximo 2/);
+for (const npc of NPC_BY_ID.values()) assert(canEnter(npc, fighters), `ninguém dos exemplos entra em ${npc.name}`);
+for (const npc of NPC_BY_ID.values()) { const pick = fighters.find((mascot) => !lineupProblem({ ...npc, rules: npc.rules?.filter((rule) => rule.kind !== "roles") }, [mascot])); if (pick && !npc.rules?.some((rule) => rule.kind === "roles")) assert.equal(fight(npc, [pick]).theirs.length, 1, npc.name); }
 for (const gym of GYMS) assert(canEnter(gym, fighters), `ninguém dos exemplos entra em ${gym.name}`);
 assert(canEnter(GYMS[0], [{ ...rosterOf(begun, [])[0], hp: 1 }]), "o inicial sozinho precisa conseguir enfrentar Brock");
 assert.equal(ruleMet({ kind: "rounds", max: 3 }, fighters), null);
@@ -176,4 +214,4 @@ assert(poisoned > 0, "o veneno de Koga precisa ficar depois da luta");
 assert.equal(positionAt([[0, 0], [10, 0]], 0.5).x, 5);
 assert.equal(positionAt([[0, 0], [0, -4]], 0.5).direction, 3);
 assert(Object.values(ITEMS).every((item) => item.price > 0));
-console.log(`ok: ${MAP.nodes.length} pontos, ${NPC_BY_ID.size} treinadores; vencendo tudo, a Liga fica a ${days.toFixed(1)} dias de viagem (${save.coins} moedas no fim)`);
+console.log(`ok: ${MAP.nodes.length} pontos, ${NPC_BY_ID.size} treinadores; vencendo tudo, a Liga de Kanto fica a ${days.toFixed(1)} dias de viagem (${save.coins} moedas no fim das três regiões, ${((now - clock) / 86_400_000).toFixed(1)} dias)`);

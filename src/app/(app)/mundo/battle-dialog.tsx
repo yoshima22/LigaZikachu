@@ -72,7 +72,7 @@ export function BattleDialog({ npc, game, mascots, name, onClose }: { npc: Npc; 
             {quiz && <fieldset className="rounded-lg border border-slate-700 p-3"><legend className="px-1 font-semibold text-white">{quiz.question}</legend><div className="grid grid-cols-2 gap-2">{quiz.options.map((option, i) => <button key={option} type="button" disabled={answer !== null} onClick={() => { setAnswer(i); quizzes.set(npc.id, { quiz, answer: i }); }} className={`${BUTTON} ${answer !== null && i === quiz.answer ? "!border-emerald-300 !opacity-100" : answer === i ? "!border-red-400" : ""}`}>{option}</button>)}</div>{answer !== null && <p className="mt-2 text-xs">{answer === quiz.answer ? "Certo! Nenhuma penalidade." : "Errado. Seu time começa com menos vida."}</p>}</fieldset>}
             <div>
               <h3 className="font-semibold text-white">Quem vai lutar? Até {plural(npc.team.length, "mascote", "mascotes")}.</h3>
-              {npc.team.length > 1 && <p className="text-xs text-slate-400">Se você levar menos, {npc.name} também leva menos.</p>}
+              {npc.team.length > 1 && <p className="text-xs text-slate-400">Se você levar menos, o outro lado também leva menos.</p>}
               <div className="mt-2 grid items-start gap-2 sm:grid-cols-2">{team.map((mascot) => {
                 const chosen = ids.includes(mascot.id);
                 return <MascotCard key={mascot.id} mascot={mascot} save={save} active={chosen}>

@@ -4,15 +4,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEven
 import { Crosshair, HeartPulse, Home, Lock as LockIcon, Minus, Plus, ShoppingBag, Swords, Trophy } from "lucide-react";
 import { TrainerCanvas } from "@/components/trainer/trainer-canvas";
 import type { Trainer } from "@/lib/trainer-creator/trainer";
-import { PLACES } from "@/lib/world-map/content";
-import { gymAt, npcsAt, type Save } from "@/lib/world-map/game";
+import { PLACES, REGIONS } from "@/lib/world-map/content";
+import { badgesIn, gymAt, npcsAt, regionNow, type Save } from "@/lib/world-map/game";
 import { SPOTS, leaderUrl, lookUrl, trainerSpot, type Spot } from "@/lib/world-map/spots";
-import { MAP, NODES, isRevealed, passage, positionAt, type Means, type Plan, type Point } from "@/lib/world-map/map";
+import { MAPS, NODES, isRevealed, regionOf, passage, positionAt, type Means, type Plan, type Point, type RegionMap } from "@/lib/world-map/map";
 import { spotOf, type Traveler } from "./travelers";
 import { BUTTON } from "./ui";
 
 const TILE = 16;
-const WIDTH = MAP.width * TILE, HEIGHT = MAP.height * TILE;
 const MAX_ZOOM = 3;
 const DETAIL_ZOOM = 0.3; // abaixo disso, basta a imagem reduzida
 const TYPE_LABEL = { city: "Cidade", route: "Rota", special: "Local especial" };
@@ -24,28 +23,28 @@ const center = (value: number) => value * TILE + TILE / 2;
 const line = (points: Point[]) => points.map(([x, y]) => `${center(x)},${center(y)}`).join(" ");
 
 /** Névoa sobre o que ainda não foi revelado: uma tela pequena esticada sobre o mapa, com bordas suaves. */
-function Fog({ badges }: { badges: number }) {
+function Fog({ map, badges }: { map: RegionMap; badges: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const context = ref.current?.getContext("2d");
     if (!context) return;
     context.globalCompositeOperation = "source-over";
-    context.clearRect(0, 0, MAP.width, MAP.height);
-    if (MAP.nodes.every((node) => isRevealed(node.id, badges))) return;
+    context.clearRect(0, 0, map.width, map.height);
+    if (map.nodes.every((node) => isRevealed(node.id, badges))) return;
     context.fillStyle = "rgb(9 14 30 / 0.97)";
-    context.fillRect(0, 0, MAP.width, MAP.height);
+    context.fillRect(0, 0, map.width, map.height);
     context.globalCompositeOperation = "destination-out";
     context.lineCap = context.lineJoin = "round";
     context.strokeStyle = "rgb(0 0 0 / 0.34)";
-    for (let width = 54; width >= 30; width -= 4) for (const edge of MAP.edges) {
+    for (let width = 54; width >= 30; width -= 4) for (const edge of map.edges) {
       if (edge.tunnel || !isRevealed(edge.a, badges) || !isRevealed(edge.b, badges)) continue;
       context.lineWidth = width;
       context.beginPath();
       edge.path.forEach(([x, y]) => context.lineTo(x, y));
       context.stroke();
     }
-  }, [badges]);
-  return <canvas ref={ref} width={MAP.width} height={MAP.height} aria-hidden className="absolute inset-0 h-full w-full" />;
+  }, [map, badges]);
+  return <canvas ref={ref} width={map.width} height={map.height} aria-hidden className="absolute inset-0 h-full w-full" />;
 }
 
 /** Pessoa do mapa. Quem ainda dá para enfrentar leva um sinal de luta. */
@@ -72,7 +71,9 @@ export function MapView({ save, now, means, plan, selectedId, travelers, me, foc
   const dragged = useRef(0);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [view, setView] = useState({ x: 0, y: 0, zoom: 1 });
-  const badges = save.badges.length;
+  // Quem usa monta um MapView por região (key), então o mapa não muda durante a vida do componente.
+  const region = regionNow(save), map = MAPS[region], WIDTH = map.width * TILE, HEIGHT = map.height * TILE, badges = badgesIn(save);
+  const spots = useMemo(() => SPOTS.filter((item) => regionOf(item.place) === region), [region]);
 
   // ---------- câmera
   const clamp = ({ x, y, zoom }: typeof view, box = size) => {
@@ -94,7 +95,7 @@ export function MapView({ save, now, means, plan, selectedId, travelers, me, foc
       const box = { width: element.clientWidth, height: element.clientHeight };
       if (!box.width) return; // aba escondida
       setSize(box);
-      const { focus: target, me: self } = latest.current, start = (target && NODES.get(target.id)) ?? self;
+      const { focus: target, me: self } = latest.current, start = (target && regionOf(target.id) === region && NODES.get(target.id)) || self;
       if (first) latest.current.goTo(start.x, start.y, box); else setView((old) => latest.current.clamp(old, box));
       first = false;
     });
@@ -111,13 +112,15 @@ export function MapView({ save, now, means, plan, selectedId, travelers, me, foc
   const [mark, setMark] = useState<string | null>(null);
   useEffect(() => {
     const node = focus && NODES.get(focus.id);
-    if (!node) return;
-    latest.current.goTo(node.x, node.y);
+    if (!node || node.region !== region) return;
+    // Mede a tela agora: logo depois de trocar de região, o tamanho guardado ainda é zero.
+    const { clientWidth: width, clientHeight: height } = frame.current!;
+    if (width) latest.current.goTo(node.x, node.y, { width, height });
     if (!focus.mark) return;
     setMark(focus.id);
     const timer = window.setTimeout(() => setMark(null), 6000);
     return () => window.clearTimeout(timer);
-  }, [focus]);
+  }, [focus, region]);
   const marked = mark ? NODES.get(mark) : undefined;
 
   const pointerDown = (event: ReactPointerEvent) => {
@@ -148,14 +151,15 @@ export function MapView({ save, now, means, plan, selectedId, travelers, me, foc
   const visible = ({ left, top }: { left: number; top: number }, margin = 80) => left > -margin && top > -margin && left < size.width + margin && top < size.height + margin;
   const px = (value: number) => value / view.zoom; // traço com a mesma espessura em qualquer zoom
   const actor = Math.min(112, Math.max(44, 64 * view.zoom));
-  const slice = { width: WIDTH / MAP.slices, height: HEIGHT / MAP.slices };
-  const edges = useMemo(() => MAP.edges.filter((edge) => isRevealed(edge.a, badges) && isRevealed(edge.b, badges)), [badges]);
-  const nodes = useMemo(() => MAP.nodes.filter((node) => isRevealed(node.id, badges)), [badges]);
+  const slice = { width: WIDTH / map.slices, height: HEIGHT / map.slices };
+  const edges = useMemo(() => map.edges.filter((edge) => isRevealed(edge.a, badges) && isRevealed(edge.b, badges)), [map, badges]);
+  const nodes = useMemo(() => map.nodes.filter((node) => isRevealed(node.id, badges)), [map, badges]);
 
   // Quem ficaria em cima de outro na tela vira um grupo só, com a contagem. Os parados vêm primeiro para o grupo não pular.
   const groups: { spot: { left: number; top: number }; first: Traveler; look: ReturnType<typeof spotOf>; ids: string[] }[] = [];
   const mine = screen(me.x, me.y);
   for (const traveler of [...travelers].sort((a, b) => Number(Boolean(a.trip)) - Number(Boolean(b.trip)))) {
+    if (regionOf(traveler.at) !== region) continue; // sobra de um instante, na troca de região
     if (!isRevealed(traveler.trip?.to ?? traveler.at, badges) || !isRevealed(traveler.at, badges)) continue;
     const look = spotOf(traveler, now), spot = screen(look.x, look.y);
     if (!visible(spot)) continue;
@@ -165,20 +169,20 @@ export function MapView({ save, now, means, plan, selectedId, travelers, me, foc
 
   return (
     <div
-      ref={frame} role="group" aria-label="Mapa de Kanto. Arraste para mover e use a roda ou dois dedos para aproximar."
+      ref={frame} role="group" aria-label={`Mapa de ${REGIONS[region].name}. Arraste para mover e use a roda ou dois dedos para aproximar.`}
       onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} onPointerLeave={pointerEnd}
       className="relative isolate h-[62vh] min-h-[380px] cursor-grab touch-none select-none overflow-clip bg-[#0a1022] active:cursor-grabbing lg:h-[calc(100dvh-190px)] lg:min-h-[560px]"
     >
       <div className="absolute left-0 top-0 origin-top-left" style={{ width: WIDTH, height: HEIGHT, transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/mundo/kanto/geral.webp" alt="" draggable={false} className="absolute inset-0 h-full w-full max-w-none" />
-        {view.zoom >= DETAIL_ZOOM && Array.from({ length: MAP.slices ** 2 }, (_, i) => {
-          const row = Math.floor(i / MAP.slices), column = i % MAP.slices, left = column * slice.width, top = row * slice.height;
+        <img src={`/mundo/${region}/geral.webp`} alt="" draggable={false} className="absolute inset-0 h-full w-full max-w-none" />
+        {view.zoom >= DETAIL_ZOOM && Array.from({ length: map.slices ** 2 }, (_, i) => {
+          const row = Math.floor(i / map.slices), column = i % map.slices, left = column * slice.width, top = row * slice.height;
           const shown = left * view.zoom + view.x < size.width && (left + slice.width) * view.zoom + view.x > 0 && top * view.zoom + view.y < size.height && (top + slice.height) * view.zoom + view.y > 0;
           // eslint-disable-next-line @next/next/no-img-element
-          return shown && <img key={i} src={`/mundo/kanto/${row}-${column}.webp`} alt="" draggable={false} className={`absolute max-w-none ${view.zoom >= 1 ? "[image-rendering:pixelated]" : ""}`} style={{ left, top, width: slice.width, height: slice.height }} />;
+          return shown && <img key={i} src={`/mundo/${region}/${row}-${column}.webp`} alt="" draggable={false} className={`absolute max-w-none ${view.zoom >= 1 ? "[image-rendering:pixelated]" : ""}`} style={{ left, top, width: slice.width, height: slice.height }} />;
         })}
-        <Fog badges={badges} />
+        <Fog map={map} badges={badges} />
         <svg aria-hidden viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="absolute inset-0 h-full w-full" fill="none" strokeLinejoin="round" strokeLinecap="round">
           {edges.map((edge) => {
             const locked = passage(edge.a, edge.b, means)?.by === null;
@@ -191,7 +195,7 @@ export function MapView({ save, now, means, plan, selectedId, travelers, me, foc
 
       <div aria-hidden className={`pointer-events-none absolute inset-0 transition-colors duration-1000 ${skyAt(now)}`} />
 
-      {view.zoom >= SPOT_ZOOM && SPOTS.map((item) => {
+      {view.zoom >= SPOT_ZOOM && spots.map((item) => {
         const at = screen(item.x, item.y), tile = TILE * view.zoom, active = item.id === spotId;
         if (!isRevealed(item.place, badges) || !visible(at, 120)) return null;
         if (item.kind === "person" || item.kind === "trainer") return <Person key={item.id} look={item.look!} label={item.name} at={at} tile={tile} active={active} onClick={click(() => onSpot(item))} />;

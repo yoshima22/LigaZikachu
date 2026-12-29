@@ -1,4 +1,4 @@
-# World Mode: Kanto (em teste, só admin)
+# World Mode: Kanto, Johto e Hoenn (em teste, só admin)
 
 Endereço: `/mundo`, só para admin da plataforma (substituiu o World Mode antigo; `/mundo/mapa` redireciona). O progresso fica no navegador. Nada é gravado no banco; ele só lê o personagem e os mascotes de quem abre.
 
@@ -25,7 +25,27 @@ Quem tem menos de 6 mascotes para o modo recebe também os de exemplo.
 10. Trocas entre jogadores só dentro de cidades, com itens e moedas do modo: montar, travar, confirmar. Hoje o outro lado é simulado.
 11. A aba Objetivos mostra líder atual, treinadores que faltam, itens-chave e áreas. Nomes de locais levam a câmera até eles.
 
-## Líderes e áreas
+## Regiões
+
+Kanto vem primeiro. Johto abre com as 8 insígnias de Kanto, e Hoenn com as 8 de Johto. Cada região conta as próprias insígnias e áreas; time, mochila, moedas, itens-chave e stamina são os mesmos em todas.
+
+| Ligação | Tempo | Custo |
+| --- | --- | --- |
+| Portão da Liga: Viridian e New Bark | 45 min | grátis |
+| Trem Magnético: Saffron e Goldenrod | 10 min | 80 moedas |
+| S.S. Aqua: Vermilion e Olivine | 25 min | 60 moedas |
+| Navio para Hoenn: Olivine e Littleroot | 60 min | 100 moedas |
+
+O destino precisa estar fora da névoa. Entre regiões não se gasta stamina, ninguém intercepta e não dá para mudar de rumo. Em "Ferramentas de teste", "Ir para" leva direto a qualquer região.
+
+| Região | Líderes, na ordem | Destino final |
+| --- | --- | --- |
+| Johto | Falkner, Bugsy, Whitney, Morty, Chuck, Jasmine, Pryce, Clair | Red, no Mt. Silver |
+| Hoenn | Roxanne, Brawly, Wattson, Flannery, Norman, Winona, Tate e Liza, Juan | Wallace, na Liga de Hoenn |
+
+As condições de cada líder de Johto e Hoenn estão em `johto.ts` e `hoenn.ts`.
+
+## Líderes e áreas de Kanto
 
 | Ordem | Líder | Condições | Vencer libera |
 | --- | --- | --- | --- |
@@ -47,29 +67,36 @@ Quem tem menos de 6 mascotes para o modo recebe também os de exemplo.
 | Portões de Saffron | Chá gelado |
 | Snorlax (Rotas 12 e 16) | Flauta |
 | Power Plant | Mascote de Água |
+| Ilex Forest (Johto) | Facão, ou mascote Planta ou Inseto |
+| Rota 36 (Johto) | Regador, ou mascote de Água |
+| Ice Path (Johto) | Casaco térmico, ou mascote Fogo ou Gelo |
+| Atalho da Dark Cave (Johto), Granite Cave (Hoenn) | Lanterna, ou mascote Elétrico ou Fogo |
+| Rota 111 e Rusturf Tunnel (Hoenn) | Picareta, ou mascote Lutador ou Pedra |
+| Deserto (Hoenn) | Óculos de areia, ou mascote Terra, Pedra ou Metal |
+| Rota 120 (Hoenn) | Detector, ou mascote Psíquico ou Fantasma |
 | Rotas de mar | Mascote de Água, ou barco (7h–9h, 12h–14h, 18h–22h de Brasília, 40 moedas) |
 
 ## Arquivos
 
-- `src/lib/world-map/content.ts`: tudo que se ajusta (itens, preços, treinadores, líderes, áreas, bloqueios, horários, stamina).
-- `src/lib/world-map/spots.ts`: prédios, moradores, falas, posição dos treinadores e informações dos locais.
+- `src/lib/world-map/kanto.ts`, `johto.ts`, `hoenn.ts`: tudo de cada região (líderes, treinadores, lojas, áreas, bloqueios, prédios, moradores, falas, informações).
+- `src/lib/world-map/content.ts`: o que vale para todas (itens, preços, ligações entre regiões, horários, stamina).
+- `src/lib/world-map/kit.ts`: tipos e atalhos para escrever uma região.
 - `src/lib/world-map/game.ts`: regras. `act(save, ação, contexto)` é pura, para rodar no servidor depois.
 - `src/lib/world-map/battle.ts`: luta, usando o motor da Liga com habilidades e o replay dela. O motor ganhou a opção `startingStatus`, usada só aqui.
 - `src/lib/world-map/map.test.ts`: `npx tsx src/lib/world-map/map.test.ts` joga o modo inteiro.
-- `scripts/build-world-map.mjs`: gera o mapa (`public/mundo/kanto`, `src/world-data/kanto/map.json`), as pessoas, os líderes, as insígnias e a Dra. Cleide (`public/mundo`).
+- `scripts/build-world-map.mjs kanto|johto|hoenn|arte`: gera os mapas (`public/mundo/<região>`, `src/world-data/<região>/map.json`) ou as pessoas, líderes e insígnias. Fontes: Kanto de pret/pokefirered, Hoenn de pret/pokeemerald, Johto de evilchinesefood/PKMN-World (jogo de fãs, sem versão oficial em GBA).
 
 ## Antes de abrir aos jogadores
 
 - Gravar o progresso no banco e rodar ações e lutas no servidor. Hoje o navegador decide tudo e dá para trapacear.
 - Trocar os treinadores de exemplo por jogadores reais, inclusive na mesa de troca (reserva e confirmação no servidor).
 - Tirar os mascotes de exemplo (`samples.ts`) e as ferramentas de teste.
-- Decidir sobre a arte: mapas, personagens e líderes vêm dos jogos da Nintendo e não têm licença para uso público.
+- Decidir sobre a arte: mapas, personagens e líderes vêm dos jogos da Nintendo, e o mapa de Johto também é trabalho de fãs. Nada tem licença para uso público.
 - Rever o equilíbrio com mascotes reais da Temporada 2.
 
 ## Ideias
 
 - Bicicleta em Cerulean: viagens mais rápidas.
-- Outras regiões por Vermilion (navio), Saffron (trem) e Viridian (portão de Johto).
 - Desafio amistoso entre jogadores no mesmo ponto.
 - Clima por área e por dia, mudando rotas e itens encontrados.
 - Tabuleiro de missões nas cidades (entregas entre pontos).
