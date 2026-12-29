@@ -5,7 +5,7 @@ import { fmtPts } from "@/lib/rei-do-rio/config";
 import { CATEGORY_LABELS, type PointCategory } from "@/lib/rei-do-rio/scoring";
 import { modifierPct, type StandRow } from "@/lib/rei-do-rio/standings";
 import type { EditionView, MascotLite } from "@/lib/rei-do-rio/view";
-import { Avatar, CAT_COLORS, CAT_EMOJI, CAT_ORDER, Card, Empty, Pill, Sprite, StackBar, Title, roleLabel } from "./rei-ui";
+import { ReiTrainer, Avatar, CAT_COLORS, CAT_EMOJI, CAT_ORDER, Card, Empty, Pill, Sprite, StackBar, Title, roleLabel } from "./rei-ui";
 import { Delta } from "./views";
 
 type Cfg = EditionView["edition"]["cfg"];
@@ -122,6 +122,7 @@ export function StandingsTable({ rows, cfg, meId, breakdown, avatars }: { rows: 
                 <div className="flex items-center gap-2">
                   <span className="w-6 shrink-0 text-center text-base font-black tabular-nums text-white">{r.rank}</span>
                   {avatars && <Avatar src={avatars[r.pid]} name={r.name} size={28} />}
+                  <ReiTrainer pid={r.pid} />
                   <span className="min-w-0 flex-1 truncate text-sm font-bold text-white">{r.rank === 1 && <span aria-hidden>👑 </span>}{r.name}{r.pid === meId && <span className="ml-1 text-[10px] text-amber-300">você</span>}</span>
                   <LeaderTags keys={leaders.byPid.get(r.pid)} />
                   <span className="shrink-0 font-mono text-base font-black tabular-nums text-amber-200">{fmtPts(r.score)}</span>
@@ -159,7 +160,7 @@ export function StandingsTable({ rows, cfg, meId, breakdown, avatars }: { rows: 
                 <Fragment key={r.pid}>
                   <tr onClick={() => bd && setOpen(isOpen ? null : r.pid)} className={`cursor-pointer border-t border-slate-800/70 hover:bg-slate-800/30 ${r.pid === meId ? "bg-amber-300/10" : r.rank === 1 ? "bg-amber-300/5" : ""}`} aria-expanded={isOpen}>
                     <td className="py-2 pl-2 font-black tabular-nums text-white">{r.rank}<span className="ml-1 text-[10px]"><Delta row={r} /></span></td>
-                    <td className="font-bold text-white"><span className="flex items-center gap-2">{avatars && <Avatar src={avatars[r.pid]} name={r.name} size={24} />}{r.rank === 1 && <span aria-hidden>👑</span>}<span className="truncate">{r.name}</span>{r.isBot && <span className="ml-1 text-[10px] text-slate-500">teste</span>}{r.pid === meId && <span className="ml-1 text-[10px] text-amber-300">você</span>}<LeaderTags keys={leaders.byPid.get(r.pid)} /></span></td>
+                    <td className="font-bold text-white"><span className="flex items-center gap-2">{avatars && <Avatar src={avatars[r.pid]} name={r.name} size={24} />}<ReiTrainer pid={r.pid} />{r.rank === 1 && <span aria-hidden>👑</span>}<span className="truncate">{r.name}</span>{r.isBot && <span className="ml-1 text-[10px] text-slate-500">teste</span>}{r.pid === meId && <span className="ml-1 text-[10px] text-amber-300">você</span>}<LeaderTags keys={leaders.byPid.get(r.pid)} /></span></td>
                     <td><div className="flex items-center gap-2"><span className="w-14 text-right font-mono font-black tabular-nums text-amber-200">{fmtPts(r.score)}</span><span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800"><span className="block h-full rounded-full bg-amber-300/80" style={{ width: `${(r.score / topScore) * 100}%` }} /></span></div></td>
                     <td className="text-right font-mono tabular-nums text-slate-300">{fights ? fmtPts(r.score / fights) : "–"}</td>
                     <td className="text-right tabular-nums"><span className="text-emerald-300">{r.wins}</span><span className="text-slate-600">·</span><span className="text-red-300">{r.losses}</span><span className="text-slate-600">·</span><span className="text-slate-400">{r.draws}</span></td>
@@ -248,7 +249,7 @@ function TeamCards({ teams, meId, restDay }: { teams: EditionView["teams"]; meId
           const map = by(t.mascots);
           return (
             <Card key={t.pid} className={t.pid === meId ? "!border-amber-300/40" : ""}>
-              <Title right={t.pid === meId ? <Pill tone="gold">Sua equipe</Pill> : undefined}>{t.name}{t.isBot && <span className="ml-2 text-xs font-normal text-slate-500">teste</span>}</Title>
+              <Title right={t.pid === meId ? <Pill tone="gold">Sua equipe</Pill> : undefined}><ReiTrainer pid={t.pid} /> {t.name}{t.isBot && <span className="ml-2 text-xs font-normal text-slate-500">teste</span>}</Title>
               <div className="space-y-2">
                 {t.formation.slots.map((s, i) => (
                   <div key={i} className="rounded-xl border border-slate-800 bg-slate-900/50 p-2">
@@ -317,7 +318,7 @@ function PostureMatrix({ teams, meId, avatars }: { teams: EditionView["teams"]; 
           <tbody>
             {teams.map((t) => (
               <tr key={t.pid} className={`border-t border-slate-800/70 ${t.pid === meId ? "bg-amber-300/10" : ""}`}>
-                <td className="sticky left-0 z-10 bg-slate-950 py-1.5 pl-3 pr-2"><span className="flex items-center gap-2 whitespace-nowrap font-bold text-white"><Avatar src={avatars[t.pid]} name={t.name} size={22} />{t.name}{t.pid === meId && <span className="text-[10px] text-amber-300">você</span>}</span></td>
+                <td className="sticky left-0 z-10 bg-slate-950 py-1.5 pl-3 pr-2"><span className="flex items-center gap-2 whitespace-nowrap font-bold text-white"><Avatar src={avatars[t.pid]} name={t.name} size={22} /><ReiTrainer pid={t.pid} />{t.name}{t.pid === meId && <span className="text-[10px] text-amber-300">você</span>}</span></td>
                 {t.formation.slots.map((sl, i) => {
                   const g = ROLE_GROUP[sl.role] ?? "atk";
                   const dim = focus && focus !== sl.role;

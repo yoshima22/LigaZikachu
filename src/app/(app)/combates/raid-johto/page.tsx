@@ -1,3 +1,4 @@
+import { TrainerBadge } from "@/components/trainer/trainer-badge";
 import { redirect } from "next/navigation";
 import { Crown, Flame, Swords, Trophy } from "lucide-react";
 import { getAppSession } from "@/lib/session";
@@ -253,7 +254,7 @@ export default async function JohtoRaidPage({ searchParams }: { searchParams: Pr
                 <li key={row.playerId} className={`rounded-xl border px-3 py-2 text-sm ${row.playerId === player?.id ? "border-[#FFCB05]/40 bg-[#FFCB05]/10" : "border-slate-800 bg-slate-950/50"}`}>
                   <div className="flex items-center gap-2">
                     <span className="w-6 shrink-0 text-center font-black text-slate-400">{["🥇", "🥈", "🥉"][index] ?? index + 1}</span>
-                    <span className="min-w-0 flex-1 truncate font-bold text-white">{row.playerName}</span>
+                    <span className="min-w-0 flex-1 truncate font-bold text-white"><TrainerBadge playerId={row.playerId} /> {row.playerName}</span>
                     <span className="shrink-0 font-black text-red-200">{fmt(row.damage)}</span>
                   </div>
                   <p className="mt-0.5 pl-8 text-[10px] text-slate-500">{row.attackCount} atq · média {fmt(Math.round(row.damage / Math.max(1, row.attackCount)))} · recebido {fmt(row.damageReceived)} · maior {fmt(row.highestSingleDamage)}</p>
@@ -295,7 +296,7 @@ export default async function JohtoRaidPage({ searchParams }: { searchParams: Pr
                     <li key={row.playerId} className={`rounded-xl border px-3 py-2 text-sm ${row.playerId === player?.id ? "border-[#FFCB05]/40 bg-[#FFCB05]/10" : "border-slate-800 bg-slate-950/50"}`}>
                       <div className="flex items-center gap-2">
                         <span className="w-6 shrink-0 text-center font-black text-slate-400">{["🥇", "🥈", "🥉"][index] ?? index + 1}</span>
-                        <span className="min-w-0 flex-1 truncate font-bold text-white">{row.playerName}</span>
+                        <span className="min-w-0 flex-1 truncate font-bold text-white"><TrainerBadge playerId={row.playerId} /> {row.playerName}</span>
                         <span className="shrink-0 font-black text-red-200">{fmt(row.damage)}</span>
                       </div>
                       <p className="mt-0.5 pl-8 text-[10px] text-slate-500">{row.attackCount} atq · maior {fmt(row.highestSingleDamage)}</p>

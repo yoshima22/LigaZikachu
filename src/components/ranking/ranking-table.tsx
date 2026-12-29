@@ -1,3 +1,4 @@
+import { TrainerBadge } from "@/components/trainer/trainer-badge";
 import type { PlayerRankingEntry } from "@/lib/ranking";
 import { getPokemonName, getSpriteUrl } from "@/lib/mascot-data";
 import { PlayerTag } from "@/components/player/player-tag";
@@ -67,6 +68,7 @@ export function RankingTable({ ranking, compact = false, tournament = false }: R
         ) : (
           <span className="h-6 w-6 shrink-0" aria-hidden />
         )}
+        <TrainerBadge playerId={entry.playerId} />
         <PlayerTag id={entry.playerId} displayName={entry.displayName} ptcglNick={entry.ptcglNick} className="truncate" />
       </div>
     );

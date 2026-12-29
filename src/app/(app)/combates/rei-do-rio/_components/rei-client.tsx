@@ -10,7 +10,7 @@ import { AdminPanel } from "./admin-panel";
 import { PointsReportModal } from "./points-report";
 import { ReportView } from "./report-view";
 import { TeamBuilder } from "./team-builder";
-import { Avatar, Card, Countdown, Empty, Hero, Ornament, Pill, Skeleton, Title } from "./rei-ui";
+import { PlayerIds, ReiTrainer, Avatar, Card, Countdown, Empty, Hero, Ornament, Pill, Skeleton, Title } from "./rei-ui";
 import { FormationBoard } from "./views";
 import { EditionNotice, HighlightsCard, Podium, TodayCard } from "./home-panels";
 import { HistoryView } from "./history-view";
@@ -42,6 +42,8 @@ const TABS: { key: Tab; label: string; icon: string }[] = [
 const dayDm = (monday: string, n: number) => { const d = new Date(Date.parse(`${monday}T12:00:00Z`) + n * 86_400_000); return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`; };
 
 type ReplayData = Extract<Awaited<ReturnType<typeof loadReplayAction>>, { ok: true }>["replay"];
+
+const NO_PLAYERS = {};
 
 export function ReiClient({ editions: initialEditions, banner = null, isAdmin = true }: { editions: EditionSummary[]; banner?: string | null; isAdmin?: boolean }) {
   // Em andamento primeiro, depois a próxima com inscrições, depois as encerradas; abre sempre na primeira (a ativa).
@@ -122,6 +124,7 @@ export function ReiClient({ editions: initialEditions, banner = null, isAdmin = 
   };
 
   return (
+    <PlayerIds.Provider value={view?.playerIds ?? NO_PLAYERS}>
     <div className="space-y-4">
       <Hero
         name={ed?.name ?? "Trono de Natal"} banner={banner} phase={ed?.phase ?? "PREPARATION"} restDay={ed?.restDay ?? null} isTest={!!ed?.isTest}
@@ -229,7 +232,7 @@ export function ReiClient({ editions: initialEditions, banner = null, isAdmin = 
                     <Title sub={`Inscrições até segunda, ${dayDm(ed.mondayDate, 0)} às 21h. As lutas começam na terça, ${dayDm(ed.mondayDate, 1)}, às 09h.`}>👥 Inscritos aguardando o início ({view.standings.length})</Title>
                     {view.standings.length === 0 ? <p className="text-sm text-slate-400">Ninguém se inscreveu ainda. Seja o primeiro: aba “Minha equipe”.</p> : (
                       <ul className="flex flex-wrap gap-2">
-                        {view.standings.map((r) => <li key={r.pid} className="flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900/70 py-1 pl-1 pr-3 text-sm text-slate-200"><Avatar src={view.avatars[r.pid]} name={r.name} size={26} />{r.name}{view.readyPids.includes(r.pid) && <span title="Time confirmado" className="rounded-full bg-emerald-400/20 px-1.5 py-px text-[10px] font-black text-emerald-300">✓ OK</span>}{r.pid === me?.participantId && <span className="text-[10px] font-bold text-emerald-300">você</span>}</li>)}
+                        {view.standings.map((r) => <li key={r.pid} className="flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900/70 py-1 pl-1 pr-3 text-sm text-slate-200"><Avatar src={view.avatars[r.pid]} name={r.name} size={26} /><ReiTrainer pid={r.pid} />{r.name}{view.readyPids.includes(r.pid) && <span title="Time confirmado" className="rounded-full bg-emerald-400/20 px-1.5 py-px text-[10px] font-black text-emerald-300">✓ OK</span>}{r.pid === me?.participantId && <span className="text-[10px] font-bold text-emerald-300">você</span>}</li>)}
                       </ul>
                     )}
                   </Card>
@@ -326,5 +329,6 @@ export function ReiClient({ editions: initialEditions, banner = null, isAdmin = 
         />
       )}
     </div>
+    </PlayerIds.Provider>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { TrainerBadge } from "@/components/trainer/trainer-badge";
 import { useEffect, useState } from "react";
 import type { PveKind } from "@/lib/pve-challenge/config";
 import type { RankingEntry } from "@/lib/pve-challenge/service";
@@ -47,7 +48,7 @@ export function RankingPanel() {
               <span className="w-9 text-center text-lg font-black text-amber-300">{MEDAL[r.rank - 1] ?? `#${r.rank}`}</span>
               <ModeIcon theme={t} px={36} />
               <div className="min-w-0 flex-1 basis-36">
-                <p className="truncate text-sm font-black text-white">{r.playerName}{r.mine ? " (você)" : ""}</p>
+                <p className="truncate text-sm font-black text-white"><TrainerBadge playerId={r.playerId} /> {r.playerName}{r.mine ? " (você)" : ""}</p>
                 <p className="text-[11px] text-slate-400">{t.title} · chegou à batalha {r.reached}</p>
               </div>
               <div className="flex -space-x-2">

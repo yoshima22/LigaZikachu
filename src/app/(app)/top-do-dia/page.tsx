@@ -1,3 +1,4 @@
+import { TrainerBadge } from "@/components/trainer/trainer-badge";
 import { prisma } from "@/lib/prisma";
 import { computeTournamentWeekTopOfDay } from "@/lib/ranking";
 import { TournamentStatus } from "@prisma/client";
@@ -135,7 +136,7 @@ export default async function TopDoDiaPage() {
                                 isFirst ? "text-white text-sm" : "text-slate-300 text-xs"
                               }`}
                             >
-                              {entry.displayName}
+                              <TrainerBadge playerId={entry.playerId} /> {entry.displayName}
                             </Link>
                             <p className="text-[10px] text-slate-600 mt-0.5">{record}</p>
                           </div>

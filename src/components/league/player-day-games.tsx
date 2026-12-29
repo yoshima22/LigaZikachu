@@ -1,10 +1,13 @@
 // Componente compartilhado entre Liga Rush e Liga Semanal: mostra os 3 jogos do
 // dia do jogador (uma linha por rodada), com o mesmo visual nas duas ligas.
 
+import { TrainerBadge } from "@/components/trainer/trainer-badge";
+
 export type PlayerDayGame = {
   slot: number;
   time: string;                 // ex.: "19:00"
   opponentName: string | null;  // null = BYE / sem adversário
+  opponentId: string | null;
   status: "SCHEDULED" | "RESOLVED" | "WO" | "BYE" | string;
   myResult: "WIN" | "LOSS" | "DRAW" | null; // do ponto de vista do jogador
 };
@@ -34,7 +37,7 @@ export function PlayerDayGames({ games, title = "Seus jogos de hoje", accent = "
             <div className="min-w-0">
               <p className={`text-[10px] font-bold uppercase tracking-wide ${accentText}`}>Rodada {game.slot} · {game.time}</p>
               <p className="mt-0.5 truncate text-xs text-slate-200">
-                {game.opponentName ? <>vs <strong className="text-white">{game.opponentName}</strong></> : <span className="text-slate-500">Sem adversário</span>}
+                {game.opponentName ? <>vs <TrainerBadge playerId={game.opponentId} /> <strong className="text-white">{game.opponentName}</strong></> : <span className="text-slate-500">Sem adversário</span>}
               </p>
             </div>
             {resultBadge(game)}

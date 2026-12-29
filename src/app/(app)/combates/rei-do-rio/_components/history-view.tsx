@@ -5,7 +5,7 @@ import { fmtPts } from "@/lib/rei-do-rio/config";
 import { DAY_LABELS } from "@/lib/rei-do-rio/schedule";
 import type { EditionView, MatchRow } from "@/lib/rei-do-rio/view";
 import { loadDayMatchesAction } from "../actions";
-import { Avatar, Empty, Pill, Skeleton } from "./rei-ui";
+import { ReiTrainer, Avatar, Empty, Pill, Skeleton } from "./rei-ui";
 
 type Page = { total: number; page: number; pageCount: number; items: MatchRow[] };
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
@@ -58,12 +58,12 @@ export function HistoryView({ editionId, rounds, hasMe, meId, avatars, onReplay 
                 return (
                   <li key={m.id} className={`flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm ${me ? "border-amber-300/40 bg-amber-300/5" : "border-slate-800 bg-slate-900/50"}`}>
                     <span className="w-11 font-mono text-[11px] text-slate-500">{timeOf.get(m.roundIndex)}</span>
-                    {m.bye ? <><Avatar src={avatars[m.a]} name={m.aName} size={22} /><span className="text-slate-300">{m.aName}</span><Pill>folga</Pill></> : <>
-                      <Avatar src={avatars[m.a]} name={m.aName} size={24} />
+                    {m.bye ? <><Avatar src={avatars[m.a]} name={m.aName} size={22} /><ReiTrainer pid={m.a} /><span className="text-slate-300">{m.aName}</span><Pill>folga</Pill></> : <>
+                      <Avatar src={avatars[m.a]} name={m.aName} size={24} /><ReiTrainer pid={m.a} />
                       <span className={m.winner === "A" ? "font-black text-emerald-300" : "text-slate-300"}>{m.aName}</span>
                       <span className="font-mono text-xs text-slate-500">{fmtPts(m.scoreA)} × {fmtPts(m.scoreB)}</span>
                       <span className={m.winner === "B" ? "font-black text-emerald-300" : "text-slate-300"}>{m.bName}</span>
-                      <Avatar src={m.b ? avatars[m.b] : null} name={m.bName ?? "?"} size={24} />
+                      <ReiTrainer pid={m.b} /><Avatar src={m.b ? avatars[m.b] : null} name={m.bName ?? "?"} size={24} />
                       {m.winner === "DRAW" && <Pill>empate</Pill>}
                       {m.exhausted && <Pill tone="red" title="Uma das equipes não tinha mascotes em pé: resultado sem luta">{m.exhausted === "BOTH" ? "ambas sem mascotes" : `${m.exhausted === "A" ? m.aName : m.bName} sem mascotes`}</Pill>}
                       {!m.exhausted && <button onClick={() => onReplay(m.id)} className="ml-auto rounded-lg bg-sky-500/20 px-2.5 py-1 text-xs font-bold text-sky-200 hover:bg-sky-500/30">▶ Replay</button>}

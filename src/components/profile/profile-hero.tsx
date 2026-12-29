@@ -1,3 +1,5 @@
+import { TrainerCanvas } from "@/components/trainer/trainer-canvas";
+import type { Trainer } from "@/lib/trainer-creator/trainer";
 import Link from "next/link";
 import { ExternalLink, User } from "lucide-react";
 import { RarityShimmer } from "@/components/ui/rarity-shimmer";
@@ -32,6 +34,8 @@ export function ProfileHero({
   actionHref,
   actionLabel,
   disableIntro = false,
+  trainer,
+  trainerHref,
 }: {
   player: { displayName: string; ptcglNick: string | null; avatarUrl: string | null };
   disableIntro?: boolean;
@@ -45,6 +49,10 @@ export function ProfileHero({
   graffiti?: boolean;
   actionHref?: string;
   actionLabel?: string;
+  /** Personagem do jogador, no canto direito do banner. */
+  trainer: Trainer;
+  /** Tela de edição do personagem; só para o dono que pode editar. */
+  trainerHref?: string;
 }) {
   const AVATAR = 80;
   const AVATAR_LEFT = 20;
@@ -55,6 +63,7 @@ export function ProfileHero({
   const anchorLeft = AVATAR / 2 + (frameMeta?.frameOffsetX ?? 0);
   const anchorTop = AVATAR / 2 + (frameMeta?.frameOffsetY ?? 0);
   const bannerMeta = banner?.metadata as { brightnessPct?: number; focusX?: number; focusY?: number } | null | undefined;
+  const character = <TrainerCanvas trainer={trainer} animated label={`Personagem de ${player.displayName}`} className="h-20 w-20 drop-shadow-[0_4px_6px_rgba(0,0,0,0.6)] sm:h-32 sm:w-32" />;
   const bannerRarity = banner?.rarity ?? "COMMON";
   const frameRarity = frame?.rarity ?? "COMMON";
 
@@ -110,7 +119,7 @@ export function ProfileHero({
           <div className="absolute inset-0 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900" />
         )}
 
-        <div className="absolute bottom-0 left-0 right-0 p-5" style={{ paddingLeft: AVATAR_LEFT + AVATAR + 20 }}>
+        <div className="absolute bottom-0 left-0 right-0 p-5 pr-20 sm:pr-40" style={{ paddingLeft: AVATAR_LEFT + AVATAR + 20 }}>
           <h1 className="text-2xl font-bold leading-tight text-white drop-shadow-lg">{player.displayName}</h1>
           {title && (
             <div className="mt-0.5">
@@ -127,6 +136,11 @@ export function ProfileHero({
           )}
           {player.ptcglNick && <p className="text-sm text-slate-300/80 drop-shadow">@{player.ptcglNick}</p>}
         </div>
+        {trainerHref ? (
+          <Link href={trainerHref} title="Editar personagem" className="absolute bottom-1 right-0 rounded-xl hover:bg-white/10 sm:right-5">
+            {character}
+          </Link>
+        ) : <div className="absolute bottom-1 right-0 sm:right-5">{character}</div>}
       </div>
 
       <div className="absolute z-20" style={{ left: AVATAR_LEFT, bottom: STATUS_HEIGHT }}>

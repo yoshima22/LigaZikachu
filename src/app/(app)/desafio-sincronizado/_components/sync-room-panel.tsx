@@ -1,5 +1,6 @@
 "use client";
 
+import { TrainerBadge } from "@/components/trainer/trainer-badge";
 import { useState, useTransition } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -244,7 +245,7 @@ function RankingTable({ ranking, playerId }: { ranking: RankingEntry[]; playerId
               <tr key={entry.teamId} className={`border-b border-border/40 ${isMe ? "bg-[#FFCB05]/5" : ""}`}>
                 <td className="py-2 px-3 text-center">{medals[i] ?? `${i + 1}`}</td>
                 <td className={`py-2 px-3 font-medium ${isMe ? "text-[#FFCB05]" : "text-slate-200"}`}>
-                  {entry.teamName}
+                  {entry.playerIds.map((id) => <TrainerBadge key={id} playerId={id} />)} {entry.teamName}
                   {entry.rewardGranted && <span className="ml-1 text-[#FFCB05]">✓</span>}
                 </td>
                 <td className="py-2 px-3 text-center font-bold text-slate-100">{entry.wins}</td>

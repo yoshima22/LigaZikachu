@@ -51,6 +51,8 @@ export type EditionView = {
   };
   /** Foto de perfil por participante (null = sem foto; bots nunca têm). */
   avatars: Record<string, string | null>;
+  /** Inscrição → jogador (bots ficam de fora). */
+  playerIds: Record<string, string>;
   /** Destaques da edição por categoria (top 3 mascotes). */
   highlights: Highlight[];
   /** Combates do dia (resolvidos, próximos confrontos e rodadas a definir). */
@@ -142,6 +144,8 @@ export async function getEditionView(editionId: string, playerId: string): Promi
     for (const p of parts) if (!p.isBot) avatars[p.id] = byKey.get(p.playerKey) ?? null;
   }
 
+  const playerIds = Object.fromEntries(parts.filter((p) => !p.isBot).map((p) => [p.id, p.playerKey]));
+
   const highlights = buildHighlights(ranking);
 
   // Combates do dia: o dia da próxima rodada pendente (ou o último dia, se acabou).
@@ -181,7 +185,7 @@ export async function getEditionView(editionId: string, playerId: string): Promi
       doneRounds: done.length, nextRoundAt: nextRound?.scheduledAt.toISOString() ?? null, championName: ed.championKey ? nm.get(ed.championKey) ?? null : null, cfg, lockDropped: cfgJson.lockDropped ?? [],
       participantCount: parts.length, minParticipants: cfg.minParticipants, canceledReason: cfgJson.canceledReason ?? null,
     },
-    avatars, highlights, today,
+    avatars, playerIds, highlights, today,
     rounds: ed.rounds.map((r) => ({ roundIndex: r.roundIndex, dayIndex: r.dayIndex, slotInDay: r.slotInDay, scheduledAt: r.scheduledAt.toISOString(), status: r.status, error: r.error })),
     standings, breakdown, mascotRanking: ranking.slice(0, 120), teams, readyPids: parts.filter((p) => formationCount(p.originalJson) >= 18).map((p) => p.id), me: meView, pool, recent,
     adminParticipants: parts.map((p) => ({ id: p.id, name: p.displayName, isBot: p.isBot, locked: !!p.lockedAt, total: p.totalScore })),

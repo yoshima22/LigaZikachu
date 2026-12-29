@@ -523,7 +523,7 @@ export async function adminResetToday(playerId: string) {
 // ── Ranking: melhores pontuações por run ─────────────────────────────────────
 
 export type RankingEntry = {
-  rank: number; runId: string; playerName: string; mine: boolean; kind: PveKind; outcome: string | null;
+  rank: number; runId: string; playerId: string; playerName: string; mine: boolean; kind: PveKind; outcome: string | null;
   score: number; /** Batalha até onde chegou (inclui a da derrota). */ reached: number; wins: number; clones: number;
   coins: number; endedAt: string | null;
   mascots: { name: string; pokemonId: number; level: number; sprite: string; dealt: number; received: number; kos: number; support: number; points: number }[];
@@ -562,7 +562,7 @@ export async function getPveRanking(kind: PveKind | "ALL", viewerId?: string): P
       return a && { ...a, level: levels[slot] ?? row?.level ?? 0, sprite: row ? mascotStaticSprite(row) : getStaticSpriteUrl(a.pokemonId), points: a.dealt + a.support + a.kos * 500 };
     }).filter((x): x is NonNullable<typeof x> => !!x).map(({ key: _k, ...m }) => m);
     return {
-      rank: i + 1, runId: r.id, playerName: pName.get(r.playerId) ?? "?", mine: r.playerId === viewerId, kind: r.kind as PveKind,
+      rank: i + 1, runId: r.id, playerId: r.playerId, playerName: pName.get(r.playerId) ?? "?", mine: r.playerId === viewerId, kind: r.kind as PveKind,
       outcome: r.outcome, score: r.score, reached: fights.length, wins: r.battles, clones: r.doppelWins, coins: r.settledCoins,
       endedAt: r.endedAt?.toISOString() ?? null, mascots: list,
     };

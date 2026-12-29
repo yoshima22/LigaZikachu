@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import { TrainerBadge } from "@/components/trainer/trainer-badge";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { LabStarsBadge } from "@/components/mascot/lab-stars-badge";
 import { CalendarClock, CircleHelp, Gauge, Gift, RefreshCw, Shield, Sparkles, Swords, Trophy, Users, Zap } from "lucide-react";
@@ -34,12 +35,12 @@ function playerDayGames(matches: Match[], playerId: string|undefined, names: Rec
     const m = matches.find(x => x.battleDate===today && x.battleSlot===slot && (x.playerAId===playerId || x.playerBId===playerId));
     const time = battleTimes[slot-1] ?? "";
     if (!m) return null;
-    if (m.status==="BYE") return { slot, time, opponentName: null, status: "BYE", myResult: null };
+    if (m.status==="BYE") return { slot, time, opponentName: null, opponentId: null, status: "BYE", myResult: null };
     const opponentId = m.playerAId===playerId ? m.playerBId : m.playerAId;
     const opponentName = opponentId ? (names[opponentId] ?? opponentId) : null;
     const resolved = m.status==="RESOLVED" || m.status==="WO";
     const myResult: PlayerDayGame["myResult"] = !resolved ? null : m.isDraw ? "DRAW" : m.winnerId===playerId ? "WIN" : "LOSS";
-    return { slot, time, opponentName, status: m.status, myResult };
+    return { slot, time, opponentName, opponentId, status: m.status, myResult };
   }).filter((g): g is PlayerDayGame => g !== null);
 }
 
@@ -152,18 +153,18 @@ function Podium({participants,names,playerId,finished}:{participants:Participant
     <div className="grid gap-3 lg:grid-cols-[1.4fr_1fr]">
       <div className={`flex items-center gap-4 rounded-2xl border p-4 ${isMe(champ)?"border-[#FFCB05]/60 bg-[#FFCB05]/10":"border-[#FFCB05]/30 bg-[#FFCB05]/5"}`}>
         <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-[#FFCB05]/40 bg-[#FFCB05]/10 text-3xl">👑</div>
-        <div className="min-w-0"><p className="text-[10px] font-black uppercase tracking-[.2em] text-[#FFCB05]/70">{finished?"Campeão da edição":"Líder atual"}</p><p className="truncate text-lg font-black text-white">{names[champ.playerId]??champ.playerId}</p><p className="text-xs text-slate-400">{line(champ)}</p></div>
+        <div className="min-w-0"><p className="text-[10px] font-black uppercase tracking-[.2em] text-[#FFCB05]/70">{finished?"Campeão da edição":"Líder atual"}</p><p className="truncate text-lg font-black text-white"><TrainerBadge playerId={champ.playerId} className="h-10 w-10" /> {names[champ.playerId]??champ.playerId}</p><p className="text-xs text-slate-400">{line(champ)}</p></div>
       </div>
       <div className="grid grid-rows-2 gap-2">
         {[vice,third].map((p,i)=>p?<div key={p.id} className={`flex items-center gap-3 rounded-xl border p-2.5 ${isMe(p)?"border-cyan-400/40 bg-cyan-400/5":"border-slate-800 bg-slate-900/50"}`}>
           <span className="text-lg">{i===0?"🥈":"🥉"}</span>
-          <div className="min-w-0"><p className="text-[9px] font-bold uppercase tracking-wide text-slate-500">{i===0?"Vice-campeão":"3º lugar"}</p><p className="truncate text-sm font-bold text-white">{names[p.playerId]??p.playerId}</p><p className="text-[10px] text-slate-400">{line(p)}</p></div>
+          <div className="min-w-0"><p className="text-[9px] font-bold uppercase tracking-wide text-slate-500">{i===0?"Vice-campeão":"3º lugar"}</p><p className="truncate text-sm font-bold text-white"><TrainerBadge playerId={p.playerId} /> {names[p.playerId]??p.playerId}</p><p className="text-[10px] text-slate-400">{line(p)}</p></div>
         </div>:<div key={i} className="rounded-xl border border-dashed border-slate-800 p-2.5 text-[10px] text-slate-600">—</div>)}
       </div>
     </div>
   </section>;
 }
-function Ranking({participants,names,playerId,matches}:{participants:Participant[];names:Record<string,string>;playerId?:string;matches:Match[]}){const byes=new Map<string,number>();for(const m of matches){if(m.status==="BYE")byes.set(m.playerAId,(byes.get(m.playerAId)??0)+1);else if(m.status==="WO"&&m.winnerId)byes.set(m.winnerId,(byes.get(m.winnerId)??0)+1);}return <section className={cardClass}><h3 className="flex items-center gap-2 font-black text-white"><Trophy size={16} className="text-yellow-400"/>Classificação ({participants.length} jogadores)</h3><div className="mt-3 overflow-x-auto"><table className="w-full text-xs"><thead className="text-slate-500"><tr><th className="py-2 text-left">#</th><th className="text-left">Jogador</th><th>Pts</th><th>V</th><th>E</th><th>D</th><th title="Folgas (BYE) e vitórias por W/O: valem 3 pontos e 0 vitórias">BYE</th><th>Sobrev.</th><th>Dano+</th><th>Dano−</th><th>Hoje</th></tr></thead><tbody>{participants.map((p,i)=><tr key={p.id} className={`border-t border-slate-800 ${p.playerId===playerId?"bg-cyan-400/10 text-cyan-100":""}`}><td className="py-2 font-black text-yellow-300">{i+1}º</td><td className="font-bold text-white">{names[p.playerId]??p.playerId}</td><td className="text-center font-black text-cyan-300">{p.points}</td><td className="text-center text-green-300">{p.wins}</td><td className="text-center">{p.draws}</td><td className="text-center text-red-300">{p.losses}</td><td className="text-center text-amber-300">{byes.get(p.playerId)??0}</td><td className="text-center text-cyan-300">{p.survivorsScore}</td><td className="text-center">{p.damageDealt.toLocaleString("pt-BR")}</td><td className="text-center text-slate-500">{p.damageTaken.toLocaleString("pt-BR")}</td><td className="text-center text-slate-600">…</td></tr>)}</tbody></table></div></section>}
+function Ranking({participants,names,playerId,matches}:{participants:Participant[];names:Record<string,string>;playerId?:string;matches:Match[]}){const byes=new Map<string,number>();for(const m of matches){if(m.status==="BYE")byes.set(m.playerAId,(byes.get(m.playerAId)??0)+1);else if(m.status==="WO"&&m.winnerId)byes.set(m.winnerId,(byes.get(m.winnerId)??0)+1);}return <section className={cardClass}><h3 className="flex items-center gap-2 font-black text-white"><Trophy size={16} className="text-yellow-400"/>Classificação ({participants.length} jogadores)</h3><div className="mt-3 overflow-x-auto"><table className="w-full text-xs"><thead className="text-slate-500"><tr><th className="py-2 text-left">#</th><th className="text-left">Jogador</th><th>Pts</th><th>V</th><th>E</th><th>D</th><th title="Folgas (BYE) e vitórias por W/O: valem 3 pontos e 0 vitórias">BYE</th><th>Sobrev.</th><th>Dano+</th><th>Dano−</th><th>Hoje</th></tr></thead><tbody>{participants.map((p,i)=><tr key={p.id} className={`border-t border-slate-800 ${p.playerId===playerId?"bg-cyan-400/10 text-cyan-100":""}`}><td className="py-2 font-black text-yellow-300">{i+1}º</td><td className="whitespace-nowrap font-bold text-white"><TrainerBadge playerId={p.playerId} /> {names[p.playerId]??p.playerId}</td><td className="text-center font-black text-cyan-300">{p.points}</td><td className="text-center text-green-300">{p.wins}</td><td className="text-center">{p.draws}</td><td className="text-center text-red-300">{p.losses}</td><td className="text-center text-amber-300">{byes.get(p.playerId)??0}</td><td className="text-center text-cyan-300">{p.survivorsScore}</td><td className="text-center">{p.damageDealt.toLocaleString("pt-BR")}</td><td className="text-center text-slate-500">{p.damageTaken.toLocaleString("pt-BR")}</td><td className="text-center text-slate-600">…</td></tr>)}</tbody></table></div></section>}
 function Rewards({plan,rewards,cap=6000}:{plan?:RushRewardPlan;rewards:RushRewardBundle[];cap?:number}){return <section className="rounded-2xl border border-yellow-400/25 bg-gradient-to-r from-yellow-950/20 to-slate-950 p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="flex items-center gap-2 font-black text-white"><Gift size={17} className="text-yellow-300"/>Prêmios desta semana · {plan?.name??"Pacote semanal"}</h3><p className="mt-1 text-xs text-slate-400">{plan?.description} Tetos maiores passam a diversificar o conteúdo com Ovos Especiais, Penas Arco-Íris, itens de sorte, Vitamina Chocante e pedras, em vez de aumentar somente ZC. As caixas são criadas apenas no fechamento oficial da sexta-feira, às 18:30.</p></div><span className="rounded-full border border-yellow-400/30 px-3 py-1 text-[10px] font-black text-yellow-300">TETO DE REFERÊNCIA: {cap.toLocaleString("pt-BR")} ZC</span></div><div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-5">{rewards.map(r=><div key={r.key} className="rounded-xl border border-slate-800 bg-slate-950/70 p-3"><p className="text-[10px] font-black uppercase text-yellow-300">{rangeLabel(r)}</p><p className="mt-1 text-xs font-bold leading-relaxed text-white">{r.label}</p><p className="mt-2 text-[10px] text-slate-500">Valor estimado: até {r.estimatedValue.toLocaleString("pt-BR")} ZC</p></div>)}</div></section>}
 function Matches({matches,names,playerId,mascots,today,initialHideResults,times}:{matches:Match[];names:Record<string,string>;playerId?:string;mascots:Mascot[];today?:string;initialHideResults?:boolean;times:RushTimes}){
   const [replay,setReplay]=useState<Match|null>(null);const [analysis,setAnalysis]=useState<OpponentAnalysis|null>(null);const [pending,start]=useTransition();const [analysisTarget,setAnalysisTarget]=useState<string|null>(null);
@@ -185,7 +186,7 @@ function Matches({matches,names,playerId,mascots,today,initialHideResults,times}
     const winnerIsA=m.winnerId===m.playerAId;const winnerIsB=!!m.playerBId&&m.winnerId===m.playerBId;
     const involvesMe=m.playerAId===playerId||m.playerBId===playerId;const opponentId=m.playerAId===playerId?m.playerBId:m.playerBId===playerId?m.playerAId:null;
     const odds=m.resultJson??{};
-    if(isBye)return <div key={m.id} className="rounded-xl border border-slate-700/50 bg-slate-900/40 px-4 py-2 text-[11px] text-slate-500">{names[m.playerAId]??m.playerAId} — <span className="text-slate-600">Folga (BYE)</span></div>;
+    if(isBye)return <div key={m.id} className="rounded-xl border border-slate-700/50 bg-slate-900/40 px-4 py-2 text-[11px] text-slate-500"><TrainerBadge playerId={m.playerAId} /> {names[m.playerAId]??m.playerAId} — <span className="text-slate-600">Folga (BYE)</span></div>;
     const woLoserId=(odds.wo?odds.loserId:undefined)??m.loserId??null;const woLoserName=woLoserId===m.playerAId?(names[m.playerAId]??m.playerAId):woLoserId===m.playerBId?(names[m.playerBId??""]??"o jogador"):"o jogador";
     return <div key={m.id} className={`rounded-xl border p-3 space-y-1 ${involvesMe?"ring-1 ring-[#FFCB05]/45 ":""}${isScheduled?"border-yellow-500/20 bg-yellow-500/5":isWO&&showResult?"border-orange-500/25 bg-orange-500/5":isResolved&&showResult?"border-green-500/20 bg-green-500/5":"border-border bg-slate-900/60"}`}>
       <div className="flex items-center justify-between">
@@ -196,13 +197,13 @@ function Matches({matches,names,playerId,mascots,today,initialHideResults,times}
       </div>
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
         <div className={`text-right ${m.playerAId===playerId?"text-[#FFCB05]":showResult&&winnerIsA?"text-green-300":"text-slate-200"}`}>
-          <p className="text-xs font-bold">{names[m.playerAId]??m.playerAId}</p>
+          <p className="text-xs font-bold">{names[m.playerAId]??m.playerAId} <TrainerBadge playerId={m.playerAId} /></p>
           {isScheduled&&odds.oddsA&&<p className="text-[10px] font-semibold text-yellow-400">{Number(odds.oddsA).toFixed(2)}×</p>}
           {isResolved&&showResult&&<p className="text-[9px] text-slate-500">Dano: {m.playerADamageDealt??0} | Sobr: {m.playerASurvivors}</p>}
         </div>
         <span className="px-2 text-xs font-bold text-slate-500">vs</span>
         <div className={`text-left ${m.playerBId===playerId?"text-[#FFCB05]":showResult&&winnerIsB?"text-green-300":"text-slate-200"}`}>
-          <p className="text-xs font-bold">{m.playerBId?(names[m.playerBId]??m.playerBId):"—"}</p>
+          <p className="text-xs font-bold"><TrainerBadge playerId={m.playerBId} /> {m.playerBId?(names[m.playerBId]??m.playerBId):"—"}</p>
           {isScheduled&&odds.oddsB&&<p className="text-[10px] font-semibold text-yellow-400">{Number(odds.oddsB).toFixed(2)}×</p>}
           {isResolved&&showResult&&<p className="text-[9px] text-slate-500">Dano: {m.playerBDamageDealt??0} | Sobr: {m.playerBSurvivors}</p>}
         </div>

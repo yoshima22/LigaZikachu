@@ -5,6 +5,8 @@ import { RetrospectivaButton } from "../../perfil/_components/retrospectiva-butt
 import { recapYear } from "@/lib/player-recap";
 import { prisma } from "@/lib/prisma";
 import { isStaff } from "@/lib/auth/permissions";
+import { loadTrainers } from "@/lib/trainer-creator/store";
+import { DEFAULT_TRAINER } from "@/lib/trainer-creator/trainer";
 import { getCachedPlayerRanking } from "@/lib/ranking-cache";
 import type { computePlayerRanking } from "@/lib/ranking";
 import { StatCard } from "@/components/ui/stat-card";
@@ -115,7 +117,7 @@ export default async function PlayerDetailPage({
     ]);
   }
 
-  const [ranking, recentMatches, codesCount, allPlayers, collectionProgress, equippedItems, highlightedAchievements, publicDecks, shopItems, ownedInventory, wishlistRows, itemWishlistRows, wishlistItemOptionRows] = await Promise.all([
+  const [ranking, recentMatches, codesCount, allPlayers, collectionProgress, equippedItems, highlightedAchievements, publicDecks, shopItems, ownedInventory, wishlistRows, itemWishlistRows, wishlistItemOptionRows, trainers] = await Promise.all([
     activeSeason ? getCachedPlayerRanking(activeSeason.seasonId) : [],
     prisma.match.findMany({
       where: {
@@ -207,6 +209,7 @@ export default async function PlayerDetailPage({
           orderBy: [{ active: "desc" }, { rarity: "desc" }, { name: "asc" }],
         })
       : [],
+    loadTrainers([playerId]),
   ]);
   const wishlist = wishlistRows.map((entry) => ({
     pokemonId: entry.pokemonId,
@@ -319,6 +322,8 @@ export default async function PlayerDetailPage({
         graffiti={Boolean(profileGraffiti)}
         actionHref={isSelf ? "/perfil" : `/mensagens/${player.id}`}
         actionLabel={isSelf ? "Configurações" : "Enviar mensagem"}
+        trainer={trainers[playerId] ?? DEFAULT_TRAINER}
+        trainerHref={isSelf ? "/personagem" : undefined}
       />
       {isSelf && <RetrospectivaButton year={recapYear()} />}
       {process.env.NEXT_PUBLIC_SHOW_LEGACY_PROFILE_HERO === "1" && (

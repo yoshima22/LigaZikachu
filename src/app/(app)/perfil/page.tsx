@@ -7,6 +7,8 @@ import { prisma } from "@/lib/prisma";
 import { getCachedGlobalRanking } from "@/lib/ranking-cache";
 import { isDeckRegistrationLocked } from "@/lib/decks";
 import { isAdmin } from "@/lib/auth/permissions";
+import { loadTrainers } from "@/lib/trainer-creator/store";
+import { DEFAULT_TRAINER } from "@/lib/trainer-creator/trainer";
 import { Card } from "@/components/ui/card";
 import { StatCard } from "@/components/ui/stat-card";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -358,7 +360,8 @@ export default async function PerfilPage() {
       return true;
     })
     .map((item) => ({ itemId: item.id, name: item.name, type: String(item.type), rarity: String(item.rarity), imageUrl: item.imageUrl, description: item.description }));
-  const [orderPasswordStamp, profileGraffiti] = await Promise.all([
+  const [trainers, orderPasswordStamp, profileGraffiti] = await Promise.all([
+    loadTrainers([player.id]),
     getOrderPasswordStampForUser(session.user.id),
     getActiveRaidSabotages("PROFILE").then((entries) => entries.some((entry) => entry.sabotageType === "PROFILE_GRAFFITI")),
   ]);
@@ -407,6 +410,8 @@ export default async function PerfilPage() {
         graffiti={profileGraffiti}
         actionHref={`/jogadores/${player.id}`}
         actionLabel="Ver perfil público"
+        trainer={trainers[player.id] ?? DEFAULT_TRAINER}
+        trainerHref="/personagem"
       />
       {process.env.NEXT_PUBLIC_SHOW_LEGACY_PROFILE_HERO === "1" && (
       <div data-tutorial="profile-avatar" className="overflow-hidden rounded-2xl border border-border bg-slate-950">

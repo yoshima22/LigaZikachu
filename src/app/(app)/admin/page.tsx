@@ -243,6 +243,11 @@ export default async function AdminPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Link href="/admin/criador-personagem/pecas">
+              <Button variant="outline" className="border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/10">
+                Peças do personagem
+              </Button>
+            </Link>
             <Link href="/admin/replay-lab">
               <Button variant="outline" className="border-cyan-400/40 text-cyan-200 hover:bg-cyan-500/10">
                 Lab de Replay

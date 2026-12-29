@@ -1,3 +1,4 @@
+import { TrainerBadge } from "@/components/trainer/trainer-badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RankingTable } from "@/components/ranking/ranking-table";
@@ -107,7 +108,7 @@ export default async function TournamentRankingPage({
                 {badgeRows.map((row, index) => (
                   <tr key={row.player.id} className="bg-slate-950/20 hover:bg-slate-800/40">
                     <td className="px-4 py-3 font-bold text-slate-500">{index + 1}</td>
-                    <td className="px-4 py-3 font-semibold text-white">{row.player.displayName}</td>
+                    <td className="px-4 py-3 font-semibold text-white"><TrainerBadge playerId={row.player.id} /> {row.player.displayName}</td>
                     {badges.map((badge, badgeIndex) => {
                       const owned = badgeOwners.has(`${row.player.id}:${badge.id}`);
                       return <td key={badge.id} className="px-3 py-3 text-center"><span className={row.points[badgeIndex] > 0 ? "font-bold text-[#FFCB05]" : "text-slate-600"}>{row.points[badgeIndex]}</span>{owned && <span className="ml-1 text-emerald-400" title="Insígnia já entregue">✓</span>}</td>;

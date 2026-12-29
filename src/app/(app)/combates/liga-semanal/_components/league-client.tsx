@@ -1,5 +1,6 @@
 "use client";
 
+import { TrainerBadge } from "@/components/trainer/trainer-badge";
 import React, { useState, useTransition, useEffect, useCallback } from "react";
 import { LabStarsBadge } from "@/components/mascot/lab-stars-badge";
 import { toast } from "sonner";
@@ -17,11 +18,12 @@ function semanalDayGames(todayMatches: any[], playerId: string): PlayerDayGame[]
     const m = todayMatches.find((x:any) => x.battleSlot===slot && (x.playerAId===playerId || x.playerBId===playerId));
     const time = BATTLE_TIMES_BRT[slot-1] ?? "";
     if (!m) return null;
-    if (m.status==="BYE") return { slot, time, opponentName: null, status: "BYE", myResult: null };
+    if (m.status==="BYE") return { slot, time, opponentName: null, opponentId: null, status: "BYE", myResult: null };
     const opponentName = m.playerAId===playerId ? (m.playerBName ?? null) : m.playerAName;
     const resolved = m.status==="RESOLVED" || m.status==="WO";
     const myResult: PlayerDayGame["myResult"] = !resolved ? null : m.isDraw ? "DRAW" : m.winnerId===playerId ? "WIN" : "LOSS";
-    return { slot, time, opponentName, status: m.status, myResult };
+    const opponentId: string | null = m.playerAId===playerId ? (m.playerBId ?? null) : m.playerAId;
+    return { slot, time, opponentName, opponentId, status: m.status, myResult };
   }).filter((g): g is PlayerDayGame => g !== null);
 }
 import { CombatRoleHelpButton } from "@/components/combat-role-help";
@@ -424,7 +426,7 @@ function LeagueTab({ data }: { data: PageData }) {
                 <div>
                   <p className="text-[10px] uppercase tracking-widest text-[#FFCB05]/60">Campeão da Semana</p>
                   <p className="text-lg font-black text-[#FFCB05] drop-shadow-[0_0_12px_rgba(255,203,5,0.3)]">
-                    {data.lastChampion.playerName}
+                    <TrainerBadge playerId={data.lastChampion.playerId} className="h-10 w-10" /> {data.lastChampion.playerName}
                   </p>
                   <p className="text-xs text-slate-400">
                     {data.lastChampion.weekKey} · {data.lastChampion.wins}V {data.lastChampion.losses}D · {data.lastChampion.points} pts
@@ -457,7 +459,7 @@ function LeagueTab({ data }: { data: PageData }) {
                         <p className="text-[9px] uppercase tracking-widest text-slate-400">
                           {r.position === 2 ? "Vice-campeão" : "3º lugar"}
                         </p>
-                        <p className="truncate text-sm font-bold text-slate-100">{r.playerName}</p>
+                        <p className="truncate text-sm font-bold text-slate-100"><TrainerBadge playerId={r.playerId} /> {r.playerName}</p>
                         <p className="text-[10px] text-slate-400">{r.wins}V {r.losses}D · {r.points} pts</p>
                       </div>
                     </div>
@@ -572,7 +574,8 @@ function LeagueTab({ data }: { data: PageData }) {
                   return (
                     <tr key={p.id} className={`text-[11px] border-b border-slate-800/30 ${isMe ? "bg-yellow-500/5" : ""}`}>
                       <td className={`py-1.5 pr-2 font-bold ${rankColor}`}>{i + 1}°</td>
-                      <td className="py-1.5 pr-2">
+                      <td className="whitespace-nowrap py-1.5 pr-2">
+                        <TrainerBadge playerId={p.playerId} />{" "}
                         <span className={`font-semibold ${isMe ? "text-yellow-300" : "text-slate-200"}`}>{p.playerName}</span>
                         {isMe && <span className="ml-1 text-[9px] text-yellow-500">(você)</span>}
                       </td>
@@ -1438,7 +1441,7 @@ export function OpponentAnalysisModal({ analysis, myMascots, showRecommendations
         <div className="sticky top-0 z-10 flex items-start justify-between border-b border-slate-800 bg-[#080d1c]/95 p-5 backdrop-blur">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-cyan-400">{showRecommendations ? `Scouting do adversário · ${contextLabel}` : `Sua análise · ${contextLabel}`}</p>
-            <h2 className="mt-1 text-xl font-black text-white">{analysis.playerName}</h2>
+            <h2 className="mt-1 text-xl font-black text-white"><TrainerBadge playerId={analysis.playerId} className="h-10 w-10" /> {analysis.playerName}</h2>
             <p className="text-xs text-slate-500">Histórico competitivo consolidado para apoiar o planejamento da equipe.</p>
           </div>
           <button onClick={onClose} className="rounded-xl border border-slate-700 px-3 py-1.5 text-xs text-slate-400 hover:text-white">Fechar ✕</button>
@@ -1612,7 +1615,7 @@ function ResultsTab({ data, replayStyle }: { data: PageData; replayStyle: "class
             if (isBye) {
               return (
                 <div key={match.id} className="rounded-xl border border-slate-700/50 bg-slate-900/40 px-4 py-2 text-[11px] text-slate-500">
-                  {match.playerAName} — <span className="text-slate-600">BYE (+3 pts)</span>
+                  <TrainerBadge playerId={match.playerAId} /> {match.playerAName} — <span className="text-slate-600">BYE (+3 pts)</span>
                 </div>
               );
             }
@@ -1642,7 +1645,7 @@ function ResultsTab({ data, replayStyle }: { data: PageData; replayStyle: "class
 
                 <div className="grid grid-cols-[1fr_auto_1fr] gap-2 items-center">
                   <div className={`text-right ${match.playerAId === data.player.id ? "text-[#FFCB05]" : showResult && winnerIsA ? "text-green-300" : "text-slate-200"}`}>
-                    <p className="text-xs font-bold">{match.playerAName}</p>
+                    <p className="text-xs font-bold">{match.playerAName} <TrainerBadge playerId={match.playerAId} /></p>
                     {odds?.oddsA && isScheduled && <p className="text-[10px] text-yellow-400 font-semibold">{Number(odds.oddsA).toFixed(2)}×</p>}
                     {isResolved && showResult && <p className="text-[9px] text-slate-500">Dano: {match.playerADamageDealt} | Sobr: {match.playerASurvivors}</p>}
                   </div>
@@ -1650,7 +1653,7 @@ function ResultsTab({ data, replayStyle }: { data: PageData; replayStyle: "class
                   <span className="text-xs font-bold text-slate-500 px-2">vs</span>
 
                   <div className={`text-left ${match.playerBId === data.player.id ? "text-[#FFCB05]" : showResult && winnerIsB ? "text-green-300" : "text-slate-200"}`}>
-                    <p className="text-xs font-bold">{match.playerBName ?? "—"}</p>
+                    <p className="text-xs font-bold"><TrainerBadge playerId={match.playerBId} /> {match.playerBName ?? "—"}</p>
                     {odds?.oddsB && isScheduled && <p className="text-[10px] text-yellow-400 font-semibold">{Number(odds.oddsB).toFixed(2)}×</p>}
                     {isResolved && showResult && <p className="text-[9px] text-slate-500">Dano: {match.playerBDamageDealt} | Sobr: {match.playerBSurvivors}</p>}
                   </div>

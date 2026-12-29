@@ -1,4 +1,5 @@
 ﻿import { redirect } from "next/navigation";
+import { TrainerBadge } from "@/components/trainer/trainer-badge";
 import type { ReactNode } from "react";
 import { AlertTriangle, Bug, Eye, Flag, Radar, ShieldAlert, Skull, Sparkles } from "lucide-react";
 import { getAppSession } from "@/lib/session";
@@ -491,7 +492,7 @@ export default async function OrdemDaTrapacaPage({
                     {data.rankings.map((row, index) => (
                       <tr key={row.id}>
                         <td className="px-3 py-2 font-bold text-[#FFCB05]">{index + 1}</td>
-                        <td className="px-3 py-2 font-semibold text-slate-100">{row.playerName}</td>
+                        <td className="px-3 py-2 font-semibold text-slate-100"><TrainerBadge playerId={row.playerId} /> {row.playerName}</td>
                         <td className="px-3 py-2 text-right text-red-200">{row.totalDamage.toLocaleString("pt-BR")}</td>
                         <td className="px-3 py-2 text-right text-slate-300">{row.battleCount}</td>
                         <td className="px-3 py-2 text-right text-slate-300">{Math.round(row.totalDamage / Math.max(1, row.battleCount)).toLocaleString("pt-BR")}</td>
@@ -550,7 +551,7 @@ export default async function OrdemDaTrapacaPage({
                 <div key={row.playerId} className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-sm">
                   <div className="min-w-0">
                     <p className="truncate font-bold text-slate-100">
-                      <span className="mr-2 text-[#FFCB05]">#{index + 1}</span>{row.playerName}
+                      <span className="mr-2 text-[#FFCB05]">#{index + 1}</span><TrainerBadge playerId={row.playerId} /> {row.playerName}
                     </p>
                     <p className="text-[10px] text-slate-500">
                       Última pista: {row.lastDiscoveredAt ? new Date(row.lastDiscoveredAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "sem data"}

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { TrainerBadge } from "@/components/trainer/trainer-badge";
 import { COMBAT_ROLE_LABELS, type CombatRole } from "@/lib/combat-roles";
 import { getSpriteUrl } from "@/lib/mascot-data";
 import { DAY_LABELS, PHASE_LABELS, type Phase } from "@/lib/rei-do-rio/schedule";
@@ -81,6 +82,13 @@ export function Avatar({ src, name, size = 40, ring = "", className = "" }: { sr
     return <img src={src} alt={`Foto de ${name}`} width={size} height={size} loading="lazy" decoding="async" className={base} style={{ width: size, height: size }} />;
   }
   return <span aria-hidden className={`${base} grid place-items-center font-black text-white`} style={{ width: size, height: size, fontSize: size * 0.42, background: `linear-gradient(135deg,hsl(${hue} 55% 38%),hsl(${(hue + 40) % 360} 60% 24%))` }}>{(name.replace(/^[^\p{L}\p{N}]+/u, "")[0] ?? "?").toUpperCase()}</span>;
+}
+
+/** Inscrição → jogador da edição aberta. */
+export const PlayerIds = createContext<Record<string, string>>({});
+/** Personagem do participante, pelo id da inscrição. */
+export function ReiTrainer({ pid }: { pid?: string | null }) {
+  return <TrainerBadge playerId={useContext(PlayerIds)[pid ?? ""]} />;
 }
 
 export function Title({ children, sub, right, orn }: { children: ReactNode; sub?: string; right?: ReactNode; orn?: OrnamentKey }) {

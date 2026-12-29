@@ -21,6 +21,7 @@ const PROTECTED_PATHS = [
   "/dashboard",
   "/jogadores",
   "/perfil",
+  "/personagem",
   "/temporadas",
   "/torneios",
   "/admin",

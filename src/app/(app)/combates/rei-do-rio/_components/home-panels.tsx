@@ -4,7 +4,7 @@ import { fmtPts } from "@/lib/rei-do-rio/config";
 import { DAY_LABELS } from "@/lib/rei-do-rio/schedule";
 import type { StandRow } from "@/lib/rei-do-rio/standings";
 import type { EditionView, MatchRow } from "@/lib/rei-do-rio/view";
-import { Avatar, Card, Empty, Ornament, Pill, Sprite, Title } from "./rei-ui";
+import { ReiTrainer, Avatar, Card, Empty, Ornament, Pill, Sprite, Title } from "./rei-ui";
 
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
@@ -26,7 +26,7 @@ export function Podium({ rows, avatars }: { rows: StandRow[]; avatars: EditionVi
             <Avatar src={avatars[top[i].pid]} name={top[i].name} size={i === 0 ? 68 : 52} ring={medal[i].ring} />
             <span className={`absolute -bottom-1 -right-1 grid h-6 w-6 place-items-center rounded-full bg-gradient-to-b text-[10px] font-black text-slate-900 shadow ring-2 ring-slate-950 ${medal[i].bg}`} aria-label={`${medal[i].label} lugar`}>{i + 1}</span>
           </div>
-          <p className="mt-2 truncate text-sm font-black text-white">{top[i].name}</p>
+          <p className="mt-2 truncate text-sm font-black text-white"><ReiTrainer pid={top[i].pid} /> {top[i].name}</p>
           <p className="font-mono text-lg font-black text-amber-200">{fmtPts(top[i].score)}</p>
           <p className="text-[10px] text-slate-400">{top[i].wins}V · {top[i].losses}D · {top[i].draws}E</p>
         </div>
@@ -54,7 +54,7 @@ export function HighlightsCard({ highlights, avatars }: { highlights: EditionVie
                     <Sprite id={t.pokemonId} size={i === 0 ? 38 : 30} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-bold text-white">{t.name}</p>
-                      <p className="flex items-center gap-1 truncate text-[10px] text-slate-400"><Avatar src={avatars[t.pid]} name={t.owner} size={14} className="!ring-1" />{t.owner}</p>
+                      <p className="flex items-center gap-1 truncate text-[10px] text-slate-400"><Avatar src={avatars[t.pid]} name={t.owner} size={14} className="!ring-1" /><ReiTrainer pid={t.pid} />{t.owner}</p>
                     </div>
                     <span className="font-mono text-xs font-black tabular-nums text-amber-200">{t.value.toLocaleString("pt-BR")}<span className="ml-0.5 text-[9px] font-normal text-slate-500">{i === 0 ? h.unit : ""}</span></span>
                   </li>
@@ -69,15 +69,15 @@ export function HighlightsCard({ highlights, avatars }: { highlights: EditionVie
 }
 
 function MatchLine({ m, meId, onReplay, avatars }: { m: MatchRow; meId?: string; onReplay: (id: string) => void; avatars: EditionView["avatars"] }) {
-  if (m.bye) return <li className="flex items-center gap-2 rounded-lg px-2 py-1 text-xs text-slate-400"><Avatar src={avatars[m.a]} name={m.aName} size={20} />{m.aName} <Pill>folga</Pill></li>;
+  if (m.bye) return <li className="flex items-center gap-2 rounded-lg px-2 py-1 text-xs text-slate-400"><Avatar src={avatars[m.a]} name={m.aName} size={20} /><ReiTrainer pid={m.a} />{m.aName} <Pill>folga</Pill></li>;
   const mine = m.a === meId || m.b === meId;
   return (
     <li className={`flex flex-wrap items-center gap-2 rounded-lg px-2 py-1.5 text-xs ${mine ? "bg-amber-300/10 ring-1 ring-amber-300/30" : "bg-slate-900/40"}`}>
-      <Avatar src={avatars[m.a]} name={m.aName} size={22} />
+      <Avatar src={avatars[m.a]} name={m.aName} size={22} /><ReiTrainer pid={m.a} />
       <span className={m.winner === "A" ? "font-black text-emerald-300" : "text-slate-300"}>{m.aName}</span>
       <span className="font-mono text-[11px] text-slate-500">{fmtPts(m.scoreA)} × {fmtPts(m.scoreB)}</span>
       <span className={m.winner === "B" ? "font-black text-emerald-300" : "text-slate-300"}>{m.bName}</span>
-      <Avatar src={m.b ? avatars[m.b] : null} name={m.bName ?? "?"} size={22} />
+      <ReiTrainer pid={m.b} /><Avatar src={m.b ? avatars[m.b] : null} name={m.bName ?? "?"} size={22} />
       {m.winner === "DRAW" && <Pill>empate</Pill>}
       {m.exhausted && <Pill tone="red">{m.exhausted === "BOTH" ? "ambas sem mascotes" : `${m.exhausted === "A" ? m.aName : m.bName} sem mascotes`}</Pill>}
       {!m.exhausted && <button onClick={() => onReplay(m.id)} className="ml-auto rounded-md bg-sky-500/20 px-2 py-0.5 text-[11px] font-bold text-sky-200 hover:bg-sky-500/30">▶ Replay</button>}
@@ -115,12 +115,12 @@ export function TodayCard({ today, meId, avatars, onReplay, onSeeAll }: { today:
                   : isNext ? <Pill tone="gold">{pair ? "próximo combate" : "próxima rodada"}</Pill> : <Pill>a definir</Pill>}
                 {done && mine && !mine.bye && (
                   <>
-                    <span className="flex items-center gap-1.5 text-sm text-slate-200"><Avatar src={avatars[mine.a === meId ? mine.a : (mine.b ?? mine.a)]} name={mine.a === meId ? mine.aName : mine.bName ?? "?"} size={20} />vs <Avatar src={avatars[mine.a === meId ? (mine.b ?? mine.a) : mine.a]} name={mine.a === meId ? mine.bName ?? "?" : mine.aName} size={20} /><b className="text-white">{mine.a === meId ? mine.bName : mine.aName}</b></span>
+                    <span className="flex items-center gap-1.5 text-sm text-slate-200"><Avatar src={avatars[mine.a === meId ? mine.a : (mine.b ?? mine.a)]} name={mine.a === meId ? mine.aName : mine.bName ?? "?"} size={20} />vs <Avatar src={avatars[mine.a === meId ? (mine.b ?? mine.a) : mine.a]} name={mine.a === meId ? mine.bName ?? "?" : mine.aName} size={20} /><ReiTrainer pid={mine.a === meId ? mine.b : mine.a} /><b className="text-white">{mine.a === meId ? mine.bName : mine.aName}</b></span>
                     <span className="font-mono text-xs text-slate-500">{fmtPts(mine.a === meId ? mine.scoreA : mine.scoreB)} × {fmtPts(mine.a === meId ? mine.scoreB : mine.scoreA)}</span>
                     {!mine.exhausted && <button onClick={() => onReplay(mine.id)} className="ml-auto rounded-md bg-sky-500/20 px-2 py-0.5 text-[11px] font-bold text-sky-200 hover:bg-sky-500/30">▶ Replay</button>}
                   </>
                 )}
-                {!done && pair && (pair.b ? <span className="flex items-center gap-1.5 text-sm text-slate-200">contra <Avatar src={avatars[pair.a === meId ? (pair.b ?? pair.a) : pair.a]} name={pair.a === meId ? pair.bName ?? "?" : pair.aName} size={20} /><b className="text-white">{pair.a === meId ? pair.bName : pair.aName}</b></span> : <span className="text-sm text-slate-400">folga nesta rodada (sem adversário)</span>)}
+                {!done && pair && (pair.b ? <span className="flex items-center gap-1.5 text-sm text-slate-200">contra <Avatar src={avatars[pair.a === meId ? (pair.b ?? pair.a) : pair.a]} name={pair.a === meId ? pair.bName ?? "?" : pair.aName} size={20} /><ReiTrainer pid={pair.a === meId ? pair.b : pair.a} /><b className="text-white">{pair.a === meId ? pair.bName : pair.aName}</b></span> : <span className="text-sm text-slate-400">folga nesta rodada (sem adversário)</span>)}
                 {!done && !pair && <span className="text-xs text-slate-500">{isNext ? "Confronto ainda não definido." : "Definido quando a rodada anterior terminar."}</span>}
               </div>
             </li>
