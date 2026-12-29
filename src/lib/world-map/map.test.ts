@@ -1,9 +1,10 @@
 // npx tsx src/lib/world-map/map.test.ts
 import assert from "node:assert/strict";
-import { canEnter, fight, lineupProblem, ruleMet, makeQuiz, type Fighter } from "./battle";
-import { BAG_SIZE, BOAT_FARE, GYMS, ITEMS, KEYS, LOCKS, NPCS, NPC_BY_ID, PLACES, PORTS, REGIONS, REGION_IDS, STAMINA, type Key, type RegionId } from "./content";
-import { act, badgesIn, bagCount, gymAt, hpOf, meansOf, rosterOf, routeTo, starterOf, STARTER_ID, newSave, npcsAt, readSave, shiftSave, staminaAt, tripStatus, type Action, type Mascot, type Save } from "./game";
-import { MAPS, NODES, regionOf, boatStatus, edgeKey, isRevealed, passage, planTrip, positionAt } from "./map";
+import { canEnter, fight, lineupProblem, ruleMet, makeQuiz, skirmish, type Fighter } from "./battle";
+import { BAG_SIZE, BALL_SIZE, BOAT_FARE, GYMS, ITEMS, KEYS, LINES, LOCKS, NPCS, NPC_BY_ID, PLACES, PORTS, REFUSE_STAMINA, REGIONS, REGION_IDS, STAMINA, type ItemId, type Key, type RegionId } from "./content";
+import { act, badgesIn, ballCount, byBoat, catchChance, destination, fleeChance, looseOf, prizeOf, bagCount, gymAt, hpOf, meansOf, rosterOf, routeTo, starterOf, STARTER_ID, newSave, npcsAt, readSave, shiftSave, staminaAt, tripStatus, type Action, type Mascot, type Save } from "./game";
+import { COURSES, MAPS, NODES, boatsNow, edgeKey, isRevealed, passage, placeOn, planTrip, portLeaves, portTimes, positionAt, regionOf, sailingsAt, shipAt } from "./map";
+import { LIFE, elementsAt } from "./life";
 import { existsSync } from "node:fs";
 import { SAMPLES } from "./samples";
 import { INFO, SPOTS, spotsIn, trainerSpot } from "./spots";
@@ -15,7 +16,7 @@ for (const region of REGION_IDS) {
   const { gyms, zones, places, npcs, locks, rows, info, trainers, start, hub, goal } = REGIONS[region];
   assert.equal(gyms.length, 8);
   for (const id of [start, hub, goal, ...Object.keys(places), ...Object.keys(rows), ...Object.keys(info), ...zones.flatMap((zone) => zone.places), ...[...npcs, ...gyms].map((npc) => npc.place), ...Object.keys(locks).flatMap((id) => id.split("~"))]) assert(NODES.has(id) && regionOf(id) === region, `${region}: local de fora: ${id}`);
-  for (const id of Object.keys(trainers)) assert(npcs.some((npc) => npc.id === id), `posição sem treinador: ${id}`);
+  for (const id of Object.keys(trainers)) assert(NPC_BY_ID.has(id), `posição sem treinador: ${id}`);
 }
 for (const { ends } of PORTS) assert(ends.every((id) => NODES.has(id)) && regionOf(ends[0]) !== regionOf(ends[1]));
 const ZONES = REGION_IDS.flatMap((region) => REGIONS[region].zones);
@@ -37,28 +38,50 @@ for (const gym of GYMS) assert(spotsIn(gym.place).some((spot) => spot.kind === "
 
 // ---------- horários e passagens
 const at = (hour: number, minute = 0) => Date.UTC(2027, 0, 5, hour + 3, minute); // hora de Brasília
-assert.deepEqual([boatStatus(at(6, 59)).open, boatStatus(at(7)).open, boatStatus(at(8, 59)).open, boatStatus(at(9)).open], [false, true, true, false]);
-assert.deepEqual([boatStatus(at(6, 30)).minutes, boatStatus(at(21)).minutes, boatStatus(at(23)).minutes], [30, 60, 480]);
-const none = { badges: 6, keys: [], team: [], boat: false };
+for (const id of Object.keys(LOCKS)) if (LOCKS[id].boat) assert(LINES.some((line) => line.via.some((stop, i) => i > 0 && edgeKey(line.via[i - 1], stop) === id)), `passagem de barco sem barco: ${id}`);
+for (const line of COURSES) {
+  assert(line.minutes < line.half, `${line.name} não tem tempo de embarque`);
+  const from = (place: string, time: number) => sailingsAt(place, time).find((item) => item.line.id === line.id)!, leaves = from(line.via[0], at(0)).times[0];
+  const [boat, middle, landed] = [leaves, leaves + (line.minutes * 60_000) / 2, leaves + (line.minutes + 1) * 60_000].map((time) => boatsNow(line.region, time).find((item) => item.line.id === line.id)!);
+  assert.deepEqual([boat.to, middle.sailing, landed.sailing, landed.to], [line.via.at(-1), true, false, line.via[0]], line.name);
+  assert(Math.abs(from(line.via.at(-1)!, leaves).next - (leaves + line.half * 60_000)) < 1000, `${line.name} volta no horário`);
+}
+assert.equal(sailingsAt("fuchsia-city", at(23, 59))[0].next, at(30), "depois do último barco, só às 6h");
+const aqua = PORTS.find((port) => port.name.includes("Aqua"))!;
+assert.equal(portLeaves(aqua, "vermilion-city", at(10, 5)), at(11));
+assert(portTimes(aqua, "olivine-city", at(10)).includes(at(6, 30)));
+assert.equal(shipAt(aqua, "vermilion-city", at(10, 58))!.away, 0);
+assert.equal(shipAt(aqua, "vermilion-city", at(11, 10)), null);
+const none = { badges: 6, keys: [], team: [], boat: false, now: at(10) };
 assert.equal(passage("pallet-town", "route-21", none)!.by, null);
 assert.equal(passage("pallet-town", "route-21", { ...none, boat: true })!.boat, true);
 assert.deepEqual([passage("route-21", "pallet-town", { ...none, boat: true, team: [{ name: "Poliwhirl", types: ["water"] }] })].map((gate) => [gate!.by, gate!.boat]), [["Poliwhirl", false]]);
+const sea = planTrip("fuchsia-city", "cinnabar-island", { ...none, boat: true })!, ferry = COURSES.find((line) => line.id === "sul")!;
+assert(sea.legs.every((leg) => leg.by === "boat") && sea.stamina === 0);
+assert(Math.abs(sea.minutes - sea.legs[0].start - ferry.minutes) < 0.01, "sem espera nas paradas do meio");
+const aboard = placeOn(sea.legs, sea.legs[0].start + 12), seen = boatsNow("kanto", none.now + (sea.legs[0].start + 12) * 60_000).find((boat) => boat.line.id === "sul")!;
+assert(Math.hypot(aboard.x - seen.x, aboard.y - seen.y) < 0.5, "o passageiro anda junto com o barco");
+assert(planTrip("fuchsia-city", "cinnabar-island", { ...none, keys: ["prancha"] })!.legs.every((leg) => leg.by === "surf"));
+const ride = planTrip("pallet-town", "viridian-city", { ...none, keys: ["bicicleta"] })!, stroll = planTrip("pallet-town", "viridian-city", none)!;
+assert(Math.abs(ride.minutes * 2 - stroll.minutes) < 0.01 && ride.stamina < stroll.stamina, "a bicicleta corta o tempo pela metade");
 assert.equal(isRevealed("cerulean-city", 0), false);
 assert.equal(planTrip("pallet-town", "cerulean-city", { ...none, badges: 0 }), null, "a névoa esconde Cerulean");
 
-assert(MAP.edges.every((edge) => planTrip(edge.a, edge.b, { badges: 8, keys: Object.keys(KEYS) as Key[], team: [{ name: "", types: ["water"] }], boat: true })!.stamina <= STAMINA.max), "há trecho que nem a stamina cheia paga");
+assert(MAP.edges.every((edge) => planTrip(edge.a, edge.b, { badges: 8, keys: Object.keys(KEYS) as Key[], team: [{ name: "", types: ["water"] }], boat: true, now: at(10) })!.stamina <= STAMINA.max), "há trecho que nem a stamina cheia paga");
 
 // ---------- ações
 const team = SAMPLES.filter((mascot) => ![["water"], ["electric"], ["fire"], ["grass"], ["bug"]].some(([type]) => mascot.types.includes(type))).slice(0, 6); // time sem atalhos
 let now = at(10);
+const everyone = SAMPLES.map((mascot) => mascot.id);
 const run = (save: Save, action: Action, random = () => 0.99) => act(save, action, { now, mascots: SAMPLES, random }).save;
-let save = run(newSave(now), { type: "team", ids: team.map((mascot) => mascot.id) });
+let save = run({ ...newSave(now), caught: everyone }, { type: "team", ids: team.map((mascot) => mascot.id) });
 assert.throws(() => run(save, { type: "travel", to: "cerulean-city" }), /caminho conhecido/);
 assert.throws(() => run({ ...save, team: [] }, { type: "team", ids: SAMPLES.map((mascot) => mascot.id) }), /no máximo 6/);
 
 const going = run(save, { type: "travel", to: "viridian-city" }, () => 0); // 0 = sempre intercepta
 const total = going.trip!.minutes;
 assert.equal(staminaAt(going, now), STAMINA.max - Math.round(total * STAMINA.perMinute));
+assert(going.trip!.ambushes.length >= 1 && run(save, { type: "travel", to: "route-1" }, () => 0).trip!.ambushes.length === 1, "o desafio pode vir já no primeiro trecho");
 now += total * 60_000;
 const stuck = tripStatus(going.trip!, now);
 assert.equal(stuck.ambush?.name, "Joãozinho");
@@ -70,8 +93,12 @@ assert.equal(npcsAt(passed, "route-1").length, 0, "treinador vencido some");
 assert.equal(hpOf(passed, team[0].id), 0.5);
 assert.equal(tripStatus(passed.trip!, now).ambush, null);
 assert(Math.abs(tripStatus(passed.trip!, now).share - stuck.share) < 1e-9, "a viagem continua de onde parou");
-assert.equal(npcsAt(run(going, { type: "flee" }), "route-1").length, 1, "quem foge ainda encontra o treinador");
-assert.equal(run({ ...save, repel: true }, { type: "travel", to: "viridian-city" }, () => 0).trip!.ambushes.length, 0);
+const refused = run(going, { type: "flee" });
+assert.equal(npcsAt(refused, "route-1").length, 1, "quem recusa ainda encontra o treinador");
+assert(Math.abs(staminaAt(going, now) - staminaAt(refused, now) - REFUSE_STAMINA) < 1e-9);
+assert.equal(run({ ...save, repel: 1 }, { type: "travel", to: "viridian-city" }, () => 0).trip!.ambushes.length, 0);
+assert.equal(run({ ...save, repel: 3 }, { type: "travel", to: "viridian-city" }, () => 0).repel, 2);
+assert.equal(run({ ...save, hp: Object.fromEntries(everyone.map((id) => [id, 0])) }, { type: "travel", to: "viridian-city" }, () => 0).trip!.ambushes.length, 0, "ninguém desafia um time desmaiado");
 now += total * 60_000;
 save = run(passed, { type: "settle" });
 assert.equal(save.at, "viridian-city");
@@ -82,14 +109,15 @@ assert.throws(() => run(save, { type: "battle", npc: "giovanni", won: true, comp
 const begun = run(newSave(now), { type: "starter", index: 1 });
 assert.deepEqual([begun.team, starterOf(begun)!.pokemonId, starterOf(begun)!.level], [[STARTER_ID], 155, 5]);
 assert.throws(() => run(begun, { type: "starter", index: 0 }), /já foi escolhido/);
-assert.equal(starterOf({ ...begun, beaten: NPCS.slice(0, 9).map((npc) => npc.id) })!.pokemonId, 156, "evolui com as vitórias");
+assert.equal(starterOf({ ...begun, beaten: NPCS.filter((npc) => !npc.road).slice(0, 9).map((npc) => npc.id) })!.pokemonId, 156, "evolui com as vitórias");
+assert.equal(starterOf({ ...begun, beaten: NPCS.map((npc) => npc.id) })!.level, 14, "sem insígnia, o inicial para no nível 14");
 
 // trocar de destino no meio da viagem
 const trip0 = run({ ...save, stamina: { value: STAMINA.max, at: now } }, { type: "travel", to: "pewter-city" }), half = now;
 now += trip0.trip!.minutes * 60_000 * 0.2;
 const spot = tripStatus(trip0.trip!, now).share * trip0.trip!.minutes, before = staminaAt(trip0, now);
 const turned = run(trip0, { type: "travel", to: "pallet-town" });
-assert.equal(turned.trip!.stops.at(-1)!.id, "pallet-town");
+assert.equal(destination(turned.trip!), "pallet-town");
 assert(Math.abs(tripStatus(turned.trip!, now).share * turned.trip!.minutes - spot) < 1e-6, "não anda sozinho ao mudar de rumo");
 assert(Math.abs(before - staminaAt(turned, now) - routeTo(trip0, "pallet-town", SAMPLES, now)!.stamina) < 1e-6);
 const shorter = run(trip0, { type: "travel", to: "route-2" });
@@ -115,19 +143,66 @@ const full = { ...save, bag: { pocao: BAG_SIZE } };
 assert.throws(() => run({ ...full, coins: 999 }, { type: "buy", item: "pocao" }), /cheia/);
 const stored = run(full, { type: "store", item: "pocao" });
 assert.deepEqual([bagCount(stored), stored.chest.pocao], [BAG_SIZE - 1, 1]);
+assert.equal(ballCount(run({ ...full, coins: 999 }, { type: "buy", item: "pokebola" })), 1, "as bolas têm bolsa própria");
+assert.throws(() => run({ ...full, coins: 999, bag: { pokebola: BALL_SIZE } }, { type: "buy", item: "pokebola" }), /cheia/);
 assert.throws(() => run({ ...stored, at: "route-1" }, { type: "take", item: "pocao" }), /ponto com baú/);
 assert.throws(() => run({ ...save, at: "route-1" }, { type: "team", ids: [] }), /ponto com baú/);
 const healed = run({ ...save, at: "route-1", bag: { pocao: 1 } }, { type: "use", item: "pocao", mascot: team[0].id });
-assert.deepEqual([hpOf(healed, team[0].id), healed.bag], [0.9, {}]);
+assert.deepEqual([hpOf(healed, team[0].id), healed.bag], [0.8, {}]);
 assert.throws(() => run({ ...save, hp: { [team[0].id]: 0 }, bag: { pocao: 1 } }, { type: "use", item: "pocao", mascot: team[0].id }), /desmaiado/);
 assert.equal(run({ ...going, bag: { corda: 1 } }, { type: "use", item: "corda" }).at, "pallet-town");
 const looked = run(save, { type: "search" }, () => 0);
 assert.throws(() => run(looked, { type: "search" }), /mais tarde/);
 assert(looked.coins > save.coins);
 
+// barco: embarca, espera, desiste, chega
+const port = { ...save, at: "fuchsia-city", badges: GYMS.slice(0, 6).map((gym) => gym.id), stamina: { value: STAMINA.max, at: now }, team: [team[0].id], coins: 100 };
+const sailed = run(port, { type: "travel", to: "cinnabar-island" });
+assert(byBoat(sailed.trip!.legs) && sailed.coins === 100 - BOAT_FARE);
+assert.equal(run({ ...port, keys: ["passe"], coins: 0 }, { type: "travel", to: "cinnabar-island" }).coins, 0, "o passe viaja de graça");
+assert.equal(run(sailed, { type: "travel", to: "fuchsia-city" }).coins, 100, "desistir antes de embarcar devolve a passagem");
+now += (sailed.trip!.legs[0].start + 5) * 60_000;
+assert.equal(run(sailed, { type: "travel", to: "fuchsia-city" }).coins, 100 - BOAT_FARE);
+assert.throws(() => run({ ...sailed, bag: { apito: 1 } }, { type: "use", item: "apito" }), /barco/);
+now = half;
+
+// busca e captura
+const wood = { ...save, at: "viridian-forest", caught: [] as string[], team: [], stamina: { value: 50, at: now }, bag: { pokebola: 3, masterbola: 1 } };
+assert.throws(() => run({ ...wood, at: "viridian-city" }, { type: "track" }), /fora das cidades/);
+const missed = run(wood, { type: "track" }, () => 0.99);
+assert.deepEqual([missed.wild, staminaAt(missed, now)], [null, 47]);
+assert(run({ ...wood, lure: true }, { type: "track" }, () => 0.99).wild, "o mel garante o encontro");
+const met = run(wood, { type: "track" }, () => 0);
+assert.throws(() => run(met, { type: "travel", to: "route-2" }), /na sua frente/);
+const target = SAMPLES.find((mascot) => mascot.id === met.wild!.id)!;
+const kept = act(met, { type: "throw", item: "pokebola" }, { now, mascots: SAMPLES, random: () => 0 });
+assert.deepEqual([kept.save.caught, kept.save.team, kept.save.wild, kept.throw!.result, kept.save.bag.pokebola], [[target.id], [target.id], null, "caught", 2]);
+assert.equal(act(met, { type: "throw", item: "masterbola" }, { now, mascots: SAMPLES, random: () => 0.999 }).throw!.result, "caught");
+const broke = act(met, { type: "throw", item: "pokebola" }, { now, mascots: SAMPLES, random: () => 0.99 });
+assert.deepEqual([broke.throw!.result, broke.save.wild!.tries], ["broke", 1]);
+let draws = 0;
+const fled = act(met, { type: "throw", item: "pokebola" }, { now, mascots: SAMPLES, random: () => (draws++ ? 0 : 0.99) });
+assert.deepEqual([fled.throw!.result, fled.save.wild, looseOf(fled.save, SAMPLES, now).length], ["fled", null, SAMPLES.length]);
+const beat = act(met, { type: "skirmish", turns: 2, hp: {}, wildHp: 0 }, { now, mascots: SAMPLES });
+assert.deepEqual([beat.defeated!.id, beat.save.wild, looseOf(beat.save, SAMPLES, now).length, looseOf(beat.save, SAMPLES, now + 25 * 3_600_000).length], [target.id, null, SAMPLES.length - 1, SAMPLES.length]);
+const wildAt = (hp: number, extra = {}) => ({ id: target.id, place: "route-19", hp, turns: 0, tries: 0, ...extra });
+const chanceOf = (origin: string, hp = 0.3, item: ItemId = "pokebola", extra = {}) => catchChance(item, wildAt(hp, extra), { ...target, origin });
+assert(chanceOf("COMMON") > chanceOf("RARE") && chanceOf("RARE") > chanceOf("CELESTIAL") && chanceOf("RARE", 0.1) > chanceOf("RARE", 1) && chanceOf("RARE", 0.3, "ultrabola") > chanceOf("RARE", 0.3, "grandebola"));
+assert(chanceOf("RARE", 0.3, "pokebola", { status: "SLEEP" }) > chanceOf("RARE") && chanceOf("RARE", 0.3, "mergulhobola") > chanceOf("RARE") && chanceOf("RARE", 0.3, "timerbola", { turns: 10 }) > chanceOf("RARE", 0.3, "grandebola"));
+assert(catchChance("pokebola", wildAt(0.3), { ...target, level: 5 }) > catchChance("pokebola", wildAt(0.3), { ...target, level: 90 }));
+assert(fleeChance(wildAt(1), { ...target, origin: "CELESTIAL" }) > fleeChance(wildAt(1), { ...target, origin: "COMMON" }));
+for (const region of REGION_IDS) for (const node of MAPS[region].nodes) if (node.type !== "city") assert(elementsAt(node.id).length, `sem elemento: ${node.id}`);
+for (const region of REGION_IDS) assert(NPCS.filter((npc) => npc.road && regionOf(npc.place) === region).length > LIFE[region].trainers.length * 0.75, "desafiantes demais ficaram de fora");
+for (const npc of NPC_BY_ID.values()) assert(prizeOf(npc) === null || prizeOf(npc)![0] in ITEMS);
+for (const id of [...Object.keys(ITEMS), ...Object.keys(KEYS)]) assert(existsSync(`public/mundo/itens/${id}.png`), `sem ícone: ${id}`);
+for (const id of Object.keys(ITEMS) as ItemId[]) assert(id === "masterbola" || Object.values(PLACES).some((place) => place.market?.includes(id)), `${id} não está à venda`);
+
 // progresso salvo
 assert.deepEqual(readSave(JSON.parse(JSON.stringify(save)), now), save);
 assert.equal(readSave({ version: 9 }, now).at, "pallet-town");
+const { caught: _caught, wild: _wild, down: _down, lure: _lure, ...dated } = save;
+const older = readSave({ ...dated, team: [STARTER_ID, team[0].id], repel: true, trip: { stops: [{ id: "pallet-town", share: 0 }, { id: "viridian-city", share: 1 }], points: [], minutes: 9, startedAt: now, ambushes: [], boat: false, stamina: 5 } }, now);
+assert.deepEqual([older.caught, older.repel, older.trip, older.at], [[team[0].id], 1, null, "viridian-city"], "progresso de antes da captura");
 assert.equal(tripStatus(shiftSave(going, 5000).trip!, now + 5000).share, tripStatus(going.trip!, now).share);
 
 // ---------- do começo ao fim, sem mascote nenhum para abrir caminho: dá para zerar as três regiões comprando os itens
@@ -138,12 +213,12 @@ const win = (npc: string) => { save = run(save, { type: "battle", npc, won: true
 const go = (to: string) => {
   for (let tries = 0; save.at !== to; tries++) {
     assert(tries < 200, `preso em ${save.at} indo para ${to}`);
-    const plan = planTrip(save.at, to, meansOf(save, SAMPLES, now));
+    const plan = planTrip(save.at, to, meansOf(save, [], now));
     assert(plan, `sem rota até ${to}`);
     // Para no meio quando a viagem inteira passa da stamina máxima.
-    const reach = plan.blocked.length ? null : plan.stops.slice(1).reverse().find((stop) => { const part = planTrip(save.at, stop.id, meansOf(save, SAMPLES, now)); return part && !part.blocked.length && part.stamina <= staminaAt(save, now); });
-    if (!reach) { assert(plan.blocked.every((gate) => gate.lock.boat), `bloqueado: ${plan.blocked[0]?.lock.reason}`); now += 30 * 60_000; continue; }
-    save = run(save, { type: "travel", to: reach.id });
+    const reach = plan.blocked.length ? null : [...plan.legs].reverse().find((stop) => { const part = planTrip(save.at, stop.to, meansOf(save, [], now)); return part && !part.blocked.length && part.stamina <= staminaAt(save, now); });
+    if (!reach) { assert(!plan.blocked.length, `bloqueado: ${plan.blocked[0]?.lock.reason}`); now += 30 * 60_000; continue; }
+    save = run(save, { type: "travel", to: reach.to });
     now += save.trip!.minutes * 60_000;
     save = run(save, { type: "settle" });
     for (const npc of npcsAt(save, save.at)) win(npc.id);
@@ -166,7 +241,7 @@ const tour = (region: RegionId) => {
   }
   go(goal);
   assert.equal(badgesIn(save), 8);
-  for (const node of MAPS[region].nodes) assert(planTrip(goal, node.id, { ...meansOf(save, SAMPLES, now), boat: true, team: [{ name: "", types: ["water"] }], keys: Object.keys(KEYS) as Key[] }) || node.id === goal, `sem caminho até ${node.id}`);
+  for (const node of MAPS[region].nodes) assert(planTrip(goal, node.id, { ...meansOf(save, [], now), boat: true, team: [{ name: "", types: ["water"] }], keys: Object.keys(KEYS) as Key[] }) || node.id === goal, `sem caminho até ${node.id}`);
 };
 tour("kanto");
 days = (now - clock) / 86_400_000;
@@ -177,7 +252,7 @@ assert.equal(tripStatus(abroad.trip!, now).share, 0);
 assert(Number.isFinite(positionAt(abroad.trip!.points, 0.5).x));
 cross("new-bark-town");
 assert.equal(badgesIn(save), 0, "cada região conta as próprias insígnias");
-assert.equal(planTrip("new-bark-town", "pallet-town", meansOf(save, SAMPLES, now)), null);
+assert.equal(planTrip("new-bark-town", "pallet-town", meansOf(save, [], now)), null);
 tour("johto");
 go("olivine-city");
 cross("vermilion-city");

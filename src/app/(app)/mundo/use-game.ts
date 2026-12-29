@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { injureLostMascot } from "./actions";
 import { act, newSave, readSave, shiftSave, tripStatus, type Action, type Mascot, type Outcome, type Save } from "@/lib/world-map/game";
 import { nameOf } from "@/lib/world-map/map";
 
 /** Os dois jeitos de jogar. A diferença é quem pode entrar no time. */
 export const VARIANTS = {
-  padrao: { name: "Padrão", text: "Só mascotes da Temporada 2 entram no time.", storage: "mapa-kanto-v1", allows: (mascot: Mascot) => mascot.season === 2 },
-  estendido: { name: "Estendido", text: "Vale mascote de qualquer temporada.", storage: "mapa-kanto-estendido-v1", allows: () => true },
+  padrao: { name: "Padrão", text: "Você captura no caminho os seus mascotes da Temporada 2.", storage: "mapa-kanto-v1", allows: (mascot: Mascot) => mascot.season === 2 },
+  estendido: { name: "Estendido", text: "Você captura no caminho os seus mascotes de qualquer temporada.", storage: "mapa-kanto-estendido-v1", allows: () => true },
 } satisfies Record<string, { name: string; text: string; storage: string; allows: (mascot: Mascot) => boolean }>;
 export type VariantId = keyof typeof VARIANTS;
 
@@ -51,6 +52,10 @@ export function useGame(mascots: Mascot[], storage: string) {
       current.current = outcome.save;
       setSave(outcome.save);
       if (outcome.note && !quiet) toast.success(outcome.note);
+      if (outcome.defeated && !outcome.defeated.sample) {
+        const { id, name } = outcome.defeated, failed = () => toast.error(`Não deu para marcar ${name} como ferido na conta.`);
+        injureLostMascot(id).then((done) => { if (!done) failed(); }, failed);
+      }
       return outcome;
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não deu certo.");
@@ -66,7 +71,7 @@ export function useGame(mascots: Mascot[], storage: string) {
 
   const replace = useCallback((next: Save) => { current.current = next; setSave(next); }, []);
   return {
-    save, now, speed, setSpeed, dispatch, replace,
+    save, mascots, now, speed, setSpeed, dispatch, replace,
     realTime: () => { const by = -offset.current; offset.current = 0; setSpeed(1); if (current.current) replace(shiftSave(current.current, by)); },
     restart: () => replace(newSave(Date.now() + offset.current)),
   };

@@ -1,17 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, Backpack, Coins, ListChecks, Map as MapIcon, Swords, X, Zap } from "lucide-react";
+import { Anchor, ArrowLeftRight, Backpack, Coins, ListChecks, Map as MapIcon, Swords, X, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { DEFAULT_TRAINER, type Trainer } from "@/lib/trainer-creator/trainer";
-import { FLEE_STAMINA, KEYS, REGIONS, REGION_IDS, STAMINA, type Key, type Npc, type RegionId } from "@/lib/world-map/content";
-import { badgesIn, bagCount, meansOf, nextGym, regionNow, rosterOf, routeTo, staminaAt, teamOf, tripStatus, type Mascot } from "@/lib/world-map/game";
-import { NODES, isRevealed, nameOf, positionAt, regionOf } from "@/lib/world-map/map";
-import { leaderUrl, badgeUrl, INFO, SPOT_BY_ID } from "@/lib/world-map/spots";
+import { KEYS, REFUSE_STAMINA, REGIONS, REGION_IDS, STAMINA, type Key, type Npc, type RegionId } from "@/lib/world-map/content";
+import { badgesIn, bagCount, destination, meansOf, prizeOf, nextGym, regionNow, rosterOf, routeTo, staminaAt, teamOf, tripStatus, type Mascot } from "@/lib/world-map/game";
+import { COURSES, NODES, isRevealed, nameOf, placeOn, regionOf } from "@/lib/world-map/map";
+import { leaderUrl, badgeUrl, lookUrl, trainerSpot, INFO, SPOT_BY_ID } from "@/lib/world-map/spots";
 import { SAMPLES } from "@/lib/world-map/samples";
 import { TrainerCanvas } from "@/components/trainer/trainer-canvas";
 import { BagPanel } from "./bag-panel";
 import { BattleDialog } from "./battle-dialog";
+import { HuntDialog } from "./hunt-dialog";
 import { MapView } from "./map-view";
 import { ModeScreen } from "./mode-screen";
 import { Objectives } from "./objectives";
@@ -20,11 +21,10 @@ import { PlayerCard, PlayerList } from "./players";
 import { StarterScreen } from "./starter-screen";
 import { TradeDialog } from "./trade-dialog";
 import { useTravelers } from "./travelers";
-import { BUTTON, CARD, FIELD, MAIN_BUTTON, PlaceLink, duration } from "./ui";
+import { BUTTON, CARD, FIELD, MAIN_BUTTON, PlaceLink, clock, duration, plural } from "./ui";
 import { VARIANTS, useGame, type Game, type VariantId } from "./use-game";
 
 const SPEEDS = [[1, "Tempo real"], [60, "1 min = 1 s"], [300, "5 min = 1 s"]] as const;
-const HOUR = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
 
 const CHOICE = "mapa-kanto-modo", FULL_TEAM = 6;
 
@@ -51,22 +51,25 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
   const { save, now, dispatch } = game, region = regionNow(save), { name: regionName, gyms, npcs, zones, goal } = REGIONS[region], travelers = useTravelers(now, region);
   const mascots = useMemo(() => rosterOf(save, owned), [save, owned]);
   const [tab, setTab] = useState<"map" | "goals" | "bag">("map");
-  const [selected, setSelected] = useState(save.trip?.stops.at(-1)?.id ?? save.at);
+  const [selected, setSelected] = useState(save.trip ? destination(save.trip) : save.at);
   const [spotId, setSpot] = useState<string | null>(null); // prédio ou pessoa aberta no painel
   const [banner, setBanner] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false); // no celular, o painel abre por cima do mapa
   const [group, setGroup] = useState<string[]>([]);
   const [playerId, setPlayer] = useState<string | null>(null), [trading, setTrading] = useState(false);
   const [rival, setRival] = useState<Npc | null>(null);
+  const [hunting, setHunting] = useState<Mascot | null>(null); // guarda o mascote: a janela ainda mostra o fim depois que o encontro acaba
+  const hunt = () => { const id = dispatch({ type: "track" })?.save.wild?.id; if (id) setHunting(owned.find((mascot) => mascot.id === id) ?? null); };
   const [focus, setFocus] = useState<{ id: string; at: number; mark?: boolean } | null>(null);
   const badges = badgesIn(save), status = save.trip && tripStatus(save.trip, now);
   const selectedId = regionOf(selected) === region && isRevealed(selected, badges) ? selected : save.at;
 
   const means = meansOf(save, mascots, now);
   // Clicar em outro ponto sempre recalcula, também no meio de uma viagem.
-  const route = status?.ambush || (save.trip ? save.trip.stops.at(-1)!.id : save.at) === selectedId ? null : routeTo(save, selectedId, mascots, now);
+  const route = status?.ambush || (save.trip ? destination(save.trip) : save.at) === selectedId ? null : routeTo(save, selectedId, mascots, now);
   const drawn = route?.plan ?? (save.trip && { points: save.trip.points, blocked: [] });
-  const spot = save.trip && status ? { ...positionAt(save.trip.points, status.share), moving: !status.ambush } : { x: NODES.get(save.at)!.x, y: NODES.get(save.at)!.y, direction: 0 as const, moving: false };
+  const spot = save.trip && status ? (() => { const { leg, waiting, x, y, direction } = placeOn(save.trip.legs, status.minute); return { x, y, direction, moving: !status.ambush && !waiting, by: leg.by, line: waiting ? undefined : leg.line, aboard: leg.by === "boat" && !waiting }; })() : { x: NODES.get(save.at)!.x, y: NODES.get(save.at)!.y, direction: 0 as const, moving: false, aboard: false };
+  const leg = save.trip && status && placeOn(save.trip.legs, status.minute).leg, vessel = leg?.by === "boat" ? COURSES.find((line) => line.id === leg.line)?.name ?? "navio" : null;
   const next = nextGym(save), zone = zones.find((item) => item.badges === badges + 1);
   const stamina = staminaAt(save, now);
 
@@ -74,6 +77,9 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
 
   // Ao chegar, o nome do local aparece sobre o mapa, como nos jogos.
   useEffect(() => { if (save.trip) return; setBanner(save.at); const timer = window.setTimeout(() => setBanner(null), 3500); return () => window.clearTimeout(timer); }, [save.trip, save.at]);
+
+  const challenger = status?.ambush ?? null, challengerId = challenger?.id;
+  useEffect(() => { if (challengerId) toast.warning("Um treinador parou você na estrada!"); }, [challengerId]);
 
   const openSpot = ({ id, place }: { id: string; place: string }) => { setSelected(place); setSpot(id); setGroup([]); setPlayer(null); setSheet(true); };
   const open = (id: string, move = false) => { setSpot(null); setSelected(id); setGroup([]); setPlayer(null); setSheet(true); if (move) setFocus({ id, at: Date.now() }); };
@@ -117,9 +123,9 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
       </header>
 
       {tab === "goals" && <Objectives save={save} team={teamOf(save, mascots)} now={now} onLocate={locate} />}
-      {tab === "bag" && <BagPanel game={game} mascots={mascots} rule={VARIANTS[variant].text} />}
+      {tab === "bag" && <BagPanel game={game} mascots={mascots} owned={owned} rule={VARIANTS[variant].text} />}
       <div className={tab === "map" ? "grid overflow-hidden rounded-3xl border border-cyan-300/20 shadow-2xl shadow-black/40 lg:grid-cols-[minmax(0,1fr)_380px]" : "hidden"}>
-        <MapView key={region} save={save} now={now} means={means} plan={drawn} selectedId={selectedId} travelers={travelers} me={{ name, trainer, ...spot }} focus={focus} spotId={spotId} onSpot={openSpot} onPlace={open} onGroup={openGroup}>
+        <MapView key={region} save={save} now={now} means={means} plan={drawn} selectedId={selectedId} travelers={travelers} me={{ name, trainer, ...spot }} focus={focus} challenger={challenger} spotId={spotId} onSpot={openSpot} onPlace={open} onGroup={openGroup}>
           {banner && !save.trip && (
             <div role="status" className="pointer-events-none absolute left-4 top-4 z-10 rounded-xl border-2 border-white/80 bg-slate-950/90 px-5 py-2"><strong className="block text-lg font-black text-white">{nameOf(banner)}</strong>{INFO[banner]?.motto && <span className="text-xs text-cyan-200">{INFO[banner].motto}</span>}</div>
           )}
@@ -127,13 +133,17 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
             <section aria-label="Viagem atual" onPointerDown={(event) => event.stopPropagation()} className={`absolute inset-x-3 bottom-3 z-10 mx-auto max-w-md cursor-default rounded-xl border p-4 ${status.ambush ? "border-amber-300 bg-amber-950/95" : "border-emerald-400/50 bg-slate-950/90"}`}>
               {status.ambush ? (
                 <>
-                  <p role="alert" className="text-sm font-bold text-white">{status.ambush.name} entrou no seu caminho!</p>
-                  <p className="mt-1 text-xs text-amber-100">A viagem fica parada até você resolver.</p>
-                  <div className="mt-3 flex gap-2"><button type="button" className={`${MAIN_BUTTON} flex-1`} onClick={() => setRival(status.ambush)}><Swords size={15} /> Lutar</button><button type="button" className={BUTTON} onClick={() => dispatch({ type: "flee" })}>Dar a volta (-{FLEE_STAMINA} stamina)</button></div>
+                  <div className="flex items-end gap-3">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={lookUrl(trainerSpot(status.ambush.id)?.look ?? "man")} alt="" className="h-20 w-12 shrink-0 object-contain object-bottom [image-rendering:pixelated]" />
+                    <div className="min-w-0 self-center"><p role="alert" className="text-sm font-bold text-white">{status.ambush.name} desafiou você!</p><p className="mt-1 text-xs text-amber-50">“{status.ambush.intro}”</p><p className="mt-1 text-xs text-amber-200">Até {plural(status.ambush.team.length, "mascote", "mascotes")}, vale {status.ambush.coins} moedas{prizeOf(status.ambush) && " e um item"}{status.ambush.tier !== "easy" && ", difícil"}.</p></div>
+                  </div>
+                  <div className="mt-3 flex gap-2"><button type="button" className={`${MAIN_BUTTON} flex-1`} onClick={() => setRival(status.ambush)}><Swords size={15} /> Aceitar</button><button type="button" className={`${BUTTON} flex-1`} onClick={() => dispatch({ type: "flee" })}>Recusar (-{REFUSE_STAMINA} stamina)</button></div>
                 </>
               ) : (
                 <>
-                  <p className="flex justify-between gap-3 text-xs text-emerald-100"><strong className="text-sm text-white">{save.trip.boat ? "Navegando" : "Viajando"} para {nameOf(save.trip.stops.at(-1)!.id)}</strong> {duration(status.minutesLeft)}</p>
+                  <p className="flex justify-between gap-3 text-xs text-emerald-100"><strong className="text-sm text-white">{vessel ? (spot.aboard ? "Navegando" : "No porto") : leg?.by === "bike" ? "Pedalando" : leg?.by === "surf" ? "Surfando" : "Viajando"} para {nameOf(destination(save.trip))}</strong> {duration(status.minutesLeft)}</p>
+                  {vessel && leg && <p className="mt-1 flex items-center gap-1.5 text-xs text-cyan-200"><Anchor size={13} /> {spot.aboard ? `A bordo: ${vessel}` : `${vessel} sai de ${nameOf(leg.from)} às ${clock(save.trip.startedAt + leg.start * 60_000)}`}</p>}
                   <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-800"><div className="h-full bg-emerald-300" style={{ width: `${status.share * 100}%` }} /></div>
                 </>
               )}
@@ -151,25 +161,26 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
               <div className="mt-3"><PlayerList players={people} now={now} onOpen={setPlayer} /></div>
               <button type="button" className={`${BUTTON} mt-4 w-full`} onClick={() => setGroup([])}>Voltar para {nameOf(selectedId)}</button>
             </div>
-          ) : <PlacePanel game={game} mascots={mascots} selectedId={selectedId} spotId={spotId} onSpot={(id) => { setSpot(id); const found = id && SPOT_BY_ID.get(id); if (found) setFocus({ id: selectedId, at: Date.now() }); }} route={route} onLocate={locate} onPlayer={setPlayer} travelers={travelers} onSelect={(id) => open(id, true)} onFight={setRival} onBag={() => { setTab("bag"); setSheet(false); }} />}
+          ) : <PlacePanel game={game} mascots={mascots} selectedId={selectedId} spotId={spotId} onSpot={(id) => { setSpot(id); const found = id && SPOT_BY_ID.get(id); if (found) setFocus({ id: selectedId, at: Date.now() }); }} route={route} onLocate={locate} onPlayer={setPlayer} travelers={travelers} onSelect={(id) => open(id, true)} onFight={setRival} onHunt={() => { const wild = save.wild && owned.find((mascot) => mascot.id === save.wild!.id); if (wild) setHunting(wild); else if (save.wild) dispatch({ type: "leaveWild" }); else hunt(); }} onBag={() => { setTab("bag"); setSheet(false); }} />}
         </aside>
       </div>
 
       <details className={`${CARD} text-xs text-slate-300`}>
-        <summary className="cursor-pointer font-semibold text-slate-100">Ferramentas de teste (hora do modo: {HOUR.format(now)})</summary>
+        <summary className="cursor-pointer font-semibold text-slate-100">Ferramentas de teste (hora do modo: {clock(now)})</summary>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2">Velocidade <select value={game.speed} onChange={(event) => game.setSpeed(Number(event.target.value))} className={FIELD}>{SPEEDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
           <button type="button" className={BUTTON} onClick={game.realTime}>Voltar à hora real</button>
-          <button type="button" className={BUTTON} onClick={() => game.replace({ ...save, stamina: { value: STAMINA.max, at: now }, coins: save.coins + 500 })}>Encher stamina e +500 moedas</button>
+          <button type="button" className={BUTTON} onClick={() => game.replace({ ...save, stamina: { value: STAMINA.max, at: now }, coins: save.coins + 500, bag: { ...save.bag, pokebola: 10, grandebola: 5, ultrabola: 5, masterbola: 1 } })}>Encher stamina, +500 moedas e bolas</button>
           <button type="button" disabled={!next} className={BUTTON} onClick={() => next && game.replace({ ...save, badges: [...save.badges, next.id] })}>Ganhar próxima insígnia</button>
           <button type="button" className={BUTTON} onClick={() => game.replace({ ...save, keys: Object.keys(KEYS) as Key[] })}>Ter todos os itens-chave</button>
-          <label className="flex items-center gap-2">Ir para <select value={region} onChange={(event) => { const { start } = REGIONS[event.target.value as RegionId]; game.replace({ ...save, at: start, lastCenter: start, trip: null }); }} className={FIELD}>{REGION_IDS.map((id) => <option key={id} value={id}>{REGIONS[id].name}</option>)}</select></label>
+          <label className="flex items-center gap-2">Ir para <select value={region} onChange={(event) => { const { start } = REGIONS[event.target.value as RegionId]; game.replace({ ...save, at: start, lastCenter: start, trip: null, wild: null }); }} className={FIELD}>{REGION_IDS.map((id) => <option key={id} value={id}>{REGIONS[id].name}</option>)}</select></label>
           <button type="button" className={BUTTON} onClick={() => { if (window.confirm("Apagar o progresso deste navegador e começar de novo em Pallet?")) game.restart(); }}>Recomeçar</button>
           <span>Treinadores vencidos em {regionName}: {npcs.filter((npc) => save.beaten.includes(npc.id)).length} de {npcs.length}</span>
         </div>
       </details>
 
       {rival && <BattleDialog key={rival.id} npc={rival} game={game} mascots={mascots} name={name} onClose={() => setRival(null)} />}
+      {hunting && <HuntDialog key={hunting.id} game={game} target={hunting} mascots={mascots} trainer={trainer} name={name} onClose={() => setHunting(null)} />}
       {trading && player && <TradeDialog player={player} game={game} onClose={() => setTrading(false)} />}
     </div>
   );

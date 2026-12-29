@@ -17,7 +17,7 @@ export function StarterScreen({ onChoose }: { onChoose: (index: number) => void 
       <div className="relative lg:pr-[330px]">
         <h2 className="text-3xl font-black text-white md:text-4xl">Quem começa a jornada com você?</h2>
         <p className="mt-3 max-w-2xl rounded-2xl rounded-bl-none border border-fuchsia-300/25 bg-fuchsia-950/40 px-4 py-3 text-sm text-fuchsia-50"><strong className="text-yellow-300">Dra. Cleide Combustão:</strong> Bem-vindo a Kanto! Separei três parceiros que sobreviveram ao meu laboratório. Leve um, e cuidado com o que solta fogo. Todos soltam, na verdade.</p>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">Escolha um inicial de Johto. Ele existe só nesta aventura, sobe 1 nível a cada treinador ou líder vencido e evolui no caminho. A escolha é definitiva.</p>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">Escolha um inicial de Johto. Ele existe só nesta aventura, sobe de nível com as suas vitórias e evolui no caminho. Os seus outros mascotes estão soltos pelas rotas: você vai capturar um por um. A escolha é definitiva.</p>
         <div className="mt-6 grid gap-4 sm:grid-cols-3">
           {STARTERS.map((_, index) => {
             const starter = starterOf({ starter: index, beaten: [], badges: [] })!;

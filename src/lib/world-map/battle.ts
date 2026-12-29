@@ -102,14 +102,39 @@ export function fight(npc: Npc, picks: Fighter[], quizMissed = false): Fight {
   const imposed = rules.find((rule) => rule.kind === "startStatus")?.status;
   const immune = (m: Fighter, status: StatusKind) => m.types.some((type) => STATUS_INFO[status].immuneTypes.includes(type));
   const statuses = Object.fromEntries(picks.flatMap((m) => { const status = m.status ?? (imposed && !immune(m, imposed) ? imposed : undefined); return status ? [[m.id, status]] : []; }));
-  const plans = [buildTrainingAbilityPlan(picks.map((m) => ({ id: m.id, pokemonId: m.pokemonId, abilityChoice: m.ability, hiddenAbilityUnlocked: true, abilityTypeChoice: m.abilityType }))), buildTrainingAbilityPlan(theirs)];
-  const result = runLeagueCombat(mine, theirs, null, [], [], { startingHp: start, includeFinalHp: true, startingStatus: statuses, abilities: { ...plans[0].lineup, ...plans[1].lineup } });
-  const hp = Object.fromEntries(mine.map((unit) => [unit.id, Math.min(1, Math.max(0, (result.finalHpById?.[unit.id] ?? 0) / unit.hp))]));
-  const status = Object.fromEntries(Object.entries(result.finalStatusById ?? {}).filter(([id, kind]) => hp[id] > 0 && LASTING.includes(kind)));
+  const { result, hp, status, lines } = clash(picks, mine, theirs, theirs, start, statuses);
 
   const won = result.winner === "A", standing = Object.values(hp).filter((value) => value > 0).length;
   const share = mine.reduce((sum, unit) => sum + hp[unit.id] * unit.hp, 0) / mine.reduce((sum, unit) => sum + unit.hp, 0);
   const reason = rules.flatMap((rule) => (rule.kind === "hp" && share < rule.min ? `Seu time terminou com ${Math.round(share * 100)}% da vida.` : rule.kind === "rounds" && result.rounds > rule.max ? `A luta levou ${result.rounds} rodadas.` : rule.kind === "survivors" && standing < rule.min ? `Só ${standing} de pé.` : []))[0] ?? null;
+  return { won, completed: !reason, rounds: result.rounds, log: result.log, hp, status, reason: won ? reason : null, ...lines };
+}
+
+type Ability = Parameters<typeof buildTrainingAbilityPlan>[0];
+const choices = (list: Mascot[]): Ability => list.map((m) => ({ id: m.id, pokemonId: m.pokemonId, abilityChoice: m.ability, hiddenAbilityUnlocked: true, abilityTypeChoice: m.abilityType }));
+/** Roda o motor da liga e lê como cada um saiu. `start`: vida inicial em pontos. */
+function clash(picks: Fighter[], mine: LeagueMascot[], theirs: LeagueMascot[], theirChoices: Ability, start: Map<string, number>, statuses: Record<string, StatusKind>, maxRounds?: number) {
+  const plans = [buildTrainingAbilityPlan(choices(picks)), buildTrainingAbilityPlan(theirChoices)];
+  const result = runLeagueCombat(mine, theirs, null, [], [], { startingHp: start, includeFinalHp: true, startingStatus: statuses, maxRounds, abilities: { ...plans[0].lineup, ...plans[1].lineup } });
+  const left = (units: LeagueMascot[]) => Object.fromEntries(units.map((unit) => [unit.id, Math.min(1, Math.max(0, (result.finalHpById?.[unit.id] ?? 0) / unit.hp))])), hp = left(mine), wildHp = left(theirs), all = { ...hp, ...wildHp };
+  const lasting = Object.fromEntries(Object.entries(result.finalStatusById ?? {}).filter(([id, kind]) => all[id] > 0 && LASTING.includes(kind)));
   const line = (plan: (typeof plans)[number]) => (unit: LeagueMascot): Line => ({ id: unit.id, ownerId: unit.ownerId, name: unit.name, pokemonId: unit.pokemonId, level: unit.level, role: getCombatRoleLabel(unit.combatRole), types: unit.types, maxHp: unit.hp, startHp: start.get(unit.id) ?? unit.hp, ability: plan.states[unit.id] ?? null });
-  return { won, completed: !reason, rounds: result.rounds, log: result.log, hp, status, reason: won ? reason : null, mine: mine.map(line(plans[0])), theirs: theirs.map(line(plans[1])) };
+  return { result, hp, wildHp, status: Object.fromEntries(Object.entries(lasting).filter(([id]) => id in hp)), wildStatus: Object.fromEntries(Object.entries(lasting).filter(([id]) => id in wildHp)), lines: { mine: mine.map(line(plans[0])), theirs: theirs.map(line(plans[1])) } };
+}
+
+export type Skirmish = Pick<Fight, "rounds" | "log" | "mine" | "theirs" | "hp" | "status"> & { wildHp: number; wildStatus?: StatusKind };
+/**
+ * Alguns turnos contra um mascote do próprio jogador, para enfraquecê-lo antes da bola. Ele segura a força para não
+ * esmagar um time iniciante (no máximo um pouco acima do mais forte dos escolhidos, batendo menos) e aguenta mais, para
+ * cada turno tirar uma fatia da vida que dê para controlar. Números medidos: um atacante parecido tira uns 15% por turno, três tiram uns 25%.
+ */
+export function skirmish(target: Fighter, picks: Fighter[], turns: number): Skirmish {
+  if (!picks.length || picks.some((mascot) => mascot.hp <= 0)) throw new Error("Escolha quem vai lutar.");
+  const total = (m: Mascot) => m.force + m.agility + m.charisma + m.instinct + m.vitality, held = Math.min(1, (Math.max(...picks.map(total)) * (1 + 0.12 * (picks.length - 1))) / total(target)), cut = (value: number) => Math.max(1, Math.round(value * held));
+  const foe: Mascot = { ...target, level: Math.min(target.level, Math.max(...picks.map((m) => m.level)) + 2), force: cut(target.force * 0.6), agility: cut(target.agility), charisma: cut(target.charisma), instinct: cut(target.instinct * 0.8), vitality: cut(target.vitality) };
+  const mine = picks.map((m, i) => leagueUnit(m, i + 1)), base = leagueUnit(foe), theirs = [{ ...base, ownerId: "wild", hp: Math.round(base.hp * (1.6 + 0.7 * picks.length)) }];
+  const start = new Map([...mine.map((unit, i) => [unit.id, Math.max(1, Math.round(unit.hp * picks[i].hp))] as const), [target.id, Math.max(1, Math.round(theirs[0].hp * target.hp))] as const]);
+  const statuses = Object.fromEntries([...picks, target].flatMap((m) => (m.status ? [[m.id, m.status]] : [])));
+  const { result, hp, status, wildHp, wildStatus, lines } = clash(picks, mine, theirs, choices([target]), start, statuses, turns);
+  return { rounds: result.rounds, log: result.log, hp, status, wildHp: wildHp[target.id], wildStatus: wildStatus[target.id], mine: lines.mine, theirs: lines.theirs.map((unit) => ({ ...unit, level: target.level })) }; // o jogador vê o nível de verdade
 }

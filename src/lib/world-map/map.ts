@@ -1,7 +1,7 @@
 import hoenn from "@/world-data/hoenn/map.json";
 import johto from "@/world-data/johto/map.json";
 import kanto from "@/world-data/kanto/map.json";
-import { BOAT_HOURS, KEYS, LOCKS, REGIONS, REGION_IDS, STAMINA, type Key, type Lock, type RegionId } from "./content";
+import { BIKE_STAMINA, BOAT_DAY, KEYS, LINES, LOCKS, REGIONS, REGION_IDS, SPEED, STAMINA, type Key, type Line, type Lock, type Port, type RegionId } from "./content";
 
 export type Point = [x: number, y: number]; // em quadros de 16px
 export type MapNode = { id: string; name: string; type: "city" | "route" | "special"; x: number; y: number };
@@ -14,24 +14,78 @@ export const NODES = new Map(REGION_IDS.flatMap((region) => MAPS[region].nodes.m
 export const regionOf = (id: string): RegionId => NODES.get(id)?.region ?? "kanto";
 export const nameOf = (id: string) => NODES.get(id)?.name ?? id;
 
-const TILES_PER_MINUTE = 4;
-export const minutesFor = (tiles: number) => Math.max(1, Math.round(tiles / TILES_PER_MINUTE));
-
 const zoneOf = new Map(Object.values(REGIONS).flatMap((region) => region.zones).flatMap((zone) => zone.places.map((id) => [id, zone.badges] as const)));
 /** `badges`: quantas insígnias da região do local. */
 export const isRevealed = (id: string, badges: number) => badges >= (zoneOf.get(id) ?? 0);
 
-const DAY = 86_400_000;
-const brasilia = (now: number) => (((now - 3 * 3_600_000) % DAY) + DAY) % DAY / 3_600_000; // hora do dia, sem horário de verão
-export function boatStatus(now: number): { open: boolean; minutes: number } {
-  const hour = brasilia(now), open = BOAT_HOURS.find(([from, to]) => hour >= from && hour < to);
-  const next = open ? open[1] : BOAT_HOURS.find(([from]) => from > hour)?.[0] ?? BOAT_HOURS[0][0] + 24;
-  return { open: Boolean(open), minutes: Math.ceil((next - hour) * 60) };
+export const edgeKey = (a: string, b: string) => [a, b].sort().join("~");
+const edgeOf = (a: string, b: string) => EDGES.find((edge) => edgeKey(edge.a, edge.b) === edgeKey(a, b))!;
+/** Caminho de uma ligação no sentido de `from`. */
+const pathFrom = (edge: MapEdge, from: string) => (edge.a === from ? edge.path : [...edge.path].reverse());
+
+// ---------- horários dos barcos
+const MINUTE = 60_000, DAY = 86_400_000, OPENS = BOAT_DAY[0] * 60, SERVICE = (BOAT_DAY[1] - BOAT_DAY[0]) * 60;
+const midnight = (now: number) => Math.floor((now - 180 * MINUTE) / DAY) * DAY + 180 * MINUTE; // meia-noite de Brasília, sem horário de verão
+/** Um barco que vai e volta: cada travessia dura `minutes` e outra começa a cada `half`. As de número par saem da primeira ponta. */
+type Shuttle = { minutes: number; half: number };
+const crossings = ({ half }: Shuttle) => Math.floor(SERVICE / half / 2) * 2; // par: o barco dorme onde acordou
+/** Próxima hora em que o barco passa por um ponto, `after` minutos depois de sair da ponta. `end`: 0 vai, 1 volta. */
+function nextPass(shuttle: Shuttle, end: 0 | 1, after: number, now: number): number {
+  for (let day = midnight(now); ; day += DAY) for (let i = end; i < crossings(shuttle); i += 2) {
+    const time = day + (OPENS + i * shuttle.half + after) * MINUTE;
+    if (time >= now - 600) return time; // folga de arredondamento
+  }
+}
+const passes = (shuttle: Shuttle, end: 0 | 1, after: number, now: number) => Array.from({ length: crossings(shuttle) / 2 }, (_, i) => midnight(now) + (OPENS + (i * 2 + end) * shuttle.half + after) * MINUTE);
+/** Onde o barco está agora. `end`: de que ponta partiu a travessia atual ou, parado, em que ponta está. */
+function shuttleNow(shuttle: Shuttle, now: number): { sailing: boolean; end: 0 | 1; share: number; left: number } {
+  const minute = (now - midnight(now)) / MINUTE - OPENS, index = Math.floor(minute / shuttle.half), since = minute - index * shuttle.half;
+  if (minute < 0 || index >= crossings(shuttle)) return { sailing: false, end: 0, share: 0, left: (nextPass(shuttle, 0, 0, now) - now) / MINUTE };
+  const end = (index % 2) as 0 | 1;
+  if (since < shuttle.minutes) return { sailing: true, end, share: since / shuttle.minutes, left: shuttle.minutes - since };
+  const here = end ? 0 : 1;
+  return { sailing: false, end: here, share: 0, left: (nextPass(shuttle, here, 0, now) - now) / MINUTE };
 }
 
-export const edgeKey = (a: string, b: string) => [a, b].sort().join("~");
+export type Course = Line & Shuttle & { points: Point[]; tiles: number; at: number[] }; // `at`: quadros desde a primeira ponta até cada parada
+export const COURSES: Course[] = LINES.map((line) => {
+  const at = [0], points: Point[] = [];
+  for (let i = 1; i < line.via.length; i++) { const edge = edgeOf(line.via[i - 1], line.via[i]); at.push(at[i - 1] + edge.tiles); points.push(...pathFrom(edge, line.via[i - 1])); }
+  const tiles = at[at.length - 1], minutes = tiles / SPEED.boat;
+  return { ...line, points, tiles, at, minutes, half: Math.ceil((minutes + 6) / 10) * 10 };
+});
+const COURSE = new Map(COURSES.map((course) => [course.id, course]));
+const afterOf = (course: Course, stop: number, end: 0 | 1) => (end ? course.tiles - course.at[stop] : course.at[stop]) / SPEED.boat;
+
+/** Quadro de horários de um ponto: cada barco que passa ali, para onde vai, quando e em quanto tempo chega. */
+export type Sailing = { line: Course; to: string; next: number; minutes: number; times: number[] };
+export const sailingsAt = (place: string, now: number): Sailing[] => COURSES.flatMap((line) => {
+  const stop = line.via.indexOf(place), last = line.via.length - 1;
+  return stop < 0 ? [] : ([0, 1] as const).filter((end) => stop !== (end ? 0 : last)).map((end) => { const after = afterOf(line, stop, end); return { line, to: line.via[end ? 0 : last], next: nextPass(line, end, after, now), minutes: line.minutes - after, times: passes(line, end, after, now) }; });
+});
+export type Boat = { line: Course; x: number; y: number; direction: 0 | 1 | 2 | 3; sailing: boolean; to: string; left: number };
+/** Barcos de uma região neste instante. Parado, `to` é o próximo destino e `left` o tempo até sair. */
+export const boatsNow = (region: RegionId, now: number): Boat[] => COURSES.filter((line) => line.region === region).map((line) => {
+  const { sailing, end, share, left } = shuttleNow(line, now), done = sailing ? (end ? 1 - share : share) : end;
+  const [near, far] = line.beach, spot = positionAt(line.points, Math.min(line.tiles - far, Math.max(near, done * line.tiles)) / line.tiles);
+  return { line, ...spot, direction: end ? ([3, 2, 1, 0] as const)[spot.direction] : spot.direction, sailing, to: line.via[end ? 0 : line.via.length - 1], left };
+});
+const shipOf = (port: Port): Shuttle | null => port.ship ? { minutes: port.minutes, half: port.ship.every } : null;
+/** Quando sai o próximo navio entre regiões; trem e trilha saem na hora. */
+export const portLeaves = (port: Port, from: string, now: number) => { const ship = shipOf(port); return ship ? nextPass(ship, port.ends[0] === from ? 0 : 1, 0, now) : now; };
+export const portTimes = (port: Port, from: string, now: number) => { const ship = shipOf(port); return ship ? passes(ship, port.ends[0] === from ? 0 : 1, 0, now) : []; };
+/** Navio visto de um porto: `away` vai de 0 (encostado) a 1 (sumiu no mar), nos primeiros e últimos minutos da travessia. */
+export function shipAt(port: Port, place: string, now: number): { away: number; leaving: boolean } | null {
+  const ship = shipOf(port), SHOWN = 3;
+  if (!ship || !port.ship!.docks[place]) return null;
+  const { sailing, end, share, left } = shuttleNow(ship, now), mine = port.ends[0] === place ? 0 : 1;
+  if (!sailing) return end === mine ? { away: 0, leaving: false } : null;
+  const minutes = end === mine ? share * ship.minutes : left;
+  return minutes < SHOWN ? { away: minutes / SHOWN, leaving: end === mine } : null;
+}
+
 /** O que o jogador tem para atravessar as passagens neste momento. */
-export type Means = { badges: number; keys: Key[]; team: { name: string; types: string[] }[]; boat: boolean };
+export type Means = { badges: number; keys: Key[]; team: { name: string; types: string[] }[]; boat: boolean; now: number }; // `boat`: pode pagar a passagem
 export type Passage = { lock: Lock; by: string | null; boat: boolean };
 export function passage(a: string, b: string, means: Means): Passage | null {
   const lock = LOCKS[edgeKey(a, b)];
@@ -43,7 +97,9 @@ export function passage(a: string, b: string, means: Means): Passage | null {
   return { lock, by: null, boat: false };
 }
 
-export type Plan = { stops: { id: string; share: number }[]; points: Point[]; tiles: number; minutes: number; stamina: number; passages: Passage[]; blocked: Passage[] };
+/** Um trecho entre dois pontos vizinhos. `start` e `end` são minutos desde a partida; entre o fim de um trecho e o começo do seguinte se espera o barco. */
+export type Leg = { from: string; to: string; points: Point[]; tiles: number; by: keyof typeof SPEED; line?: string; start: number; end: number };
+export type Plan = { legs: Leg[]; points: Point[]; minutes: number; stamina: number; passages: Passage[]; blocked: Passage[] };
 
 function search(from: string, to: string, usable: (edge: MapEdge) => boolean): MapEdge[] | null {
   const best = new Map([[from, 0]]), came = new Map<string, MapEdge>(), open = new Set([from]);
@@ -72,23 +128,55 @@ export function planTrip(from: string, to: string, means: Means): Plan | null {
   const edges = search(from, to, (edge) => known(edge) && free(edge) && dry(edge)) ?? search(from, to, (edge) => known(edge) && free(edge)) ?? search(from, to, known);
   return edges?.length ? along(from, edges, means) : null;
 }
-/** Junta duas partes de um caminho pelas paradas (cada uma vizinha da anterior). */
-export const planStops = (ids: string[], means: Means): Plan => along(ids[0], ids.slice(1).map((id, i) => EDGES.find((edge) => edgeKey(edge.a, edge.b) === edgeKey(ids[i], id))!), means);
+/** Quantas ligações seguidas do caminho um mesmo barco cobre a partir da posição `i`, no melhor caso. */
+function rideFrom(ids: string[], i: number): { line: Course; count: number } | null {
+  let best: { line: Course; count: number } | null = null;
+  for (const line of COURSES) {
+    const stop = line.via.indexOf(ids[i]), step = line.via[stop + 1] === ids[i + 1] ? 1 : -1;
+    let count = 0;
+    while (stop >= 0 && i + count + 1 < ids.length && line.via[stop + step * (count + 1)] === ids[i + count + 1]) count++;
+    if (count > (best?.count ?? 0)) best = { line, count };
+  }
+  return best;
+}
+const SEA = new Set(LINES.flatMap((line) => line.via.slice(1).map((id, i) => edgeKey(line.via[i], id))));
 
 function along(from: string, edges: MapEdge[], means: Means): Plan {
-  const total = edges.reduce((sum, edge) => sum + edge.tiles, 0);
-  const stops: Plan["stops"] = [{ id: from, share: 0 }], points: Point[] = [], passages: Passage[] = [];
-  let walked = 0, onBoat = false, afoot = 0;
-  for (const edge of edges) {
-    const forward = edge.a === stops[stops.length - 1].id, gate = passage(edge.a, edge.b, means);
-    walked += edge.tiles;
-    stops.push({ id: forward ? edge.b : edge.a, share: walked / total });
-    points.push(...(forward ? edge.path : [...edge.path].reverse()));
-    if (gate && !passages.some((item) => item.lock === gate.lock)) passages.push(gate);
-    if (gate?.boat) onBoat = !onBoat; // embarca num porto, desembarca no outro
-    if (!onBoat && !gate?.boat) afoot += edge.tiles;
+  const ids = edges.reduce((list, edge) => [...list, edge.a === list[list.length - 1] ? edge.b : edge.a], [from]), gates = edges.map((edge) => passage(edge.a, edge.b, means)), legs: Leg[] = [];
+  for (let i = 0; i < edges.length;) {
+    const ride = rideFrom(ids, i), aboard = ride && gates.slice(i, i + ride.count).some((gate) => gate?.boat) ? ride : null;
+    for (const stop = i + (aboard?.count ?? 1); i < stop; i++) legs.push({
+      from: ids[i], to: ids[i + 1], points: pathFrom(edges[i], ids[i]), tiles: edges[i].tiles, start: 0, end: 0,
+      ...(aboard ? { by: "boat", line: aboard.line.id } : { by: SEA.has(edgeKey(ids[i], ids[i + 1])) ? "surf" : means.keys.includes("bicicleta") ? "bike" : "foot" }),
+    });
   }
-  return { stops, points, tiles: total, minutes: minutesFor(total), stamina: Math.round((afoot / TILES_PER_MINUTE) * STAMINA.perMinute), passages, blocked: passages.filter((item) => item.by === null) };
+  const timed = schedule(legs, means.now), passages = gates.filter((gate, i): gate is Passage => gate !== null && gates.findIndex((item) => item?.lock === gate.lock) === i);
+  return { legs: timed, points: legs.flatMap((leg) => leg.points), minutes: timed[timed.length - 1].end, stamina: effortOf(legs), passages, blocked: passages.filter((item) => item.by === null) };
+}
+
+/** Stamina gasta em alguns trechos; de barco não se gasta. */
+export const effortOf = (legs: Leg[]) => Math.round(legs.reduce((sum, leg) => sum + (leg.by === "boat" ? 0 : (leg.tiles / SPEED.foot) * (leg.by === "bike" ? BIKE_STAMINA : 1)), 0) * STAMINA.perMinute);
+
+/** Põe hora em cada trecho, esperando os barcos. Os que começaram até o minuto `done` ficam como estão. `departure`: quando foi o minuto zero. */
+export function schedule(legs: Leg[], departure: number, done = -1): Leg[] {
+  let clock = 0;
+  return legs.map((leg) => {
+    if (leg.start <= done) { clock = leg.end; return leg; }
+    clock = Math.max(clock, done);
+    if (leg.by === "boat") {
+      const course = COURSE.get(leg.line!)!, stop = course.via.indexOf(leg.from), end = course.via.indexOf(leg.to) > stop ? 0 : 1;
+      clock = Math.max(clock, (nextPass(course, end, afterOf(course, stop, end), departure + clock * MINUTE) - departure) / MINUTE);
+    }
+    const start = clock;
+    clock += leg.tiles / SPEED[leg.by];
+    return { ...leg, start, end: clock };
+  });
+}
+/** Em que trecho e lugar a viagem está em um minuto. Antes de `start` se espera o barco no ponto de partida do trecho. */
+export function placeOn(legs: Leg[], minute: number) {
+  const index = Math.max(0, legs.findIndex((leg) => leg.end > minute)), leg = minute >= legs[legs.length - 1].end ? legs[legs.length - 1] : legs[index];
+  const waiting = minute < leg.start, share = Math.min(1, Math.max(0, (minute - leg.start) / Math.max(0.001, leg.end - leg.start)));
+  return { leg, waiting, ...positionAt(leg.points, share) };
 }
 
 /** Onde alguém está depois de percorrer `share` (0 a 1) do caminho, e para que lado olha (linha da folha de sprites). */

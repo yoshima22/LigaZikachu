@@ -1,10 +1,10 @@
 # World Mode: Kanto, Johto e Hoenn (em teste, só admin)
 
-Endereço: `/mundo`, só para admin da plataforma (substituiu o World Mode antigo; `/mundo/mapa` redireciona). O progresso fica no navegador. Nada é gravado no banco; ele só lê o personagem e os mascotes de quem abre.
+Endereço: `/mundo`, só para admin da plataforma (substituiu o World Mode antigo; `/mundo/mapa` redireciona). O progresso fica no navegador. No banco, ele lê o personagem e os mascotes de quem abre, e faz uma única escrita: o mascote derrotado numa tentativa de captura fica ferido na conta (`actions.ts`).
 
 Dois modos, com progresso separado (`localStorage`):
 
-| Modo | Quem entra no time | Chave |
+| Modo | Quem pode ser capturado | Chave |
 | --- | --- | --- |
 | Padrão | Mascotes da Temporada 2 | `mapa-kanto-v1` |
 | Estendido | Mascotes de qualquer temporada | `mapa-kanto-estendido-v1` |
@@ -13,17 +13,57 @@ Quem tem menos de 6 mascotes para o modo recebe também os de exemplo.
 
 ## Como se joga
 
-1. Todos começam em Pallet Town com um inicial de Johto (escolha definitiva), 200 moedas do modo, 2 Poções e 1 Lanche. O inicial existe só neste modo, sobe 1 nível por treinador ou líder vencido e evolui.
-2. O time tem até 6 mascotes: o inicial e os permitidos no modo escolhido. Só dá para trocá-lo em um ponto com baú.
+1. Todos começam em Pallet Town com um inicial de Johto (escolha definitiva), 200 moedas do modo, 3 Poções, 1 Lanche e 5 Pokébolas. O inicial existe só neste modo, começa no nível 5, sobe com as vitórias (treinador de estrada vale um terço) até o limite de 14 + 6 por insígnia, e evolui.
+2. O time tem até 6: o inicial e os mascotes da conta que o jogador capturou neste modo. Só dá para trocá-lo em um ponto com baú.
 3. Prédios e pessoas do mapa são clicáveis: cada um abre a própria tela (Centro, loja, líder, morador). Clicar num ponto mostra o que existe lá e calcula o caminho, também no meio de uma viagem (o novo caminho começa no próximo ponto). As ações só abrem para quem está no local.
 4. Viajar gasta tempo real e stamina: 1,5 por minuto de viagem, máximo 100, recupera 1 a cada 5 minutos.
-5. No caminho, um treinador ainda não vencido pode interceptar (55% por ponto). A viagem congela até lutar ou dar a volta (10 de stamina).
+5. No caminho, um treinador ainda não vencido pode parar o jogador em qualquer trecho por terra ou surfando (45% por ponto, até 3 por viagem). A viagem congela até aceitar a luta ou recusar (3 de stamina) e seguir. Repelente evita; sem ninguém de pé no time, ninguém desafia. São 296 treinadores de estrada, além dos 139 da história, com time e posição tirados dos jogos.
 6. Cada treinador só pode ser vencido uma vez. Quem perde pode tentar de novo.
 7. Vida e estados (veneno, queimadura, congelamento, sono, paralisia) ficam depois da luta. Só itens do modo ou o Centro Pokémon curam.
-8. Mochila: 12 espaços, usável em qualquer lugar. Baú e troca de time: só em Centros Pokémon.
+8. Mochila: 15 espaços (25 com a Mochila grande), mais 40 bolas à parte, usável em qualquer lugar. Baú e troca de time: só em Centros Pokémon.
 9. Vasculhar um local custa 8 de stamina e pode ser repetido a cada 12 horas.
 10. Trocas entre jogadores só dentro de cidades, com itens e moedas do modo: montar, travar, confirmar. Hoje o outro lado é simulado.
 11. A aba Objetivos mostra líder atual, treinadores que faltam, itens-chave e áreas. Nomes de locais levam a câmera até eles.
+
+## Busca e captura dos próprios mascotes
+
+1. Parado fora de uma cidade, "Procurar mascotes" gasta 3 de stamina e acha algum em 60% das vezes (80% com o Radar, 100% com Mel). Cada lugar mostra os três elementos mais comuns ali, que pesam 9, 5 e 3 vezes mais no sorteio.
+2. No encontro, o jogador escolhe até 3 atacantes e de 1 a 6 turnos. A luta usa o motor da Liga; o selvagem segura a força para não esmagar um time iniciante. Um atacante parecido tira cerca de 15% da vida por turno, três tiram cerca de 25%.
+3. Depois joga uma bola. A chance sobe com vida baixa, estado alterado e bola melhor, e cai com o nível e a raridade do ovo de origem: Comum 1, Raro 0,75, Especial 0,55, Laboratório 0,5, Evento 0,4, Celestial 0,25. Sem registro de origem, conta como Raro.
+4. Se a bola falha, ele pode fugir (mais provável nos raros). Quem foge não se machuca e volta em outras buscas.
+5. Vida zerada = derrotado: fica ferido na conta, fora do modo, e só reaparece depois de 24 horas e curado. Os de exemplo só descansam 24 horas.
+6. Fechar a janela não perde o encontro: ele espera naquele ponto até o jogador voltar a ele ou deixá-lo ir.
+
+## Itens
+
+Prêmios de líder, na ordem: 5 e 8 Pokébolas, 5 e 5 Grandes Bolas, 3, 4 e 5 Ultra Bolas, 1 Master Bola. Preços e efeitos estão em `content.ts`; vender à toa não existe, e cada loja tem lista própria.
+
+| Itens que mudam a viagem | Preço | Efeito |
+| --- | --- | --- |
+| Bicicleta | 450 | Metade do tempo por terra e menos stamina; o personagem aparece pedalando |
+| Prancha de surfe | 900 | Atravessa a água a qualquer hora |
+| Guia dos Portos | 80 | Horários de todos os barcos na aba Objetivos |
+| Passe marítimo | 350 | Barcos das rotas de mar de graça |
+| Radar de mascotes | 300 | +20% de chance por busca |
+| Mochila grande | 300 | +10 espaços |
+
+## Barcos
+
+Navegam das 6h às 24h de Brasília, por 40 moedas, e aparecem no mapa no lugar em que estão, com destino e minutos que faltam. O porto mostra o próximo horário e a lista do dia.
+
+| Região | Barco | Pontas | Viagem | Sai de cada ponta |
+| --- | --- | --- | --- | --- |
+| Kanto | Barca do Sul | Fuchsia e Cinnabar | 23 min | a cada 1 h |
+| Kanto | Barca de Pallet | Pallet e Cinnabar | 15 min | a cada 1 h |
+| Johto | Barca de Cianwood | Olivine e Cianwood | 20 min | a cada 1 h |
+| Hoenn | Barco do Sr. Briney | Rota 104 e Dewford | 19 min | a cada 1 h |
+| Hoenn | Barco da Peeko | Dewford e Slateport | 25 min | a cada 1 h 20 |
+| Hoenn | S.S. Tidal | Lilycove e Mossdeep | 23 min | a cada 1 h |
+| Hoenn | Bote da maré | Mossdeep e Shoal Cave | 5 min | a cada 40 min |
+| Hoenn | Barco da cratera | Mossdeep e Sootopolis | 27 min | a cada 1 h 20 |
+| Hoenn | Barca da Liga | Mossdeep e Ever Grande | 29 min | a cada 1 h 20 |
+| Hoenn | Barca da correnteza | Slateport e Pacifidlog | 29 min | a cada 1 h 20 |
+| Hoenn | Barca dos Corsolas | Pacifidlog e Ever Grande | 38 min | a cada 1 h 40 |
 
 ## Regiões
 
@@ -66,7 +106,7 @@ As condições de cada líder de Johto e Hoenn estão em `johto.ts` e `hoenn.ts`
 | Diglett's Cave | Facão, ou mascote Planta ou Inseto |
 | Portões de Saffron | Chá gelado |
 | Snorlax (Rotas 12 e 16) | Flauta |
-| Power Plant | Mascote de Água |
+| Power Plant | Prancha de surfe, ou mascote de Água |
 | Ilex Forest (Johto) | Facão, ou mascote Planta ou Inseto |
 | Rota 36 (Johto) | Regador, ou mascote de Água |
 | Ice Path (Johto) | Casaco térmico, ou mascote Fogo ou Gelo |
@@ -74,7 +114,7 @@ As condições de cada líder de Johto e Hoenn estão em `johto.ts` e `hoenn.ts`
 | Rota 111 e Rusturf Tunnel (Hoenn) | Picareta, ou mascote Lutador ou Pedra |
 | Deserto (Hoenn) | Óculos de areia, ou mascote Terra, Pedra ou Metal |
 | Rota 120 (Hoenn) | Detector, ou mascote Psíquico ou Fantasma |
-| Rotas de mar | Mascote de Água, ou barco (7h–9h, 12h–14h, 18h–22h de Brasília, 40 moedas) |
+| Rotas de mar | Prancha de surfe, mascote de Água, ou barco |
 
 ## Arquivos
 
@@ -83,6 +123,9 @@ As condições de cada líder de Johto e Hoenn estão em `johto.ts` e `hoenn.ts`
 - `src/lib/world-map/kit.ts`: tipos e atalhos para escrever uma região.
 - `src/lib/world-map/game.ts`: regras. `act(save, ação, contexto)` é pura, para rodar no servidor depois.
 - `src/lib/world-map/battle.ts`: luta, usando o motor da Liga com habilidades e o replay dela. O motor ganhou a opção `startingStatus`, usada só aqui.
+- `src/lib/world-map/map.ts`: mapa, caminhos, horários e posição dos barcos.
+- `src/lib/world-map/life.ts`: treinadores de estrada e elementos de cada lugar, lidos de `src/world-data/<região>/life.json`, gerado por `npx tsx scripts/build-world-trainers.ts`.
+- `src/app/(app)/mundo/hunt-dialog.tsx` e `ball-stage.tsx`: janela da captura e animação da bola.
 - `src/lib/world-map/map.test.ts`: `npx tsx src/lib/world-map/map.test.ts` joga o modo inteiro.
 - `scripts/build-world-map.mjs kanto|johto|hoenn|arte`: gera os mapas (`public/mundo/<região>`, `src/world-data/<região>/map.json`) ou as pessoas, líderes e insígnias. Fontes: Kanto de pret/pokefirered, Hoenn de pret/pokeemerald, Johto de evilchinesefood/PKMN-World (jogo de fãs, sem versão oficial em GBA).
 
@@ -96,7 +139,6 @@ As condições de cada líder de Johto e Hoenn estão em `johto.ts` e `hoenn.ts`
 
 ## Ideias
 
-- Bicicleta em Cerulean: viagens mais rápidas.
 - Desafio amistoso entre jogadores no mesmo ponto.
 - Clima por área e por dia, mudando rotas e itens encontrados.
 - Tabuleiro de missões nas cidades (entregas entre pontos).

@@ -1,13 +1,14 @@
 "use client";
 
-import { Check, Circle, Compass, HeartPulse, KeyRound, Lock, Search, Swords, Trophy, X } from "lucide-react";
+import { Anchor, Check, Circle, Compass, HeartPulse, KeyRound, Lock, Search, Swords, Trophy, X } from "lucide-react";
 import type { ReactNode } from "react";
-import { KEYS, REGIONS, soldAt, type Key, type Rule } from "@/lib/world-map/content";
+import { KEYS, REGIONS, iconUrl, soldAt, type Key, type Rule } from "@/lib/world-map/content";
 import { badgesIn, hpOf, nextGym, npcsAt, portsAt, regionNow, searchReadyIn, type Mascot, type Save } from "@/lib/world-map/game";
-import { MAPS, isRevealed, nameOf, regionOf } from "@/lib/world-map/map";
+import { COURSES, MAPS, isRevealed, nameOf, regionOf, sailingsAt } from "@/lib/world-map/map";
 import { canEnter, ruleMet, ruleText, typeLabel } from "@/lib/world-map/battle";
 import { badgeUrl, leaderUrl } from "@/lib/world-map/spots";
-import { CARD, PlaceLink, plural } from "./ui";
+import { Times } from "./place-panel";
+import { CARD, PlaceLink, clock, duration, plural } from "./ui";
 
 /** Se alguém do time atende à exigência sozinho; as que dependem da escalação ficam sem marca. */
 function ruleMark(rule: Rule, team: Mascot[]) {
@@ -32,6 +33,7 @@ export function Objectives({ save, team, now, onLocate }: { save: Save; team: Ma
   const rivals = revealed.map((node) => ({ id: node.id, npcs: npcsAt(save, node.id) })).filter((item) => item.npcs.length);
   const hurt = team.filter((mascot) => hpOf(save, mascot.id) < 1 || save.status[mascot.id]);
   const fighters = team.map((mascot) => ({ ...mascot, hp: hpOf(save, mascot.id) }));
+  const lines = COURSES.filter((line) => line.region === region && line.via.every((id) => isRevealed(id, badges)));
   const link = (id: string) => <PlaceLink id={id} onLocate={onLocate} />;
   return (
     <div className="space-y-4 text-sm leading-6 text-slate-300">
@@ -67,13 +69,18 @@ export function Objectives({ save, team, now, onLocate }: { save: Save; team: Ma
         <Block icon={<Swords size={18} className="text-orange-300" />} title={`Treinadores ao seu alcance (${rivals.reduce((sum, item) => sum + item.npcs.length, 0)})`}>
           {rivals.length ? <ul className="max-h-80 space-y-1.5 overflow-y-auto">{rivals.map(({ id, npcs }) => <li key={id}>{link(id)}: {npcs.map((npc) => `${npc.name} (${npc.coins} moedas${npc.tier === "easy" ? "" : ", difícil"})`).join(", ")}</li>)}</ul> : <p>Você venceu todos nesta parte do mapa.</p>}
         </Block>
-        <Block icon={<KeyRound size={18} className="text-cyan-300" />} title="Itens que abrem caminhos">
-          {keys.length ? <ul className="space-y-1.5">{keys.map((key) => { const lock = Object.values(locks).find((item) => item.key === key); return <li key={key}><strong className="text-white">{KEYS[key].name}</strong>, {KEYS[key].price} moedas em {link(soldAt(key, region))}. {KEYS[key].text}{lock?.types && ` Um mascote de ${lock.types.map(typeLabel).join(" ou ")} também resolve.`}</li>; })}</ul> : <p>Você tem todos.</p>}
+        <Block icon={<KeyRound size={18} className="text-cyan-300" />} title="Itens-chave que faltam">
+          {keys.length ? <ul className="space-y-1.5">{keys.map((key) => { const lock = Object.values(locks).find((item) => item.key === key); return <li key={key} className="flex items-center gap-2">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={iconUrl(key)} alt="" className="h-9 w-9 shrink-0 object-contain [image-rendering:pixelated]" /><span><strong className="text-white">{KEYS[key].name}</strong>, {KEYS[key].price} moedas em {link(soldAt(key, region))}. {KEYS[key].text}{lock?.types && ` Um mascote de ${lock.types.map(typeLabel).join(" ou ")} também resolve.`}</span></li>; })}</ul> : <p>Você tem todos.</p>}
+        </Block>
+        <Block icon={<Anchor size={18} className="text-cyan-300" />} title="Barcos agora">
+          {!save.keys.includes("guia") ? <p>Com o Guia dos Portos, os horários de todos os barcos aparecem aqui. À venda em {link(soldAt("guia", region))}. Sem ele, só o quadro do porto onde você estiver.</p>
+            : lines.length ? <ul className="max-h-96 space-y-3 overflow-y-auto">{lines.map((line) => <li key={line.id}><strong className="text-white">{line.name}</strong>{[line.via[0], line.via[line.via.length - 1]].map((id) => { const { next, to, minutes, times } = sailingsAt(id, now).find((item) => item.line.id === line.id)!; return <div key={id} className="text-xs leading-5">De {link(id)} para {nameOf(to)}: sai às <strong className="text-emerald-300">{clock(next)}</strong>, em {duration((next - now) / 60_000)}, e leva {duration(Math.round(minutes))}.<Times times={times} now={now} /></div>; })}</li>)}</ul>
+            : <p>Nenhum barco na parte do mapa que você já abriu.</p>}
         </Block>
         <Block icon={<Lock size={18} className="text-slate-300" />} title="O que falta revelar">
           {zones.length ? <ol className="space-y-1.5">{zones.map((zone) => <li key={zone.name}><strong className="text-white">{zone.name}</strong>: vença {gyms[zone.badges - 1].name}, em {link(gyms[zone.badges - 1].place)}.</li>)}</ol> : <p>O mapa de {name} está completo.</p>}
         </Block>
-        <Block icon={<Compass size={18} className="text-emerald-300" />} title="Outras regiões e novidades"><ul className="space-y-1.5">{ports.map(({ port, to, from, closed }) => <li key={from + to}><strong className="text-white">{port.name}</strong>, de {link(from)} para {nameOf(to)} ({REGIONS[regionOf(to)].name}). {closed ?? (isRevealed(from, badges) ? "Aberto para você." : "O embarque ainda está na névoa.")}</li>)}{Object.entries(places).filter(([, place]) => place.soon).map(([id, place]) => <li key={id}>{place.soon}, em {link(id)}: em breve.</li>)}</ul></Block>
+        <Block icon={<Compass size={18} className="text-emerald-300" />} title="Outras regiões"><ul className="space-y-1.5">{ports.map(({ port, to, from, closed }) => <li key={from + to}><strong className="text-white">{port.name}</strong>, de {link(from)} para {nameOf(to)} ({REGIONS[regionOf(to)].name}). {closed ?? (isRevealed(from, badges) ? "Aberto para você." : "O embarque ainda está na névoa.")}</li>)}</ul></Block>
       </div>
     </div>
   );

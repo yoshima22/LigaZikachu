@@ -10,7 +10,7 @@ export type Traveler = { id: string; name: string; trainer: Trainer; at: string;
 const NAMES = ["Bento", "Lívia", "Caco", "Yasmin", "Téo", "Marina", "Dudu", "Nina", "Ravi", "Sol", "Gael", "Iara", "Otto", "Malu", "Zeca", "Bia", "Nico", "Lara", "Tom", "Cora", "Davi", "Flor", "Igor", "Jade", "Kauê", "Lis", "Maia", "Noel", "Olga", "Pilar", "Quim", "Rosa", "Saulo", "Tainá", "Ugo", "Vera"];
 // Um em cada três não sai da cidade, para sempre haver lista cheia e com quem trocar.
 const settled = (region: RegionId) => { const { hub, gyms, start } = REGIONS[region]; return [...Array<string>(8).fill(hub), gyms[0].place, gyms[0].place, start, start]; };
-const OPEN: Means = { badges: 8, keys: Object.keys(KEYS) as Key[], team: [{ name: "", types: ["water"] }], boat: true };
+const OPEN: Means = { badges: 8, keys: Object.keys(KEYS) as Key[], team: [{ name: "", types: ["water"] }], boat: true, now: 0 };
 const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 const MINUTE = 60_000;
 

@@ -4,10 +4,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEven
 import { Crosshair, HeartPulse, Home, Lock as LockIcon, Minus, Plus, ShoppingBag, Swords, Trophy } from "lucide-react";
 import { TrainerCanvas } from "@/components/trainer/trainer-canvas";
 import type { Trainer } from "@/lib/trainer-creator/trainer";
-import { PLACES, REGIONS } from "@/lib/world-map/content";
+import { PLACES, PORTS, REGIONS, type BoatId, type Npc } from "@/lib/world-map/content";
 import { badgesIn, gymAt, npcsAt, regionNow, type Save } from "@/lib/world-map/game";
 import { SPOTS, leaderUrl, lookUrl, trainerSpot, type Spot } from "@/lib/world-map/spots";
-import { MAPS, NODES, isRevealed, regionOf, passage, positionAt, type Means, type Plan, type Point, type RegionMap } from "@/lib/world-map/map";
+import { MAPS, NODES, boatsNow, isRevealed, nameOf, regionOf, passage, positionAt, shipAt, type Leg, type Means, type Plan, type Point, type RegionMap } from "@/lib/world-map/map";
 import { spotOf, type Traveler } from "./travelers";
 import { BUTTON } from "./ui";
 
@@ -58,14 +58,28 @@ function Person({ look, label, at, tile, active, rival = false, onClick }: { loo
   );
 }
 
+/** Tamanho em quadros e, no barco pequeno, o desenho de cada direção (baixo, esquerda, direita, cima). */
+const BOATS: Record<BoatId, { w: number; h: number; frames?: [number, number, number, number]; count?: number }> = { seagallop: { w: 4, h: 4 }, "ss-tidal": { w: 6, h: 2.5 }, "ss-anne": { w: 8, h: 4 }, briney: { w: 2, h: 2, frames: [0, 2, 2, 1], count: 3 } };
+/** Barco no mapa. Os desenhos de lado olham para a esquerda. */
+function Vessel({ boat, at, tile, direction, faded = 0, label, mine }: { boat: BoatId; at: { left: number; top: number }; tile: number; direction: 0 | 1 | 2 | 3; faded?: number; label?: string; mine?: string }) {
+  const { w, h, frames, count = 1 } = BOATS[boat], size = Math.max(tile, 9);
+  return (
+    <div style={{ ...at, width: w * size, height: h * size, opacity: 1 - faded, zIndex: mine ? 3 : 1 }} className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2">
+      <span aria-hidden className="block h-full w-full drop-shadow-lg [image-rendering:pixelated]" style={{ backgroundImage: `url(/mundo/barcos/${boat}.png)`, backgroundSize: `${count * 100}% 100%`, backgroundPosition: count > 1 ? `${((frames?.[direction] ?? 0) / (count - 1)) * 100}% 0` : undefined, transform: direction === 2 ? "scaleX(-1)" : undefined }} />
+      {(label || mine) && <span className="absolute bottom-full left-1/2 flex -translate-x-1/2 flex-col items-center gap-0.5 whitespace-nowrap text-[10px] font-bold">{mine && <span className="rounded bg-emerald-300 px-1.5 text-slate-950">{mine}</span>}{label && <span className="rounded bg-cyan-950/90 px-1.5 py-0.5 text-cyan-100">{label}</span>}</span>}
+    </div>
+  );
+}
+
 type Props = {
   save: Save; now: number; means: Means; plan: Pick<Plan, "points" | "blocked"> | null; selectedId: string; travelers: Traveler[];
-  me: { name: string; trainer: Trainer; x: number; y: number; direction: 0 | 1 | 2 | 3; moving: boolean };
+  me: { name: string; trainer: Trainer; x: number; y: number; direction: 0 | 1 | 2 | 3; moving: boolean; by?: Leg["by"]; line?: string; aboard: boolean }; // `aboard`: dentro de um barco, que é desenhado no lugar
+  challenger: Npc | null; // quem parou o jogador na estrada
   focus: { id: string; at: number; mark?: boolean } | null; // `mark` pisca o local; pedido para levar a câmera até um local
   spotId: string | null; onSpot: (spot: Pick<Spot, "id" | "place">) => void; onPlace: (id: string) => void; onGroup: (ids: string[]) => void; children?: ReactNode;
 };
 
-export function MapView({ save, now, means, plan, selectedId, travelers, me, focus, spotId, onSpot, onPlace, onGroup, children }: Props) {
+export function MapView({ save, now, means, plan, selectedId, travelers, me, challenger, focus, spotId, onSpot, onPlace, onGroup, children }: Props) {
   const frame = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const dragged = useRef(0);
@@ -255,9 +269,28 @@ export function MapView({ save, now, means, plan, selectedId, travelers, me, foc
         );
       })}
 
-      {visible(mine) && (
+      {boatsNow(region, now).map(({ line, x, y, direction, sailing, to, left }) => {
+        const at = screen(x, y), own = me.line === line.id;
+        if (!line.via.every((id) => isRevealed(id, badges)) || !visible(at, 160)) return null;
+        return <Vessel key={line.id} boat={line.boat} at={at} tile={TILE * view.zoom} direction={direction} mine={own ? me.name : undefined} label={view.zoom >= 0.35 ? `${line.name}: ${sailing ? "chega" : "sai"} ${sailing ? "a" : "para"} ${nameOf(to)} em ${Math.max(1, Math.ceil(left))} min` : undefined} />;
+      })}
+      {PORTS.flatMap((port) => Object.entries(port.ship?.docks ?? {}).map(([place, [x, y, out]]) => {
+        const seen = regionOf(place) === region && isRevealed(place, badges) ? shipAt(port, place, now) : null, at = seen && screen(x + seen.away * 14 * out, y + seen.away * 5);
+        return seen && at && visible(at, 200) && <Vessel key={port.name + place} boat="ss-anne" at={at} tile={TILE * view.zoom} direction={seen.leaving === (out > 0) ? 2 : 1} faded={seen.away} label={view.zoom >= 0.35 ? port.name : undefined} />;
+      }))}
+
+      {challenger && visible(mine) && (
+        <div style={{ left: mine.left + actor * 0.55, top: mine.top, zIndex: 3 }} className="pointer-events-none absolute -translate-x-1/2 -translate-y-[88%]">
+          <span className="absolute bottom-full left-1/2 grid h-6 w-6 -translate-x-1/2 place-items-center rounded-full border-2 border-slate-950 bg-white text-base font-black leading-none text-red-600 motion-safe:animate-bounce">!</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={lookUrl(trainerSpot(challenger.id)?.look ?? "man")} alt={challenger.name} style={{ height: actor * 0.62 }} className="max-w-none drop-shadow [image-rendering:pixelated]" />
+        </div>
+      )}
+
+      {visible(mine) && !me.aboard && (
         <div style={{ ...mine, width: actor, height: actor, zIndex: 3 }} className="pointer-events-none absolute -translate-x-1/2 -translate-y-[78%]">
-          <TrainerCanvas trainer={me.trainer} direction={me.direction} animated={me.moving} label={`Você, ${me.name}`} className="h-full w-full" />
+          {me.by === "surf" && <span aria-hidden className="absolute bottom-0 left-1/2 h-1/2 w-1/2 -translate-x-1/2 [image-rendering:pixelated]" style={{ backgroundImage: "url(/mundo/barcos/surf.png)", backgroundSize: "600% 100%", backgroundPosition: `${[0, 4, 4, 2][me.direction] * 20}% 0`, transform: me.direction === 2 ? "translateX(-50%) scaleX(-1)" : undefined }} />}
+          <TrainerCanvas trainer={me.trainer} view={me.by === "bike" ? "k" : "w"} direction={me.direction} animated={me.moving && me.by !== "surf"} label={`Você, ${me.name}`} className="h-full w-full" />
           <span className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap rounded bg-emerald-300 px-1.5 text-[10px] font-bold text-slate-950">{me.name}</span>
         </div>
       )}

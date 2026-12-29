@@ -18,15 +18,14 @@ export type Rule =
   | { kind: "rounds"; max: number }
   | { kind: "survivors"; min: number };
 
-export type Npc = { id: string; place: string; name: string; intro: string; team: number[]; tier: "easy" | "hard" | "leader"; coins: number; rules?: Rule[]; intercepts?: boolean };
+export type Npc = { id: string; place: string; name: string; intro: string; team: number[]; tier: "easy" | "hard" | "leader"; coins: number; rules?: Rule[]; intercepts?: boolean; road?: boolean }; // `road`: desafiante comum de rota
 export type Gym = Npc & { tier: "leader"; type: string; rules: Rule[] };
 
 export const npc = (place: string, name: string, team: number[], intro: string, extra: Partial<Npc> = {}): Npc => ({ id: `${place}:${name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]+/g, "-")}`, place, name, team, intro, tier: "easy", coins: 60 + team.length * 20, intercepts: true, ...extra });
 
-/** `soon`: o que ainda vai abrir no local. */
-export type Place = { center?: boolean; market?: ItemId[]; keys?: Key[]; soon?: string };
+export type Place = { center?: boolean; market?: ItemId[]; keys?: Key[] };
 
-/** Passa quem tiver o item-chave, ou um mascote de um dos tipos no time, ou embarcar no horário do barco. */
+/** Passa quem tiver o item-chave, ou um mascote de um dos tipos no time, ou pegar o barco. */
 export type Lock = { reason: string; key?: Key; types?: string[]; boat?: boolean };
 export const lock = (edges: string[], value: Lock) => edges.map((id) => [id, value] as const);
 

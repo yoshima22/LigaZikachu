@@ -17,3 +17,6 @@ export const plural = (amount: number, one: string, many: string) => `${amount} 
 export function PlaceLink({ id, label, onLocate }: { id: string; label?: string; onLocate: (id: string) => void }) {
   return <button type="button" onClick={() => onLocate(id)} title={`Mostrar ${nameOf(id)} no mapa`} className="inline font-semibold text-cyan-200 underline underline-offset-2 hover:text-cyan-100"><MapPin size={12} className="mr-0.5 inline" aria-hidden />{label ?? nameOf(id)}</button>;
 }
+
+const CLOCK = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+export const clock = (time: number) => CLOCK.format(Math.round(time / 60_000) * 60_000);

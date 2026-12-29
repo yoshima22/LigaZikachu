@@ -261,6 +261,7 @@ export function LeagueBattleReplayModal({
   arenaTv,
   defaultSpeed = 1,
   resultNote,
+  unfinished = false,
 }: {
   playerAName: string;
   playerBName: string;
@@ -288,6 +289,8 @@ export function LeagueBattleReplayModal({
   defaultSpeed?: 1 | 2 | 4;
   /** Explicação de como o resultado foi decidido (mostrada ao fim do replay). */
   resultNote?: string;
+  /** Luta interrompida de propósito: sem `winnerId`, não anuncia vencedor. */
+  unfinished?: boolean;
 }) {
   const [mode, setMode] = useState<ReplayStyle>(() => defaultStyle ?? preferredReplayStyle());
   const canModern = towerReplayCanUseModern(replay.length, lineupA.length, lineupB.length, reserveLineupA.length);
@@ -380,6 +383,7 @@ export function LeagueBattleReplayModal({
   const resultText = isDraw ? "Empate!"
     : winnerId === playerAId ? `${playerAName} venceu!`
     : winnerId ? `${playerBName} venceu!`
+    : unfinished ? "Fim dos turnos."
     : aliveA > aliveB ? `${playerAName} venceu!` : aliveB > aliveA ? `${playerBName} venceu!` : "Empate!";
 
   const resolvedActorName = current ? resolveName(current.actorName, current.actorPokemonId) : "";

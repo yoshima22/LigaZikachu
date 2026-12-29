@@ -367,17 +367,30 @@ async function art() {
 const LOOKS = "youngster lass bug_catcher hiker policeman man boy little_boy little_girl woman_1 woman_2 woman_3 old_man_1 old_man_2 old_woman fat_man balding_man scientist rocket_m sailor fisher biker rocker beauty camper picnicker poke_maniac black_belt crush_girl swimmer_m_water swimmer_f_water cooltrainer_m cooltrainer_f worker_m nurse clerk prof_oak daisy mom bill mr_fuji captain gentleman blue lance channeler gym_guy".split(" ");
 // Moradores que só existem nos outros dois projetos.
 const GUESTS = { [REGIONS.hoenn.src]: ["prof_birch", "steven", "wally", "scott"], [REGIONS.johto.src]: ["prof_elm", "kurt", "eusine", "sage", "kimono_girl", "red/red_normal"] };
+// Desafiantes de rota que só existem em Hoenn (src/world-data/<região>/life.json).
+GUESTS[REGIONS.hoenn.src].push(..."rich_boy tuber_f tuber_m psychic_m hex_maniac ninja_boy pokefan_m pokefan_f running_triathlete_m running_triathlete_f cycling_triathlete_m cycling_triathlete_f reporter_f cameraman team_aqua/aqua_member_m team_aqua/aqua_member_f team_magma/magma_member_m team_magma/magma_member_f".split(" "));
+// Ícones: nosso id do item (src/lib/world-map/content.ts) -> nome no PokeAPI.
+const ICONS = Object.fromEntries("pokebola:poke-ball grandebola:great-ball ultrabola:ultra-ball masterbola:master-ball redebola:net-ball mergulhobola:dive-ball ninhobola:nest-ball timerbola:timer-ball pocao:potion superpocao:super-potion hiperpocao:hyper-potion pocaomax:max-potion restauradora:full-restore aguafresca:fresh-water limonada:lemonade leite:moomoo-milk reviver:revive revivermax:max-revive orvalho:big-root cinza:sacred-ash antidoto:antidote curaqueimadura:burn-heal curaparalisia:paralyze-heal despertar:awakening descongelante:ice-heal curatotal:full-heal lanche:sitrus-berry marmita:leftovers repelente:repel repelentemax:max-repel corda:escape-rope apito:gb-sounds mel:honey lanterna:light-ball facao:hm01 flauta:poke-flute cha:tea regador:squirt-bottle casaco:heat-rock picareta:hard-stone oculos:go-goggles detector:devon-scope bicicleta:bicycle guia:old-sea-map radar:poke-radar passe:contest-pass mochilao:explorer-kit prancha:mystic-water".split(" ").map((pair) => pair.split(":")));
+const BALLS = { pokebola: "poke", grandebola: "great", ultrabola: "ultra", masterbola: "master", redebola: "net", mergulhobola: "dive", ninhobola: "nest", timerbola: "timer" };
+const BOATS = { seagallop: [FIRERED, "misc/seagallop"], "ss-anne": [FIRERED, "misc/ss_anne"], surf: [FIRERED, "misc/surf_blob"], "ss-tidal": [REGIONS.hoenn.src, "misc/ss_tidal"], briney: [REGIONS.hoenn.src, "misc/mr_brineys_boat"] };
 const LEADERS = "brock misty surge erika koga sabrina blaine giovanni falkner bugsy whitney morty chuck jasmine pryce clair roxanne brawly wattson flannery norman winona tateliza juan".split(" "); // na ordem das insígnias
 const SHOWDOWN = "https://play.pokemonshowdown.com/sprites/trainers/";
-await Promise.all(["gente", "lideres", "insignias"].map((folder) => mkdir(`public/mundo/${folder}`, { recursive: true })));
-const download = async (url) => { const response = await fetch(url, { signal: AbortSignal.timeout(20_000) }); assert(response.ok, `${response.status} ${url}`); return Buffer.from(await response.arrayBuffer()); };
+await Promise.all(["gente", "lideres", "insignias", "itens", "bolas", "barcos"].map((folder) => mkdir(`public/mundo/${folder}`, { recursive: true })));
+const download = async (url, tries = 4) => { const response = await fetch(url, { signal: AbortSignal.timeout(20_000) }); if (response.status === 429 && tries) { await new Promise((done) => setTimeout(done, 3000)); return download(url, tries - 1); } assert(response.ok, `${response.status} ${url}`); return Buffer.from(await response.arrayBuffer()); };
 await Promise.all([
   ...[...LOOKS.map((look) => [look, FIRERED]), ...Object.entries(GUESTS).flatMap(([src, looks]) => looks.map((look) => [look, src]))].map(async ([look, src]) => { // só o quadro parado de frente
     const sheet = sharp(await get(`graphics/object_events/pics/people/${look}.png`, src)), { height } = await sheet.metadata();
-    const { data, info } = await sheet.extract({ left: 0, top: 0, width: look === "biker" ? 32 : 16, height }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const { data, info } = await sheet.extract({ left: 0, top: 0, width: /biker|cycling/.test(look) ? 32 : 16, height }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     // Nos outros projetos a cor de fundo vem pintada: é a do primeiro pixel.
     if (src !== FIRERED && data[3]) { const back = data.readUIntBE(0, 3); for (let i = 0; i < data.length; i += 4) if (data.readUIntBE(i, 3) === back) data[i + 3] = 0; }
-    await sharp(data, { raw: info }).png().toFile(`public/mundo/gente/${look.split("/")[0]}.png`);
+    await sharp(data, { raw: info }).png().toFile(`public/mundo/gente/${look.startsWith("team_") ? look.split("/")[1] : look.split("/")[0]}.png`);
+  }),
+  ...Object.entries(ICONS).map(async ([id, name]) => writeFile(`public/mundo/itens/${id}.png`, await download(`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${name}.png`))),
+  // Bolas em três quadros (fechada, abrindo, aberta) e barcos, sem a cor de fundo.
+  ...[...Object.entries(BALLS).map(([id, name]) => [`bolas/${id}`, REGIONS.hoenn.src, `balls/${name}`]), ...Object.entries(BOATS).map(([id, [src, name]]) => [`barcos/${id}`, src, `object_events/pics/${name}`])].map(async ([to, src, name]) => {
+    const { data, info } = await sharp(await get(`graphics/${name}.png`, src)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    if (data[3]) { const back = data.readUIntBE(0, 3); for (let i = 0; i < data.length; i += 4) if (data.readUIntBE(i, 3) === back) data[i + 3] = 0; }
+    await sharp(data, { raw: info }).png().toFile(`public/mundo/${to}.png`);
   }),
   // Mesma origem dos líderes da raid de Johto (scripts/upload-johto-leaders.ts).
   ...LEADERS.filter((id) => id !== "tateliza").map(async (id) => writeFile(`public/mundo/lideres/${id}.png`, await download(`${SHOWDOWN}${id === "surge" ? "ltsurge" : id}.png`))),

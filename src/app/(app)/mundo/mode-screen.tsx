@@ -23,7 +23,7 @@ export function ModeScreen({ counts, onChoose }: { counts: Record<VariantId, num
               <div className="space-y-3 p-5 pt-2 text-sm text-slate-300">
                 <h3 className="flex items-center gap-2 text-2xl font-black text-white"><Icon size={22} className="text-cyan-300" /> {name}</h3>
                 <p>{text}</p>
-                <p className="text-xs text-slate-400">{counts[id] ? `Você tem ${plural(counts[id], "mascote que pode", "mascotes que podem")} entrar, além do inicial.` : "Você ainda não tem mascotes para este modo. O inicial vai com você."}</p>
+                <p className="text-xs text-slate-400">{counts[id] ? `${plural(counts[id], "mascote seu pode", "mascotes seus podem")} aparecer pelo caminho para ser capturado.` : "Você ainda não tem mascotes para este modo. No teste, os de exemplo aparecem no lugar."}</p>
                 <button type="button" className={`${MAIN_BUTTON} w-full`} onClick={() => onChoose(id)}>Jogar no {name}</button>
               </div>
             </article>
