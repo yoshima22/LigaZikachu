@@ -1,5 +1,6 @@
 "use client";
 
+import { SeasonTag } from "@/components/season-tag";
 import Link from "next/link";
 import { Coins, Crown, Heart, MessageSquare, Clock, Gavel, Handshake } from "lucide-react";
 import { getMascotRarity, getShinySprite, getSpriteUrl, RARITY_COLOR, RARITY_LABEL } from "@/lib/mascot-data";
@@ -187,12 +188,16 @@ export function BazarListingCard({ listing }: { listing: Listing }) {
             onError={e => { (e.target as HTMLImageElement).style.display = "none"; }}
           />
         ) : (payload.itemType as string)?.startsWith("EGG_") || ["COMMON","RARE","SPECIAL","EVENT","LAB","CELESTIAL"].includes(payload.itemType as string) ? (
-          // eslint-disable-next-line @next/next/no-img-element
+          <>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={eggImageUrl(payload.itemType as string)}
             alt={(payload.displayName as string) ?? "Ovo"}
             className="h-20 object-contain"
           />
+          {/* Anúncio sem eggSeason é anterior à coluna: ovo da T1. */}
+          <SeasonTag season={payload.eggSeason as number | undefined} className="absolute bottom-1 left-1" />
+          </>
         ) : (
           <span className="text-5xl">
             {getShopItemEmoji(payload.itemType as string)}

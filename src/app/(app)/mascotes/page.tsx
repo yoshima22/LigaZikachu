@@ -124,14 +124,14 @@ async function fetchMascotPageData(playerId: string) {
     }),
     prisma.mascotEgg.findMany({
       where: { playerId, incubation: null, NOT: { origin: { startsWith: "bazar:" } } },
-      select: { id: true, type: true, obtainedAt: true, origin: true, hatchRarityBonusPct: true, accountBound: true },
+      select: { id: true, type: true, obtainedAt: true, origin: true, hatchRarityBonusPct: true, accountBound: true, season: true },
       orderBy: { obtainedAt: "asc" }
     }),
     prisma.mascotIncubator.findUnique({
       where: { playerId },
       select: {
         id: true, startedAt: true, finishAt: true, hatched: true,
-        egg: { select: { type: true, origin: true, hatchRarityBonusPct: true } }
+        egg: { select: { type: true, origin: true, hatchRarityBonusPct: true, season: true } }
       },
     }),
     prisma.mascotFoodItem.findMany({
@@ -741,11 +741,12 @@ export default async function MascotesPage() {
           eggType: incubator.egg.type,
           eggOrigin: incubator.egg.origin ?? undefined,
           hatchRarityBonusPct: incubator.egg.hatchRarityBonusPct,
+          season: incubator.egg.season,
           startedAt: incubator.startedAt,
           finishAt: incubator.finishAt,
           hatched: incubator.hatched,
         } : null}
-        eggs={eggs.map(e => ({ id: e.id, type: e.type, obtainedAt: e.obtainedAt, origin: e.origin, hatchRarityBonusPct: e.hatchRarityBonusPct, accountBound: e.accountBound }))}
+        eggs={eggs.map(e => ({ id: e.id, type: e.type, obtainedAt: e.obtainedAt, origin: e.origin, hatchRarityBonusPct: e.hatchRarityBonusPct, accountBound: e.accountBound, season: e.season }))}
         canSkipIncubation={admin}
         eggImages={eggImageByType}
         eventRarityBonusPct={eventRarityBonusPct}

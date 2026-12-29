@@ -481,7 +481,7 @@ export async function POST(request: Request) {
       const eggMap = new Map<string, string>();
       for (const egg of eggs) {
         const created = await tx.mascotEgg.create({
-          data: { playerId: player.id, type: egg.type, obtainedAt: egg.obtainedAt, origin: egg.origin }
+          data: { playerId: player.id, type: egg.type, obtainedAt: egg.obtainedAt, origin: egg.origin, season: egg.season }
         });
         eggMap.set(egg.id, created.id);
       }

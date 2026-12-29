@@ -3,6 +3,7 @@ export type DirectOfferItemIdentity = {
   mascotId?: string;
   shopItemId?: string;
   eggBonusPct?: number;
+  eggSeason?: number;
 };
 
 export type DirectInventoryOffer = DirectOfferItemIdentity & {
@@ -18,7 +19,7 @@ export type DirectInventoryOffer = DirectOfferItemIdentity & {
 export function directOfferItemKey(item: DirectOfferItemIdentity): string {
   if (item.mascotId) return `mascot:${item.mascotId}`;
   if (item.shopItemId) return `shop:${item.shopItemId}`;
-  if (item.eggBonusPct !== undefined) return `egg:${item.type}#${item.eggBonusPct}`;
+  if (item.eggBonusPct !== undefined) return `egg:${item.type}#${item.eggBonusPct}#T${item.eggSeason ?? 1}`;
   return `type:${item.type}`;
 }
 

@@ -125,7 +125,7 @@ async function JogosTab({ playerId, platformAdmin, balance }: { playerId: string
           // Bônus maior primeiro dentro de cada raridade, para o jogador ver logo os
           // ovos "aumentados" e evitar consumi-los sem querer.
           orderBy: [{ type: "asc" }, { hatchRarityBonusPct: "desc" }, { obtainedAt: "asc" }],
-          select: { id: true, type: true, hatchRarityBonusPct: true, obtainedAt: true, origin: true },
+          select: { id: true, type: true, hatchRarityBonusPct: true, season: true, obtainedAt: true, origin: true },
         })
       : [],
     getCurrentMiauvadaoConfig(),
@@ -134,6 +134,7 @@ async function JogosTab({ playerId, platformAdmin, balance }: { playerId: string
     id: egg.id,
     type: egg.type as MiauvadaoFusionEggType,
     hatchRarityBonusPct: egg.hatchRarityBonusPct,
+    season: egg.season,
     obtainedAt: egg.obtainedAt.toISOString(),
     origin: egg.origin,
   }));

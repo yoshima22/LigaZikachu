@@ -1,5 +1,6 @@
 "use client";
 
+import { SeasonTag } from "@/components/season-tag";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -213,6 +214,7 @@ function EggFusionGame({
                 <span className="flex items-center gap-1.5">
                   <span>{RARITY_EMOJI[egg.type]}</span>
                   <span className="text-xs font-bold text-slate-100">{LABELS[egg.type]}</span>
+                  <SeasonTag season={egg.season} />
                   {augmented && (
                     <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-black text-amber-300">★ +{egg.hatchRarityBonusPct}% raridade</span>
                   )}
@@ -239,6 +241,7 @@ function EggFusionGame({
                 className="flex items-center gap-1.5 rounded-lg border border-[#FFCB05]/50 bg-[#FFCB05]/10 px-2 py-1 text-[11px] text-slate-100 hover:bg-[#FFCB05]/20">
                 <span>{RARITY_EMOJI[egg.type]}</span>
                 <span className="font-semibold">{LABELS[egg.type]}</span>
+                <SeasonTag season={egg.season} />
                 {egg.hatchRarityBonusPct > 0 && <span className="text-[9px] font-black text-amber-300">★+{egg.hatchRarityBonusPct}%</span>}
                 <span className="text-slate-400">✕</span>
               </button>

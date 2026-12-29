@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef, useTransition } from "react";
+import { SeasonTag } from "@/components/season-tag";
 import { useTimerExpiry } from "@/hooks/use-timer-expiry";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
@@ -27,12 +28,13 @@ interface IncubatorData {
   eggType: string;
   eggOrigin?: string;
   hatchRarityBonusPct?: number;
+  season: number;
   startedAt: Date;
   finishAt: Date;
   hatched: boolean;
 }
 
-interface EggItem { id: string; type: string; obtainedAt: Date | string; origin: string | null; hatchRarityBonusPct?: number; accountBound?: boolean }
+interface EggItem { id: string; type: string; obtainedAt: Date | string; origin: string | null; hatchRarityBonusPct?: number; accountBound?: boolean; season: number }
 
 function eggObtainedAtMs(value: Date | string): number {
   const timestamp = value instanceof Date ? value.getTime() : Date.parse(value);
@@ -901,6 +903,7 @@ export function IncubatorPanel({ incubator, eggs, canSkipIncubation = false, onH
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={resolveEggImg(incubator.eggType)} alt={EGG_LABEL[incubator.eggType]} className="h-full w-full object-contain drop-shadow-[0_0_14px_rgba(255,203,5,0.28)]" />
               </div>
+              <SeasonTag season={incubator.season} className="absolute -bottom-1 -left-1" />
               {isReady && <div className="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-green-400 animate-ping" />}
             </div>
             <div className="text-center">
@@ -992,9 +995,10 @@ export function IncubatorPanel({ incubator, eggs, canSkipIncubation = false, onH
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {visibleEggs.map(egg => (
               <div key={egg.id} className={`flex items-center gap-3 rounded-xl border-2 p-3 ${EGG_COLORS[egg.type]}`}>
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-950/40 p-1">
+                <span className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-slate-950/40 p-1">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={resolveEggImg(egg.type)} alt={EGG_LABEL[egg.type]} className="h-full w-full object-contain" />
+                  <SeasonTag season={egg.season} className="absolute -bottom-1 -left-1" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-white">{getEggLabel(egg.type, egg.origin ?? undefined)}</p>

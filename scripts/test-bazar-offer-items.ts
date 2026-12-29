@@ -30,3 +30,9 @@ assert.equal(reservedRareFeather.shopItemId, "rare-feather");
 assert.equal(reservedRareFeather.displayName, "Pena Arco-Íris Rara");
 
 console.log("bazar direct-offer item selection: ok");
+
+// Ovos iguais de temporadas diferentes são itens distintos.
+assert.notEqual(
+  directOfferItemKey({ type: "RARE", eggBonusPct: 0, eggSeason: 1 }),
+  directOfferItemKey({ type: "RARE", eggBonusPct: 0, eggSeason: 2 }),
+);

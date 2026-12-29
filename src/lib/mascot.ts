@@ -273,6 +273,7 @@ export async function hatchEgg(playerId: string, forcedPokemonId?: number, force
         pokemonId,
         ...(await getSpeciesSnapshot(pokemonId, tx)),
         hatchedPokemonId: pokemonId,
+        season: incubator.egg.season,
         personality,
         isShiny,
         hatchedFromEggType: incubator.egg.type,

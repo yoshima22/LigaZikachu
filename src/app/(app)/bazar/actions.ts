@@ -93,6 +93,8 @@ export type ProposalOfferItem = {
   escrowed?: boolean;
   /** Bônus de raridade do ovo escolhido (pontos %). Diferencia ovos do mesmo tipo. */
   eggBonusPct?: number;
+  /** Temporada do ovo escolhido. */
+  eggSeason?: number;
 };
 
 type DirectNegotiationState = {
@@ -181,8 +183,8 @@ function eggBonusSuffix(bonusPct?: number | null) {
 }
 
 /** Nome do ovo já com o marcador de bônus de raridade, quando houver. */
-function eggDisplayName(itemType: string, bonusPct?: number | null) {
-  return `${canonicalBazarItemName(itemType)}${eggBonusSuffix(bonusPct)}`;
+function eggDisplayName(itemType: string, bonusPct: number | null, season: number) {
+  return `${canonicalBazarItemName(itemType)} T${season}${eggBonusSuffix(bonusPct)}`;
 }
 
 function fullMascotPayloadName(payload: Record<string, unknown>) {
@@ -850,6 +852,8 @@ export interface CreateListingInput {
   imageUrl?: string;     // Imagem real do shop
   /** Bônus de raridade do ovo escolhido (pontos %). Escolhe exatamente qual ovo anunciar. */
   eggBonusPct?: number;
+  /** Temporada do ovo escolhido. */
+  eggSeason?: number;
   quantity?: number;
   displayName?: string;
   premium?: boolean;
@@ -995,6 +999,7 @@ export async function createListing(input: CreateListingInput): Promise<{ error?
           // bônus de raridade). Ovos do mesmo tipo com bônus diferente são
           // distintos; filtramos pelo bônus escolhido quando informado.
           const bonusPct = typeof input.eggBonusPct === "number" ? input.eggBonusPct : null;
+          const season = typeof input.eggSeason === "number" ? input.eggSeason : null;
           const eggs = await tx.mascotEgg.findMany({
             where: {
               playerId: player.id,
@@ -1002,7 +1007,7 @@ export async function createListing(input: CreateListingInput): Promise<{ error?
               incubation: null,
               accountBound: false,
               NOT: { origin: { startsWith: "bazar:" } },
-              ...(bonusPct !== null ? { hatchRarityBonusPct: bonusPct } : {}),
+              ...(bonusPct !== null ? { hatchRarityBonusPct: bonusPct } : {}), ...(season !== null ? { season } : {}),
             },
             orderBy: { hatchRarityBonusPct: "desc" },
           });
@@ -1013,7 +1018,8 @@ export async function createListing(input: CreateListingInput): Promise<{ error?
           // Captura a origem real antes de sobrescrever para "bazar:" (senão se perde).
           const origins = [...new Set(escrowedEggs.map(e => e.origin).filter(Boolean))];
           const escrowBonus = bonusPct !== null ? bonusPct : escrowedEggs[0]?.hatchRarityBonusPct ?? 0;
-          canonicalDisplayName = eggDisplayName(input.itemType, escrowBonus);
+          const escrowSeason = Math.min(...escrowedEggs.map(e => e.season));
+          canonicalDisplayName = eggDisplayName(input.itemType, escrowBonus, escrowSeason);
           // Guardar IDs, origem e bônus dos ovos no payload (devolução e exibição).
           await tx.mascotEgg.updateMany({
             where: { id: { in: toRemove } },
@@ -1024,6 +1030,7 @@ export async function createListing(input: CreateListingInput): Promise<{ error?
             escrowed_egg_ids: toRemove,
             eggType: input.itemType,
             eggBonusPct: escrowBonus,
+            eggSeason: escrowSeason,
             // Só registra origem única quando todos os ovos compartilham a mesma.
             eggOrigin: origins.length === 1 ? origins[0] : null,
           };
@@ -2425,7 +2432,7 @@ export async function fuseMiauvadaoEggsAction(eggIds: string[]): Promise<{
   lootBonusPct?: number;
   newVaultBalance?: number;
   newPlayerBalance?: number;
-  newEgg?: { id: string; type: MiauvadaoFusionEggType; hatchRarityBonusPct: number };
+  newEgg?: { id: string; type: MiauvadaoFusionEggType; hatchRarityBonusPct: number; season: number };
 }> {
   try {
     const user = await getSessionUser();
@@ -2458,7 +2465,7 @@ export async function fuseMiauvadaoEggsAction(eggIds: string[]): Promise<{
           accountBound: false,
           NOT: { origin: { startsWith: "bazar:" } },
         },
-        select: { id: true, type: true },
+        select: { id: true, type: true, season: true },
       });
       if (eggs.length !== 3) {
         throw new Error("Um ou mais ovos selecionados não estão mais disponíveis. Atualize a página e tente novamente.");
@@ -2478,7 +2485,7 @@ export async function fuseMiauvadaoEggsAction(eggIds: string[]): Promise<{
         amount: -MIAUVADAO_EGG_FUSION_PLAYER_COST,
         description: "Uso da Máquina de Fusão de Ovos do Miauvadão",
       });
-      let newEgg: { id: string; type: MiauvadaoFusionEggType; hatchRarityBonusPct: number } | undefined;
+      let newEgg: { id: string; type: MiauvadaoFusionEggType; hatchRarityBonusPct: number; season: number } | undefined;
       if (result !== "BROKEN") {
         const created = await tx.mascotEgg.create({
           data: {
@@ -2486,12 +2493,14 @@ export async function fuseMiauvadaoEggsAction(eggIds: string[]): Promise<{
             type: result as EggType,
             origin: "Miauvadão: Fusão de Ovos",
             hatchRarityBonusPct: lootBonusPct,
+            // Vale a temporada mais antiga: fundir não transforma ovo T1 em T2.
+            season: Math.min(...eggs.map((egg) => egg.season)),
           },
-          select: { id: true, type: true, hatchRarityBonusPct: true },
+          select: { id: true, type: true, hatchRarityBonusPct: true, season: true },
         });
         // Só devolvemos para a UI da máquina os ovos que ela lista (LAB não entra).
         if ((MIAUVADAO_FUSION_EGG_TYPES as readonly string[]).includes(created.type)) {
-          newEgg = { id: created.id, type: created.type as MiauvadaoFusionEggType, hatchRarityBonusPct: created.hatchRarityBonusPct };
+          newEgg = { id: created.id, type: created.type as MiauvadaoFusionEggType, hatchRarityBonusPct: created.hatchRarityBonusPct, season: created.season };
         }
       }
       const updatedConfig = await tx.miauvadaoConfig.update({
@@ -3404,6 +3413,7 @@ async function _reserveProposalOffers(tx: TxClient, playerId: string, items: Pro
     if (!item.mascotId && isEggOfferType(item.type)) {
       // Ovo escolhido exatamente (tipo + bônus de raridade), igual ao anúncio.
       const bonusPct = typeof item.eggBonusPct === "number" ? item.eggBonusPct : null;
+      const season = typeof item.eggSeason === "number" ? item.eggSeason : null;
       const eggs = await tx.mascotEgg.findMany({
         where: {
           playerId,
@@ -3411,9 +3421,9 @@ async function _reserveProposalOffers(tx: TxClient, playerId: string, items: Pro
           incubation: null,
           accountBound: false,
           NOT: { origin: { startsWith: "bazar:" } },
-          ...(bonusPct !== null ? { hatchRarityBonusPct: bonusPct } : {}),
+          ...(bonusPct !== null ? { hatchRarityBonusPct: bonusPct } : {}), ...(season !== null ? { season } : {}),
         },
-        select: { id: true, hatchRarityBonusPct: true },
+        select: { id: true, hatchRarityBonusPct: true, season: true },
         orderBy: { hatchRarityBonusPct: "desc" },
         take: quantity,
       });
@@ -3422,6 +3432,7 @@ async function _reserveProposalOffers(tx: TxClient, playerId: string, items: Pro
       }
       const eggIds = eggs.map((egg) => egg.id);
       const escrowBonus = bonusPct !== null ? bonusPct : eggs[0]?.hatchRarityBonusPct ?? 0;
+      const escrowSeason = Math.min(...eggs.map((egg) => egg.season));
       await tx.mascotEgg.updateMany({
         where: { id: { in: eggIds }, playerId },
         // Mantém o ovo no escrow do Bazar e usa o mesmo prefixo que todas as
@@ -3433,7 +3444,8 @@ async function _reserveProposalOffers(tx: TxClient, playerId: string, items: Pro
         escrowed: true,
         escrowed_egg_ids: eggIds,
         eggBonusPct: escrowBonus,
-        displayName: eggDisplayName(item.type, escrowBonus),
+        eggSeason: escrowSeason,
+        displayName: eggDisplayName(item.type, escrowBonus, escrowSeason),
       });
       continue;
     }
@@ -4095,6 +4107,8 @@ export interface CreateAuctionInput {
   shopItemId?: string;
   imageUrl?: string;
   eggBonusPct?: number;
+  /** Temporada do ovo escolhido. */
+  eggSeason?: number;
   quantity?: number;
   displayName?: string;
   premium?: boolean; // leilão em destaque na vitrine premium do Miauvadão
@@ -4199,16 +4213,18 @@ export async function createAuctionListing(input: CreateAuctionInput): Promise<{
           await tx.mascotFoodItem.update({ where: { playerId_type: { playerId: player.id, type: input.itemType as "FOOD" | "SWEET" } }, data: { quantity: { decrement: qty } } });
         } else if (isEggOfferType(input.itemType)) {
           const bonusPct = typeof input.eggBonusPct === "number" ? input.eggBonusPct : null;
+          const season = typeof input.eggSeason === "number" ? input.eggSeason : null;
           const eggs = await tx.mascotEgg.findMany({
-            where: { playerId: player.id, type: input.itemType as never, incubation: null, accountBound: false, NOT: { origin: { startsWith: "bazar:" } }, ...(bonusPct !== null ? { hatchRarityBonusPct: bonusPct } : {}) },
+            where: { playerId: player.id, type: input.itemType as never, incubation: null, accountBound: false, NOT: { origin: { startsWith: "bazar:" } }, ...(bonusPct !== null ? { hatchRarityBonusPct: bonusPct } : {}), ...(season !== null ? { season } : {}) },
             orderBy: { hatchRarityBonusPct: "desc" },
           });
           if (eggs.length < qty) throw new Error("Ovos insuficientes para o ovo escolhido.");
           const escrowedEggs = eggs.slice(0, qty);
           const escrowBonus = bonusPct !== null ? bonusPct : escrowedEggs[0]?.hatchRarityBonusPct ?? 0;
+          const escrowSeason = Math.min(...escrowedEggs.map(e => e.season));
           await tx.mascotEgg.updateMany({ where: { id: { in: escrowedEggs.map(e => e.id) } }, data: { origin: `bazar:${player.id}` } });
-          payload = { ...payload, escrowed_egg_ids: escrowedEggs.map(e => e.id), eggType: input.itemType, eggBonusPct: escrowBonus };
-          canonicalDisplayName = eggDisplayName(input.itemType, escrowBonus);
+          payload = { ...payload, escrowed_egg_ids: escrowedEggs.map(e => e.id), eggType: input.itemType, eggBonusPct: escrowBonus, eggSeason: escrowSeason };
+          canonicalDisplayName = eggDisplayName(input.itemType, escrowBonus, escrowSeason);
         } else {
           const inv = input.shopItemId
             ? await tx.playerInventory.findUnique({ where: { playerId_itemId: { playerId: player.id, itemId: input.shopItemId } }, include: { item: { select: { id: true, name: true, type: true, imageUrl: true } } } })

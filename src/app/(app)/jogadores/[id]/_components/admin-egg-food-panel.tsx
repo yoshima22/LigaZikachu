@@ -1,5 +1,6 @@
 "use client";
 
+import { SeasonTag } from "@/components/season-tag";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -14,7 +15,7 @@ const EGG_TYPES = [
   { value: "LAB", label: "Laboratório" },
 ];
 
-type PlayerEgg = { id: string; type: string; obtainedAt: string; origin: string | null; hatchRarityBonusPct?: number };
+type PlayerEgg = { id: string; type: string; obtainedAt: string; origin: string | null; hatchRarityBonusPct?: number; season: number };
 type PlayerFood = { type: string; quantity: number };
 
 const GRANT_FOOD_TYPE = { food: "FOOD", sweet: "SWEET", rareSweet: "RARE_SWEET" } as const;
@@ -135,7 +136,7 @@ export function AdminEggFoodPanel({
             <div className="mt-1 max-h-40 overflow-y-auto space-y-1">
               {eggs.map(egg => (
                 <div key={egg.id} className="flex items-center justify-between rounded-lg bg-slate-900/40 px-2 py-1">
-                  <span className="text-[10px] text-slate-300">🥚 {EGG_TYPES.find(t => t.value === egg.type)?.label ?? egg.type} · {egg.origin ?? "?"}{egg.hatchRarityBonusPct ? ` · ★+${egg.hatchRarityBonusPct}%` : ""}</span>
+                  <span className="text-[10px] text-slate-300">🥚 {EGG_TYPES.find(t => t.value === egg.type)?.label ?? egg.type} <SeasonTag season={egg.season} /> · {egg.origin ?? "?"}{egg.hatchRarityBonusPct ? ` · ★+${egg.hatchRarityBonusPct}%` : ""}</span>
                   <button onClick={() => revokeEgg(egg.id)} disabled={pending}
                     className="text-[10px] text-red-400 hover:text-red-300 disabled:opacity-40">
                     <Minus size={10} className="inline" /> Remover

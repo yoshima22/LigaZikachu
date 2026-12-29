@@ -1,5 +1,6 @@
 "use client";
 
+import { SeasonTag } from "@/components/season-tag";
 import { MascotAbilityPanel } from "./mascot-ability-panel";
 import { criticalChance } from "@/lib/critical";
 import Link from "next/link";
@@ -1141,12 +1142,7 @@ export function MascotCard({ mascot, isAdmin = false, compactView = false, onRef
             <span className="absolute -top-1 -right-1 text-base leading-none select-none">
               {MOOD_EMOJI[mascot.mood] ?? "😐"}
             </span>
-            <span
-              className="absolute -bottom-1 -left-1 rounded-md border border-sky-400/40 bg-slate-950/90 px-1 py-px font-mono text-[9px] font-bold leading-none text-sky-300 select-none"
-              title={`Temporada ${mascot.season ?? 1}`}
-            >
-              T{mascot.season ?? 1}
-            </span>
+            <SeasonTag season={mascot.season} className="absolute -bottom-1 -left-1" />
           </div>
 
           <div className="min-w-0 flex-1 space-y-1">

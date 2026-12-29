@@ -1,5 +1,6 @@
 "use client";
 
+import { SeasonTag } from "@/components/season-tag";
 import { useState, useTransition, useEffect, useCallback, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { toast } from "sonner";
@@ -36,6 +37,7 @@ interface ProposalOfferedItem {
   escrowed_egg_ids?: string[];
   escrowed?: boolean;
   eggBonusPct?: number;
+  eggSeason?: number;
   diseasedAt?: string | Date | null;
   hatchedFromEggType?: string | null;
   hatchedFromEggOrigin?: string | null;
@@ -1329,7 +1331,7 @@ function offerItemKey(i: ProposalOfferedItem) {
 }
 
 interface InventoryData {
-  eggs: Array<{type: string; count: number; bonus: number}>;
+  eggs: Array<{type: string; count: number; bonus: number; season: number}>;
   foods: Array<{type: string; quantity: number}>;
   mascots: Array<{
     id: string;
@@ -1363,16 +1365,16 @@ function OfferItemsPicker({ onItemsChange, resetSignal = 0 }: { onItemsChange: (
   const loadInventory = useCallback(async () => {
     const res = await fetch("/api/bazar/inventory", { cache: "no-store" });
     if (res.ok) {
-      const data = await res.json() as { eggs?: Array<{type: string; hatchRarityBonusPct?: number}>; foods?: Array<{type: string; quantity: number}>; mascots?: InventoryData["mascots"]; inventoryItems?: InventoryShopItem[] };
-      const eggGroups: Record<string, { type: string; bonus: number; count: number }> = {};
+      const data = await res.json() as { eggs?: Array<{type: string; hatchRarityBonusPct?: number; season: number}>; foods?: Array<{type: string; quantity: number}>; mascots?: InventoryData["mascots"]; inventoryItems?: InventoryShopItem[] };
+      const eggGroups: Record<string, { type: string; bonus: number; season: number; count: number }> = {};
       for (const egg of (data.eggs ?? [])) {
         const bonus = egg.hatchRarityBonusPct ?? 0;
-        const key = `${egg.type}#${bonus}`;
-        if (!eggGroups[key]) eggGroups[key] = { type: egg.type, bonus, count: 0 };
+        const key = `${egg.type}#${bonus}#${egg.season}`;
+        if (!eggGroups[key]) eggGroups[key] = { type: egg.type, bonus, season: egg.season, count: 0 };
         eggGroups[key].count += 1;
       }
       setInventory({
-        eggs: Object.values(eggGroups).sort((a, b) => a.type.localeCompare(b.type) || b.bonus - a.bonus),
+        eggs: Object.values(eggGroups).sort((a, b) => a.type.localeCompare(b.type) || b.bonus - a.bonus || a.season - b.season),
         foods: data.foods ?? [],
         mascots: (data.mascots ?? []).filter(m => !m.bazarListed && !m.isEquipped && m.arenaState === "FREE"),
         inventoryItems: (data.inventoryItems ?? []).filter(i => TRADEABLE.has(i.type)),
@@ -1540,15 +1542,15 @@ function OfferItemsPicker({ onItemsChange, resetSignal = 0 }: { onItemsChange: (
               <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide px-1">🥚 Ovos</p>
               {visibleEggs.map(egg => {
                 const baseLabel = EGG_LABELS[egg.type] ?? egg.type;
-                const label = egg.bonus > 0 ? `${baseLabel} ★+${egg.bonus}% raridade` : baseLabel;
-                const key = `${egg.type}#${egg.bonus}`;
+                const label = `${baseLabel} T${egg.season}${egg.bonus > 0 ? ` ★+${egg.bonus}% raridade` : ""}`;
+                const key = directOfferItemKey({ type: egg.type, eggBonusPct: egg.bonus, eggSeason: egg.season });
                 const sel = selected.find(i => offerItemKey(i) === key && !i.mascotId);
                 return (
                   <div key={key} className="flex items-center gap-2">
                     <button type="button"
-                      onClick={() => toggleItem({ type: egg.type, quantity: 1, displayName: label, eggBonusPct: egg.bonus })}
+                      onClick={() => toggleItem({ type: egg.type, quantity: 1, displayName: label, eggBonusPct: egg.bonus, eggSeason: egg.season })}
                       className={`flex-1 text-left text-[11px] rounded-lg px-2 py-1 transition-colors ${sel ? "bg-[#FFCB05]/20 text-[#FFCB05]" : "text-slate-400 hover:bg-slate-800"}`}>
-                      🥚 {baseLabel}{egg.bonus > 0 && <span className="ml-1 text-amber-300 font-black">★+{egg.bonus}%</span>} ({egg.count})
+                      🥚 {baseLabel} <SeasonTag season={egg.season} />{egg.bonus > 0 && <span className="ml-1 text-amber-300 font-black">★+{egg.bonus}%</span>} ({egg.count})
                     </button>
                     {sel && (
                       <input type="number" min={1} max={egg.count} inputMode="numeric" pattern="[0-9]*"

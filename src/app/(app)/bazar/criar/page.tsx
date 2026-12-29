@@ -1,5 +1,6 @@
 "use client";
 
+import { SeasonTag } from "@/components/season-tag";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -33,7 +34,7 @@ interface InventoryData {
     statForce: number; statAgility: number; statCharisma: number;
     statInstinct: number; statVitality: number; battleWins: number;
   }>;
-  eggs: Array<{ id: string; type: string; hatchRarityBonusPct?: number; origin?: string | null }>;
+  eggs: Array<{ id: string; type: string; hatchRarityBonusPct?: number; season: number; origin?: string | null }>;
   foods: Array<{ type: string; quantity: number }>;
   inventoryItems: InventoryItem[];
   boundCount?: number;
@@ -73,7 +74,7 @@ function CreateListingForm() {
   const [auctionCurrency, setAuctionCurrency] = useState<"ZC" | "LC">("ZC");
   const [minBid, setMinBid] = useState("");
   const [selectedMascotId, setSelectedMascotId] = useState("");
-  const [selectedItem, setSelectedItem] = useState<{ type: string; shopItemId?: string; displayName: string; imageUrl?: string; maxQty: number; eggBonusPct?: number } | null>(null);
+  const [selectedItem, setSelectedItem] = useState<{ type: string; shopItemId?: string; displayName: string; imageUrl?: string; maxQty: number; eggBonusPct?: number; eggSeason?: number } | null>(null);
   const [itemQuantity, setItemQuantity] = useState(1);
   const [inventory, setInventory] = useState<InventoryData | null>(null);
   const [loadingInventory, setLoadingInventory] = useState(false);
@@ -120,7 +121,7 @@ function CreateListingForm() {
             mascotId: selectedMascot.id, pokemonId: selectedMascot.pokemonId, level: selectedMascot.level,
             personality: selectedMascot.personality, statForce: selectedMascot.statForce, statAgility: selectedMascot.statAgility,
             statCharisma: selectedMascot.statCharisma, statInstinct: selectedMascot.statInstinct, statVitality: selectedMascot.statVitality,
-          }] : selectedItem ? [{ type: selectedItem.type, quantity: itemQuantity, displayName: selectedItem.displayName, shopItemId: selectedItem.shopItemId, eggBonusPct: selectedItem.eggBonusPct }] : [];
+          }] : selectedItem ? [{ type: selectedItem.type, quantity: itemQuantity, displayName: selectedItem.displayName, shopItemId: selectedItem.shopItemId, eggBonusPct: selectedItem.eggBonusPct, eggSeason: selectedItem.eggSeason }] : [];
           const r = await createAuctionListing({
             category: "ITEM",
             minBidCoins: parseInt(minBid) || 0,
@@ -132,6 +133,7 @@ function CreateListingForm() {
             shopItemId: category === "ITEM" ? selectedItem?.shopItemId : undefined,
             imageUrl: category === "ITEM" ? selectedItem?.imageUrl : undefined,
             eggBonusPct: category === "ITEM" ? selectedItem?.eggBonusPct : undefined,
+            eggSeason: category === "ITEM" ? selectedItem?.eggSeason : undefined,
             quantity: category === "ITEM" ? itemQuantity : undefined,
             displayName: category === "ITEM" ? selectedItem?.displayName : undefined,
             premium,
@@ -156,6 +158,7 @@ function CreateListingForm() {
             shopItemId: category === "ITEM" ? selectedItem?.shopItemId : undefined,
             imageUrl: category === "ITEM" ? selectedItem?.imageUrl : undefined,
             eggBonusPct: category === "ITEM" ? selectedItem?.eggBonusPct : undefined,
+            eggSeason: category === "ITEM" ? selectedItem?.eggSeason : undefined,
             quantity: category === "ITEM" ? itemQuantity : undefined,
             displayName: category === "ITEM" ? selectedItem?.displayName : undefined,
             premium,
@@ -185,16 +188,16 @@ function CreateListingForm() {
 
   // Agrupa ovos por tipo + bônus de raridade, para que o jogador escolha
   // EXATAMENTE qual ovo anunciar (com chance aumentada ou sem nada).
-  const eggGroups: Array<{ type: string; bonus: number; count: number }> = inventory
+  const eggGroups: Array<{ type: string; bonus: number; season: number; count: number }> = inventory
     ? Object.values(
-        inventory.eggs.reduce<Record<string, { type: string; bonus: number; count: number }>>((acc, e) => {
+        inventory.eggs.reduce<Record<string, { type: string; bonus: number; season: number; count: number }>>((acc, e) => {
           const bonus = e.hatchRarityBonusPct ?? 0;
-          const key = `${e.type}|${bonus}`;
-          if (!acc[key]) acc[key] = { type: e.type, bonus, count: 0 };
+          const key = `${e.type}|${bonus}|${e.season}`;
+          if (!acc[key]) acc[key] = { type: e.type, bonus, season: e.season, count: 0 };
           acc[key].count += 1;
           return acc;
         }, {})
-      ).sort((a, b) => a.type.localeCompare(b.type) || b.bonus - a.bonus)
+      ).sort((a, b) => a.type.localeCompare(b.type) || b.bonus - a.bonus || a.season - b.season)
     : [];
 
   // Itens do inventário que são negociáveis
@@ -446,18 +449,19 @@ function CreateListingForm() {
                 {fEggs.length > 0 && (
                   <div className="space-y-1.5">
                     <p className="text-[10px] text-slate-500 uppercase tracking-wide sticky top-0 bg-slate-950/80 py-0.5">Ovos</p>
-                    {fEggs.map(({ type, bonus, count }) => {
+                    {fEggs.map(({ type, bonus, season, count }) => {
                       const baseLabel = EGG_LABELS[type] ?? type;
-                      const label = bonus > 0 ? `${baseLabel} ★+${bonus}% raridade` : baseLabel;
-                      const isSel = selectedItem?.type === type && !selectedItem?.shopItemId && (selectedItem?.eggBonusPct ?? 0) === bonus;
+                      const label = `${baseLabel} T${season}${bonus > 0 ? ` ★+${bonus}% raridade` : ""}`;
+                      const isSel = selectedItem?.type === type && !selectedItem?.shopItemId && (selectedItem?.eggBonusPct ?? 0) === bonus && selectedItem?.eggSeason === season;
                       return (
-                        <button key={`${type}|${bonus}`} type="button"
-                          onClick={() => { setSelectedItem({ type, displayName: label, maxQty: count, eggBonusPct: bonus }); setItemQuantity(1); }}
+                        <button key={`${type}|${bonus}|${season}`} type="button"
+                          onClick={() => { setSelectedItem({ type, displayName: label, maxQty: count, eggBonusPct: bonus, eggSeason: season }); setItemQuantity(1); }}
                           className={`w-full flex items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
                             isSel ? "border-[#FFCB05]/50 bg-[#FFCB05]/10 text-white" : "border-border text-slate-400 hover:border-slate-600"
                           }`}>
                           <span className="text-lg">🥚</span>
                           <span className="text-sm">{baseLabel}</span>
+                          <SeasonTag season={season} />
                           {bonus > 0 && (
                             <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-black text-amber-300">★ +{bonus}% raridade</span>
                           )}
@@ -514,10 +518,10 @@ function CreateListingForm() {
                   className="w-20 rounded-lg border border-border bg-slate-900 px-2 py-1 text-xs text-slate-200 text-center outline-none" />
                 {isAuction && (
                   <button type="button" onClick={() => {
-                    const key = selectedItem.shopItemId ?? `${selectedItem.type}#${selectedItem.eggBonusPct ?? 0}`;
+                    const key = selectedItem.shopItemId ?? `${selectedItem.type}#${selectedItem.eggBonusPct ?? 0}#${selectedItem.eggSeason ?? 0}`;
                     setAuctionBundle((current) => {
-                      const without = current.filter((item) => (item.shopItemId ?? `${item.type}#${item.eggBonusPct ?? 0}`) !== key);
-                      return [...without, { type: selectedItem.type, quantity: itemQuantity, displayName: selectedItem.displayName, shopItemId: selectedItem.shopItemId, eggBonusPct: selectedItem.eggBonusPct }];
+                      const without = current.filter((item) => (item.shopItemId ?? `${item.type}#${item.eggBonusPct ?? 0}#${item.eggSeason ?? 0}`) !== key);
+                      return [...without, { type: selectedItem.type, quantity: itemQuantity, displayName: selectedItem.displayName, shopItemId: selectedItem.shopItemId, eggBonusPct: selectedItem.eggBonusPct, eggSeason: selectedItem.eggSeason }];
                     });
                     setSelectedItem(null);
                     setItemQuantity(1);
@@ -538,8 +542,8 @@ function CreateListingForm() {
             </div>
             <div className="flex flex-wrap gap-2">
               {auctionBundle.map((item) => {
-                const key = item.mascotId ?? item.shopItemId ?? `${item.type}#${item.eggBonusPct ?? 0}`;
-                return <button key={key} type="button" onClick={() => setAuctionBundle((current) => current.filter((entry) => (entry.mascotId ?? entry.shopItemId ?? `${entry.type}#${entry.eggBonusPct ?? 0}`) !== key))}
+                const key = item.mascotId ?? item.shopItemId ?? `${item.type}#${item.eggBonusPct ?? 0}#${item.eggSeason ?? 0}`;
+                return <button key={key} type="button" onClick={() => setAuctionBundle((current) => current.filter((entry) => (entry.mascotId ?? entry.shopItemId ?? `${entry.type}#${entry.eggBonusPct ?? 0}#${entry.eggSeason ?? 0}`) !== key))}
                   className="rounded-full border border-amber-300/30 bg-slate-950 px-3 py-1 text-[11px] text-slate-200 hover:border-red-400/50 hover:text-red-300"
                   title="Remover do pacote">
                   {item.mascotId ? "🐾" : "📦"} {item.quantity > 1 ? `${item.quantity}× ` : ""}{item.displayName} ×

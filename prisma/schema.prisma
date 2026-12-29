@@ -2795,6 +2795,8 @@ model MascotEgg {
   hatchRarityBonusPct Float            @default(0)
   // Vinculado à conta (Rebote do Miauvadão): não pode ser negociado nem fundido.
   accountBound        Boolean          @default(false)
+  // Temporada do ovo; o mascote que nasce dele herda. Mesma regra de data de Mascot.season.
+  season              Int              @default(dbgenerated("CASE WHEN (now() >= '2027-01-01 03:00:00+00'::timestamp with time zone) THEN 2 ELSE 1 END"))
   player              Player           @relation(fields: [playerId], references: [id], onDelete: Cascade)
   incubation          MascotIncubator?
 

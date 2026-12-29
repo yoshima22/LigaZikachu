@@ -9,6 +9,7 @@ export type MiauvadaoFusionEgg = {
   id: string;
   type: MiauvadaoFusionEggType;
   hatchRarityBonusPct: number;
+  season: number;
   obtainedAt: string;
   origin: string | null;
 };

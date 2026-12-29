@@ -74,7 +74,7 @@ export async function GET() {
           accountBound: false,
           NOT: { origin: { startsWith: "bazar:" } }
         },
-        select: { id: true, type: true, hatchRarityBonusPct: true, origin: true },
+        select: { id: true, type: true, hatchRarityBonusPct: true, origin: true, season: true },
         orderBy: [{ type: "asc" }, { hatchRarityBonusPct: "desc" }],
       }),
       // Comida e doces
