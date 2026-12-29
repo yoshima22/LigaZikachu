@@ -19,7 +19,7 @@ const STYLE_LABEL: Record<string, string> = {
   "mining": "Capacete de minerador", "poop": "Cocô", "ribbon": "Laço", "straw-hat": "Chapéu de palha", "sun-hat": "Chapéu de sol", "cap": "Boné",
   "bag": "Bolsa", "rucksack": "Mochila", "sporty-backpack": "Mochila esportiva",
   "party": "Chapéu de festa", "santa": "Gorro de Natal", "wizard": "Chapéu de mago", "top-hat": "Cartola", "halo": "Auréola", "bunny": "Orelhas de coelho",
-  "headphones": "Fones", "sunglasses": "Óculos escuros", "eyepatch": "Tapa-olho", "mask": "Máscara", "m": "Corpo 1", "f": "Corpo 2",
+  "headphones": "Fones", "sunglasses": "Óculos escuros", "eyepatch": "Tapa-olho", "mask": "Máscara", "m": "Corpo 1 (masculino)", "f": "Corpo 2 (feminino)",
   "chef": "Chapéu de chef", "cowboy": "Chapéu de cowboy", "pirate": "Chapéu de pirata", "viking": "Elmo viking", "graduation": "Capelo", "propeller": "Boné de hélice",
   "sombrero": "Sombrero", "frog": "Capuz de sapo", "electric-ears": "Orelhas elétricas", "antennae": "Antenas", "unicorn": "Chifre de unicórnio", "sprout": "Broto",
   "big-bow": "Laço gigante", "laurel": "Coroa de louros", "turban": "Turbante", "knight": "Elmo de cavaleiro", "bucket": "Bucket", "backwards-cap": "Boné para trás",

@@ -159,7 +159,7 @@ export function TrainerCreator({ initial, rules, owned: ownedKeys }: { initial: 
             }
             const pick = { style, color: colorFor(style) };
             // Tira da miniatura o que cobriria a peça que está sendo escolhida.
-            const hidden = slot === "eyes" ? { hair: null, face: null, hat: null } : slot === "hair" ? { hat: null } : slot === "bottom" ? { top: null } : null;
+            const hidden = slot === "base" ? { ...DEFAULT_TRAINER, eyes: trainer.eyes } : slot === "eyes" ? { hair: null, face: null, hat: null } : slot === "hair" ? { hat: null } : slot === "bottom" ? { top: null } : null;
             const locked = !canUse(rules, owned, slot, style);
             return (
               <button key={style} type="button" aria-pressed={current?.style === style} aria-disabled={locked} onClick={() => (locked ? toast.info("Você ainda não adquiriu esta peça.") : setTrainer({ ...trainer, [slot]: pick }))} className={`${BUTTON} relative flex-col text-center ${current?.style === style ? ACTIVE : ""} ${locked ? "cursor-not-allowed" : ""}`}>
