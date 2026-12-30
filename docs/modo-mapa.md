@@ -47,6 +47,26 @@ Prêmios de líder, na ordem: 5 e 8 Pokébolas, 5 e 5 Grandes Bolas, 3, 4 e 5 Ul
 | Radar de mascotes | 300 | +20% de chance por busca |
 | Mochila grande | 300 | +10 espaços |
 
+## Missões e Livro de Aventura
+
+- **35 missões** em `quests.ts`, seis delas só aparecem conforme o final escolhido em outra (museu, torre queimada, túnel). Uma missão só é oferecida quando nenhum lugar por onde ela passa está na névoa.
+- Cada item se consegue de um jeito: vasculhando o chão, comprando na loja do lugar ou pedindo a alguém. Quem guarda um item reage à resposta: de graça, pago, ou ofendido (aí só pagando).
+- Ao aceitar: sem cobrar (metade a mais no fim) ou 50 moedas adiantadas. Ao entregar: dois finais, com prêmios e epílogos diferentes.
+- Itens de missão não ocupam a mochila. Missão aberta não espera as 12 horas para vasculhar o item.
+- Conversar anota pistas no livro. Quem não tem pista própria dá uma dica por dia (`tipOf` em `story.ts`).
+- Pessoas, prédios, lojas e lutas só respondem a quem está no local. De longe, o clique mostra o caminho.
+- Sinais: "!" tem um pedido, "?" espera algo de você, balão para conversar, espadas para lutar.
+- `residents.ts` tem os moradores extras das rotas; entram depois dos da região, para não mudar os índices.
+
+## Itens só de certos lugares
+
+- **Materiais**: vasculhar fora das cidades dá 1 ou 2 do elemento mais comum do lugar.
+- **Oficinas**: Kurt (Azalea), Herbalista (Lavaridge) e Artesã de amuletos (Fallarbor).
+- **Especialidades**: uma por cidade com ginásio, uma compra por dia. Só um efeito ativo por vez.
+- **Mercador viajante**: muda de cidade toda segunda-feira, em cada região.
+- **Selos**: a primeira visita carimba o livro; a área completa paga 80 moedas e 2 Grandes Bolas.
+- A Ultra Bola ficou em 7 lojas, no mercador, com o Kurt e em prêmios.
+
 ## Barcos
 
 Navegam das 6h às 24h de Brasília, por 40 moedas, e aparecem no mapa no lugar em que estão, com destino e minutos que faltam. O porto mostra o próximo horário e a lista do dia.

@@ -3,7 +3,7 @@
 import { Fragment, type ReactNode } from "react";
 import { Anchor, ArrowLeft, PawPrint, Compass, ChevronRight, Coins, HeartPulse, Info, MapPinned, Search, ShoppingBag, Swords, Trophy, Users } from "lucide-react";
 import { worldModeAsset } from "@/world-data/assets";
-import { BOAT_DAY, HUNT, ITEMS, KEYS, NPC_BY_ID, PLACES, REGIONS, SEARCH, iconUrl, soldAt, type ItemId, type Key, type Lock, type Npc } from "@/lib/world-map/content";
+import { BOAT_DAY, HUNT, ITEMS, KEYS, NPC_BY_ID, PLACES, REGIONS, MATERIALS, SEARCH, iconUrl, materialIcon, soldAt, specialtyOf, type ItemId, type Key, type Lock, type Npc } from "@/lib/world-map/content";
 import { badgesIn, fareOf, gymAt, huntChance, isCity, looseOf, npcsAt, portsAt, prizeOf, regionNow, routeTo, searchReadyIn, staminaAt, teamOf, type Mascot } from "@/lib/world-map/game";
 import { COURSES, MAPS, NODES, regionOf, isRevealed, nameOf, portLeaves, portTimes, sailingsAt } from "@/lib/world-map/map";
 import { elementsAt } from "@/lib/world-map/life";
@@ -11,6 +11,9 @@ import { TypeBadges } from "@/components/mascot/type-badges";
 import { typeLabel } from "@/lib/world-map/battle";
 import type { Traveler } from "./travelers";
 import type { Game } from "./use-game";
+import { findsAt, merchantHere, signOf, soldOut, whoIs } from "@/lib/world-map/story";
+import { Talk, findIcon } from "./talk";
+import type { Spot } from "@/lib/world-map/kit";
 import { INFO, SPOT_BY_ID, leaderUrl, lookUrl, spotsIn, trainerSpot } from "@/lib/world-map/spots";
 import { Rules } from "./objectives";
 import { PlayerList } from "./players";
@@ -75,15 +78,20 @@ export function PlacePanel({ game, mascots, selectedId, spotId, onSpot, route, t
       <div className="flex gap-2"><button type="button" disabled={!here} className={`${BUTTON} flex-1`} onClick={() => dispatch({ type: "heal" })}>Recuperar time</button><button type="button" disabled={!here} className={`${BUTTON} flex-1`} onClick={onBag}>Abrir baú e time</button></div>
     </Section>
   );
+  const shelf = (id: ItemId) => <div key={id} className="flex items-center gap-2"><Icon id={id} /><span className="min-w-0 flex-1"><strong className="text-slate-100">{ITEMS[id].name}{save.bag[id] ? <span className="font-normal text-amber-200"> (você tem {save.bag[id]})</span> : null}</strong>{ITEMS[id].city && <span className="ml-1 rounded-full bg-amber-300/20 px-1.5 text-amber-100">só em {nameOf(ITEMS[id].city)}</span>}<br />{ITEMS[id].text}</span>{soldOut(save, id, now) ? <span className="shrink-0 text-slate-400">Amanhã tem mais</span> : <button type="button" aria-label={`Comprar ${ITEMS[id].name} por ${ITEMS[id].price} moedas`} disabled={!here || save.coins < ITEMS[id].price} className={`${BUTTON} shrink-0`} onClick={() => dispatch({ type: "buy", item: id })}><Coins size={13} /> {ITEMS[id].price}</button>}</div>;
+  const specialty = specialtyOf(selectedId), relics = here ? findsAt(save, selectedId, "loja") : [], merchant = merchantHere(selectedId, now);
   const marketPart = (place.market || place.keys) && (
     <Section icon={<ShoppingBag size={14} />} title="À venda" image="regional-shop.webp">
       {place.keys?.map((key) => <div key={key} className="flex items-center gap-2"><Icon id={key} /><span className="min-w-0 flex-1"><strong className="text-cyan-200">{KEYS[key].name}</strong><br />{KEYS[key].text}</span>{save.keys.includes(key) ? <span className="shrink-0 text-emerald-300">Você já tem</span> : <button type="button" aria-label={`Comprar ${KEYS[key].name} por ${KEYS[key].price} moedas`} disabled={!here || save.coins < KEYS[key].price} className={`${BUTTON} shrink-0`} onClick={() => dispatch({ type: "buyKey", key })}><Coins size={13} /> {KEYS[key].price}</button>}</div>)}
-      {place.market?.map((id) => <div key={id} className="flex items-center gap-2"><Icon id={id} /><span className="min-w-0 flex-1"><strong className="text-slate-100">{ITEMS[id].name}{save.bag[id] ? <span className="font-normal text-amber-200"> (você tem {save.bag[id]})</span> : null}</strong><br />{ITEMS[id].text}</span><button type="button" aria-label={`Comprar ${ITEMS[id].name} por ${ITEMS[id].price} moedas`} disabled={!here || save.coins < ITEMS[id].price} className={`${BUTTON} shrink-0`} onClick={() => dispatch({ type: "buy", item: id })}><Coins size={13} /> {ITEMS[id].price}</button></div>)}
+      {relics.map((find) => <div key={find.id} className="flex items-center gap-2 rounded-xl border border-amber-300/30 bg-amber-950/20 p-2">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={findIcon(find)} alt="" className="h-9 w-9 shrink-0 object-contain [image-rendering:pixelated]" /><span className="min-w-0 flex-1"><strong className="text-amber-100">{find.name}</strong><br />{find.text} Alguém pode estar procurando.</span><button type="button" aria-label={`Comprar ${find.name} por ${find.price} moedas`} disabled={save.coins < find.price!} className={`${BUTTON} shrink-0`} onClick={() => dispatch({ type: "buyFind", find: find.id })}><Coins size={13} /> {find.price}</button></div>)}
+      {specialty && shelf(specialty)}
+      {place.market?.map(shelf)}
     </Section>
   );
 
   // ---------- um prédio ou uma pessoa
-  const focus = spot ?? fighter ?? beaten;
+  // De longe não há conversa, compra nem luta: só o local e o caminho até ele.
+  const focus = here ? spot ?? fighter ?? beaten : undefined;
   if (focus) {
     const leader = spot?.kind === "gym" ? gym?.gym : null, look = spot?.look ?? trainerSpot(focus.id)?.look ?? "man", line = leader ? leader.intro : spot ? spot.line : fighter ? fighter.intro : "Você já me venceu. Boa viagem!";
     return (
@@ -95,7 +103,7 @@ export function PlacePanel({ game, mascots, selectedId, spotId, onSpot, route, t
           <div className="min-w-0 self-center pb-3"><h2 className="text-lg font-bold leading-6 text-white">{leader ? leader.name : focus.name}</h2><p className="text-slate-400">{leader ? `Líder em ${nameOf(selectedId)}` : spot?.owner && spot.owner !== spot.name ? spot.owner : nameOf(selectedId)}</p></div>
         </div>
         <p className="rounded-2xl rounded-tl-none bg-white/5 px-4 py-3 text-sm text-slate-100">“{line}”</p>
-        {!here && <>{travel}<p className="text-slate-400">As ações abrem quando você chegar.</p></>}
+        {spot && <Talk key={spot.id} game={game} spot={spot} />}
         {fighter && <Section icon={<Swords size={14} />} title="Batalha"><p>Até {plural(fighter.team.length, "mascote", "mascotes")}, {prizeText(fighter)}{fighter.tier === "hard" ? ", difícil" : fighter.tier === "leader" ? ", muito difícil" : ""}.</p>{fighter.rules && <Rules rules={fighter.rules} team={teamOf(save, mascots)} />}<button type="button" disabled={!here} className={`${MAIN_BUTTON} w-full`} onClick={() => onFight(fighter)}><Swords size={15} /> Lutar</button></Section>}
         {spot?.kind === "gym" && gymPart}
         {spot?.kind === "center" && <>{centerPart}{!spots.some((item) => item.kind === "market") && marketPart}</>}
@@ -108,13 +116,14 @@ export function PlacePanel({ game, mascots, selectedId, spotId, onSpot, route, t
   // ---------- o local inteiro
   const info = INFO[selectedId], list = [...spots].sort((a, b) => Number(a.kind === "person") - Number(b.kind === "person"));
   const row = (id: string, title: string, text: string, image: string, tall = false) => (
-    <li key={id}><button type="button" onClick={() => onSpot(id)} className="flex w-full items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/50 px-3 py-1.5 text-left hover:border-cyan-300/60">
+    <li key={id}><button type="button" disabled={!here} onClick={() => onSpot(id)} className="flex w-full items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/50 px-3 py-1.5 text-left enabled:hover:border-cyan-300/60 disabled:cursor-default disabled:opacity-70">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={image} alt="" loading="lazy" className={`h-10 w-10 shrink-0 object-contain [image-rendering:pixelated] ${tall ? "scale-125" : ""}`} />
-      <span className="min-w-0 flex-1"><strong className="block text-sm text-slate-100">{title}</strong><span className="block truncate text-slate-400">{text}</span></span><ChevronRight size={15} className="shrink-0 text-slate-500" />
+      <span className="min-w-0 flex-1"><strong className="block text-sm text-slate-100">{title}</strong><span className="block truncate text-slate-400">{text}</span></span>{here && <ChevronRight size={15} className="shrink-0 text-slate-500" />}
     </button></li>
   );
   const KIND_TEXT = { center: "Recuperar time, baú", market: "Comprar itens", house: "Conversar", person: "Conversar", trainer: "Lutar" };
+  const what = (item: Spot) => { const sign = signOf(save, whoIs(item)), who = item.owner && item.kind === "house" ? `${item.owner}: ` : "", text = sign === "!" ? "tem um pedido para você" : sign === "?" ? "espera algo de você" : KIND_TEXT[item.kind as keyof typeof KIND_TEXT].toLowerCase(); return who ? who + text : text[0].toUpperCase() + text.slice(1); };
 
   return (
     <div className="space-y-4 text-xs leading-5 text-slate-300">
@@ -131,11 +140,12 @@ export function PlacePanel({ game, mascots, selectedId, spotId, onSpot, route, t
       </div>
       {travel}
 
+      {merchant && here && <Section icon={<ShoppingBag size={14} />} title="Mercador viajante"><p className="text-slate-400">Fica nesta cidade até {new Date(merchant.until - 1).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "2-digit" })}.</p>{merchant.items.map(shelf)}</Section>}
       {(gym || list.length > 0 || rivals.length > 0) && (
-        <Section icon={<MapPinned size={14} />} title="O que há aqui">
-          <p className="text-slate-400">Toque aqui ou direto no mapa.</p>
+        <Section icon={<MapPinned size={14} />} title={here ? "O que há aqui" : "O que há lá"}>
+          <p className="text-slate-400">{here ? "Toque aqui ou direto no mapa." : "Chegue até lá para conversar, comprar e lutar."}</p>
           <ul className="space-y-1.5">
-            {list.map((item) => item.kind === "gym" && gym ? row(item.id, `Ginásio de ${gym.gym.name}`, `Tipo ${typeLabel(gym.gym.type)}, ${gym.state === "beaten" ? "vencido" : gym.state === "open" ? "aberto para você" : "fechado por enquanto"}`, leaderUrl(gym.gym.id), true) : row(item.id, item.name, item.kind === "gym" ? "" : KIND_TEXT[item.kind], lookUrl(item.look!)))}
+            {list.map((item) => item.kind === "gym" && gym ? row(item.id, `Ginásio de ${gym.gym.name}`, `Tipo ${typeLabel(gym.gym.type)}, ${gym.state === "beaten" ? "vencido" : gym.state === "open" ? "aberto para você" : "fechado por enquanto"}`, leaderUrl(gym.gym.id), true) : row(item.id, item.name, item.kind === "gym" ? "" : what(item), lookUrl(item.look!)))}
             {rivals.map((npc) => row(npc.id, npc.name, `${prizeText(npc)}${npc.tier === "easy" ? "" : ", difícil"}`, lookUrl(trainerSpot(npc.id)?.look ?? "man")))}
           </ul>
         </Section>
@@ -161,6 +171,7 @@ export function PlacePanel({ game, mascots, selectedId, spotId, onSpot, route, t
           <button type="button" disabled={!here || closed !== null || save.coins < port.coins} onClick={() => dispatch({ type: "cross", to })} className={`${BUTTON} mt-1.5 w-full`}>Ir para {nameOf(to)}, {REGIONS[regionOf(to)].name}: {duration(port.minutes)}{port.coins ? `, ${port.coins} moedas` : ", de graça"}</button></div>
       ))}</Section>}
       <Section icon={<Search size={14} />} title="Vasculhar o chão">
+        {!isCity(selectedId) && elements.length > 0 && <p className="flex items-center gap-1.5">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={materialIcon(elements[0])} alt="" className="h-6 w-6 [image-rendering:pixelated]" /> Costuma render {MATERIALS[elements[0]]}.</p>}
         <button type="button" disabled={!here || wait > 0} className={`${BUTTON} w-full`} onClick={() => dispatch({ type: "search" })}>{here && wait > 0 ? `De novo em ${duration(Math.ceil(wait))}` : `Procurar itens (${SEARCH.stamina} de stamina)`}</button>
       </Section>
       <Section icon={<MapPinned size={14} />} title="Caminhos daqui"><p className="flex flex-wrap gap-1.5">{exits.map((id) => <button key={id} type="button" className={BUTTON} onClick={() => onSelect(id)}>{nameOf(id)}</button>)}</p></Section>

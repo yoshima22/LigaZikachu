@@ -56,8 +56,8 @@ export const KANTO: Region = {
     "lavender-town": { center: true, market: ["grandebola", "superpocao", "reviver", "despertar", "curaqueimadura", "mel"], keys: ["flauta", "radar"] },
     "celadon-city": { center: true, market: ["grandebola", "ninhobola", "aguafresca", "limonada", "superpocao", "reviver", "curatotal", "marmita", "repelente"], keys: ["cha", "mochilao"] },
     "saffron-city": { center: true, market: ["ultrabola", "timerbola", "hiperpocao", "reviver", "curatotal", "apito"] },
-    "fuchsia-city": { center: true, market: ["ultrabola", "hiperpocao", "antidoto", "orvalho", "mel", "marmita", "apito"], keys: ["prancha"] },
-    "cinnabar-island": { center: true, market: ["ultrabola", "hiperpocao", "curaqueimadura", "cinza", "curatotal", "marmita", "repelentemax"], keys: ["passe"] },
+    "fuchsia-city": { center: true, market: ["grandebola", "hiperpocao", "antidoto", "orvalho", "mel", "marmita", "apito"], keys: ["prancha"] },
+    "cinnabar-island": { center: true, market: ["grandebola", "hiperpocao", "curaqueimadura", "cinza", "curatotal", "marmita", "repelentemax"], keys: ["passe"] },
     "indigo-plateau": { center: true, market: ["ultrabola", "pocaomax", "restauradora", "revivermax", "cinza", "marmita"] },
   },
   zones: [

@@ -63,12 +63,12 @@ export const sailingsAt = (place: string, now: number): Sailing[] => COURSES.fla
   const stop = line.via.indexOf(place), last = line.via.length - 1;
   return stop < 0 ? [] : ([0, 1] as const).filter((end) => stop !== (end ? 0 : last)).map((end) => { const after = afterOf(line, stop, end); return { line, to: line.via[end ? 0 : last], next: nextPass(line, end, after, now), minutes: line.minutes - after, times: passes(line, end, after, now) }; });
 });
-export type Boat = { line: Course; x: number; y: number; direction: 0 | 1 | 2 | 3; sailing: boolean; to: string; left: number };
+export type Boat = { line: Course; x: number; y: number; direction: 0 | 1 | 2 | 3; side: 1 | 2; sailing: boolean; to: string; left: number }; // `side`: para que lado fica o destino, para barcos que só têm desenho de lado
 /** Barcos de uma região neste instante. Parado, `to` é o próximo destino e `left` o tempo até sair. */
 export const boatsNow = (region: RegionId, now: number): Boat[] => COURSES.filter((line) => line.region === region).map((line) => {
   const { sailing, end, share, left } = shuttleNow(line, now), done = sailing ? (end ? 1 - share : share) : end;
   const [near, far] = line.beach, spot = positionAt(line.points, Math.min(line.tiles - far, Math.max(near, done * line.tiles)) / line.tiles);
-  return { line, ...spot, direction: end ? ([3, 2, 1, 0] as const)[spot.direction] : spot.direction, sailing, to: line.via[end ? 0 : line.via.length - 1], left };
+  return { line, ...spot, direction: end ? ([3, 2, 1, 0] as const)[spot.direction] : spot.direction, side: (line.points[line.points.length - 1][0] > line.points[0][0]) === (end === 0) ? 2 : 1, sailing, to: line.via[end ? 0 : line.via.length - 1], left };
 });
 const shipOf = (port: Port): Shuttle | null => port.ship ? { minutes: port.minutes, half: port.ship.every } : null;
 /** Quando sai o próximo navio entre regiões; trem e trilha saem na hora. */

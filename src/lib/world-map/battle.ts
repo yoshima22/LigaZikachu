@@ -3,7 +3,7 @@ import { buildTrainingAbilityPlan } from "@/lib/arena-z-training-abilities";
 import { STATUS_INFO, type StatusKind } from "@/lib/abilities/status";
 import { COMBAT_ROLE_LABELS, getCombatRoleLabel, type CombatRole } from "@/lib/combat-roles";
 import { getPokemonName, PERSONALITY_LABEL, TYPE_ADVANTAGE, TYPE_LABELS_PT } from "@/lib/mascot-data";
-import type { Npc, Rule } from "./content";
+import { CHARM, type Npc, type Rule } from "./content";
 import { leagueUnit, type Mascot } from "./game";
 
 // Força do adversário em relação à média de quem o jogador colocou na luta.
@@ -85,13 +85,13 @@ export function makeQuiz(random: () => number = Math.random): Quiz {
   return { question: `Contra qual destes tipos o tipo ${typeLabel(type)} leva vantagem?`, options: [...wrong.slice(0, answer), right, ...wrong.slice(answer)].map(typeLabel), answer };
 }
 
-/** Luta com o motor da liga, habilidades incluídas. `quizMissed` aplica a pena da charada. */
-export function fight(npc: Npc, picks: Fighter[], quizMissed = false): Fight {
+/** Luta com o motor da liga, habilidades incluídas. `quizMissed` aplica a pena da charada; `charm` é o elemento reforçado por um amuleto. */
+export function fight(npc: Npc, picks: Fighter[], quizMissed = false, charm: string | null = null): Fight {
   const problem = lineupProblem(npc, picks);
   if (problem) throw new Error(problem);
   const rules = npc.rules ?? [], tier = TIERS[npc.tier], mean = (of: (mascot: Fighter) => number) => picks.reduce((sum, mascot) => sum + of(mascot), 0) / picks.length;
   const total = mean((m) => m.force + m.agility + m.charisma + m.instinct + m.vitality) * tier.stats * (1 + (picks.length - npc.team.length) * 0.08), level = Math.max(1, Math.round(mean((m) => m.level)) + tier.level);
-  const mine = picks.map((m, i) => leagueUnit(m, i + 1));
+  const mine = picks.map((m, i) => { const unit = leagueUnit(m, i + 1); return charm && m.types.includes(charm) ? { ...unit, force: Math.round(unit.force * CHARM) } : unit; });
   // O adversário nunca leva mais gente que o jogador.
   const theirs = npc.team.slice(-picks.length).map((pokemonId, i) => {
     const role = NPC_ROLES[(pokemonId + i) % NPC_ROLES.length], [force, agility, charisma, instinct, vitality] = SPREAD[role].map((share) => Math.max(1, Math.round(share * total)));

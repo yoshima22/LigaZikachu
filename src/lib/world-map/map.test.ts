@@ -1,7 +1,7 @@
 // npx tsx src/lib/world-map/map.test.ts
 import assert from "node:assert/strict";
 import { canEnter, fight, lineupProblem, ruleMet, makeQuiz, skirmish, type Fighter } from "./battle";
-import { BAG_SIZE, BALL_SIZE, BOAT_FARE, GYMS, ITEMS, KEYS, LINES, LOCKS, NPCS, NPC_BY_ID, PLACES, PORTS, REFUSE_STAMINA, REGIONS, REGION_IDS, STAMINA, type ItemId, type Key, type RegionId } from "./content";
+import { AMULET, BAG_SIZE, BALL_SIZE, BOAT_FARE, CRAFTS, GYMS, ITEMS, KEYS, LINES, LOCKS, MATERIALS, NPCS, NPC_BY_ID, PLACES, PORTS, QUEST_PAY, REFUSE_STAMINA, REGIONS, REGION_IDS, STAMINA, specialtyOf, type ItemId, type Key, type RegionId } from "./content";
 import { act, badgesIn, ballCount, byBoat, catchChance, destination, fleeChance, looseOf, prizeOf, bagCount, gymAt, hpOf, meansOf, rosterOf, routeTo, starterOf, STARTER_ID, newSave, npcsAt, readSave, shiftSave, staminaAt, tripStatus, type Action, type Mascot, type Save } from "./game";
 import { COURSES, MAPS, NODES, boatsNow, edgeKey, isRevealed, passage, placeOn, planTrip, portLeaves, portTimes, positionAt, regionOf, sailingsAt, shipAt } from "./map";
 import { LIFE, elementsAt } from "./life";
@@ -9,6 +9,7 @@ import { existsSync } from "node:fs";
 import { SAMPLES } from "./samples";
 import { PADS, sceneOf } from "./scene";
 import { INFO, SPOTS, spotsIn, trainerSpot } from "./spots";
+import { FINDS, QUESTS, areasOf, isKnown, merchantAt, questPlaces, questState, tipOf, whoIs } from "./story";
 
 // ---------- dados
 const ALL = REGION_IDS.map((region) => MAPS[region]), MAP = { nodes: ALL.flatMap((map) => map.nodes), edges: ALL.flatMap((map) => map.edges) };
@@ -197,7 +198,92 @@ for (const region of REGION_IDS) assert(NPCS.filter((npc) => npc.road && regionO
 for (const npc of NPC_BY_ID.values()) assert(prizeOf(npc) === null || prizeOf(npc)![0] in ITEMS);
 for (const scene of Object.keys(PADS)) assert(existsSync(`public/mundo/cenas/${scene}.webp`) && MAP.nodes.some((node) => sceneOf(node.id) === scene), `cenário sem imagem ou sem lugar: ${scene}`);
 for (const id of [...Object.keys(ITEMS), ...Object.keys(KEYS)]) assert(existsSync(`public/mundo/itens/${id}.png`), `sem ícone: ${id}`);
-for (const id of Object.keys(ITEMS) as ItemId[]) assert(id === "masterbola" || Object.values(PLACES).some((place) => place.market?.includes(id)), `${id} não está à venda`);
+for (const id of Object.keys(ITEMS) as ItemId[]) assert(id === "masterbola" || ITEMS[id].city || CRAFTS.some((craft) => craft.item === id) || Object.values(PLACES).some((place) => place.market?.includes(id)), `${id} não está à venda`);
+
+// ---------- missões, moradores e livro
+const people = SPOTS;
+assert.equal(new Set(FINDS.map((find) => find.id)).size, FINDS.length, "id de item de missão repetido");
+for (const region of REGION_IDS) for (const { place } of REGIONS[region].gyms) assert(specialtyOf(place), `sem especialidade: ${place}`);
+for (const who of [...QUESTS.map((quest) => quest.giver), ...FINDS.flatMap((find) => [...(find.from ? [find.from] : []), ...find.clues.map((clue) => clue.who)]), ...CRAFTS.map((craft) => craft.who), AMULET.who]) assert.equal(people.filter((item) => whoIs(item) === who).length, 1, `pessoa inexistente ou repetida: ${who}`);
+for (const find of FINDS) {
+  assert(NODES.has(find.place) && existsSync(`public/mundo/itens/missao-${find.icon}.png`), `item sem lugar ou ícone: ${find.id}`);
+  if (find.how === "loja") assert(PLACES[find.place]?.market && find.price! > 0, `${find.id}: não há loja em ${find.place}`);
+  if (find.how === "pessoa") assert(find.replies!.some((reply) => reply.cost === undefined) && find.replies!.some((reply) => Number(reply.cost) > 0), `${find.id}: precisa de um jeito de graça e um pago`);
+}
+for (const type of Object.keys(MATERIALS)) assert(existsSync(`public/mundo/itens/material-${type}.png`), `sem ícone: ${type}`);
+const roams = (types: string[], open: (place: string) => boolean) => MAP.nodes.some((node) => node.type !== "city" && open(node.id) && elementsAt(node.id).slice(0, 2).some((type) => types.includes(type)));
+for (const quest of QUESTS) {
+  const badges = Object.fromEntries(REGION_IDS.map((region) => [region, Math.max(0, ...questPlaces(quest).filter((place) => regionOf(place) === region).map((place) => REGIONS[region].zones.find((zone) => zone.places.includes(place))?.badges ?? 0))]));
+  const open = (place: string) => (badges[regionOf(place)] ?? 0) >= (REGIONS[regionOf(place)].zones.find((zone) => zone.places.includes(place))?.badges ?? 0) && regionOf(place) === regionOf(questPlaces(quest)[0]);
+  for (const type of Object.keys(quest.mats ?? {})) assert(roams([type], open), `${quest.id}: material ${type} fora de alcance`);
+  for (const item of Object.keys(quest.goods ?? {}) as ItemId[]) assert(Object.entries(PLACES).some(([place, { market }]) => open(place) && market?.includes(item)), `${quest.id}: ${item} não se vende por perto`);
+}
+// Todas do começo ao fim, uma vez de cada jeito.
+for (const way of [0, 1] as const) {
+  const move = (from: Save, action: Action, at = from.at) => act({ ...from, at }, action, { now, mascots: [], random: () => 0.5 }).save, home = (who: string) => who.split("/")[0];
+  let trip: Save = { ...newSave(now), badges: GYMS.map((gym) => gym.id), coins: 9999, stamina: { value: 100, at: now } };
+  for (const quest of QUESTS) {
+    if (quest.after && quest.after[1] !== way) { assert.equal(questState(trip, quest), "hidden"); continue; }
+    assert.equal(questState(trip, quest), "offer", quest.id);
+    assert.throws(() => move(trip, { type: "accept", quest: quest.id, paid: false }, "indigo-plateau"), /mais perto/);
+    const paid = way === 1, start = trip.coins;
+    trip = move(trip, { type: "accept", quest: quest.id, paid }, home(quest.giver));
+    assert.equal(trip.coins, start + (paid ? QUEST_PAY.ahead : 0));
+    for (const find of quest.finds) {
+      for (const clue of find.clues) trip = move(trip, { type: "talk", who: clue.who }, home(clue.who));
+      assert(isKnown(trip, find), find.id);
+      if (find.how === "loja") trip = move(trip, { type: "buyFind", find: find.id }, find.place);
+      else if (find.how === "chao") trip = move({ ...trip, stamina: { value: 100, at: now } }, { type: "search" }, find.place);
+      else {
+        const wrong = find.replies!.findIndex((reply) => reply.cost === "ofende"), free = find.replies!.findIndex((reply) => reply.cost === undefined), buy = find.replies!.findIndex((reply) => Number(reply.cost) > 0), ask = (reply: number) => move(trip, { type: "ask", find: find.id, reply }, find.place);
+        if (way && wrong >= 0) { trip = ask(wrong); assert.throws(() => ask(free), /só pagando/); trip = ask(buy); } else trip = ask(free);
+      }
+      assert(trip.finds.includes(find.id), `${quest.id}: não deu para conseguir ${find.id}`);
+    }
+    if (quest.goods || quest.mats) assert.equal(questState({ ...trip, bag: {}, mats: {} }, quest), "open");
+    trip = { ...trip, bag: { ...quest.goods }, mats: { ...quest.mats } };
+    assert.equal(questState(trip, quest), "ready");
+    const before = trip.coins;
+    trip = move(trip, { type: "deliver", quest: quest.id, ending: way }, home(quest.giver));
+    assert.equal(trip.coins - before, Math.round(quest.endings[way].coins * (paid ? 1 : QUEST_PAY.thanks)));
+    assert.deepEqual([questState(trip, quest), trip.mats], ["done", {}]);
+    assert.throws(() => move(trip, { type: "deliver", quest: quest.id, ending: way }, home(quest.giver)), /faltam/);
+  }
+}
+assert(QUESTS.some((quest) => questState(newSave(now), quest) === "offer") && QUESTS.some((quest) => questState(newSave(now), quest) === "hidden"));
+for (const item of people) assert(tipOf(newSave(now), whoIs(item), now).length > 5);
+
+// Especialidades, efeitos, oficinas, mercador e selos.
+const rich = { ...save, coins: 999, bag: {} as Save["bag"] };
+const treat = run({ ...rich, at: "celadon-city" }, { type: "buy", item: "perfume" });
+assert.throws(() => run(treat, { type: "buy", item: "perfume" }), /Só uma por dia/);
+assert.throws(() => run({ ...rich, at: "pallet-town" }, { type: "buy", item: "perfume" }), /não vende/);
+const scented = run(treat, { type: "use", item: "perfume" });
+assert.throws(() => run({ ...scented, bag: { chaninja: 1 } }, { type: "use", item: "chaninja" }), /Só um efeito/);
+const lured = run({ ...scented, at: "route-4", caught: [], team: [], stamina: { value: 50, at: now } }, { type: "track" });
+assert(SAMPLES.find((mascot) => mascot.id === lured.wild!.id)!.types.includes("grass") && lured.boost === null);
+const sailor = run({ ...port, boost: { kind: "ticket" as const }, coins: 0 }, { type: "travel", to: "cinnabar-island" }), landedAt = now + (sailor.trip!.minutes + 1) * 60_000;
+assert.deepEqual([sailor.coins, run(sailor, { type: "travel", to: "fuchsia-city" }).coins, act(sailor, { type: "settle" }, { now: landedAt, mascots: SAMPLES }).save.boost], [0, 0, null], "o bilhete vale uma viagem e não vira moeda");
+const fought = (boost: Save["boost"]) => run({ ...save, at: "route-3", boost }, { type: "battle", npc: npcsAt(save, "route-3")[0].id, won: true, completed: true, hp: { a: 0.5, b: 0.5 }, status: { a: "BURN", b: "POISON" } });
+assert.deepEqual([fought({ kind: "ward", only: ["BURN"] }).status.a, fought({ kind: "ward", only: ["BURN"] }).status.b, fought({ kind: "charm", type: "fire", left: 2 }).boost], [undefined, "POISON", { kind: "charm", type: "fire", left: 1 }]);
+assert(fought({ kind: "luck" }).coins > fought(null).coins && fought({ kind: "luck" }).boost === null);
+const crafted = run({ ...rich, at: "azalea-town", mats: { water: 1, bug: 2 } }, { type: "craft", index: 0 });
+assert.deepEqual([crafted.bag, crafted.mats], [{ redebola: 1 }, { bug: 1 }]);
+assert.throws(() => run({ ...rich, at: "azalea-town", mats: { water: 1 } }, { type: "craft", index: 0 }), /Faltam materiais/);
+assert.deepEqual(run({ ...rich, at: "fallarbor-town", mats: { fire: 4 } }, { type: "amulet", element: "fire" }).boost, { kind: "charm", type: "fire", left: AMULET.left });
+for (const region of REGION_IDS) for (let week = 0; week < 30; week++) { const found = merchantAt(region, now + week * 7 * 86_400_000); assert(new Set(found.items).size === 3 && found.until > now + week * 7 * 86_400_000 && regionOf(found.place) === region && found.items.every((item) => ITEMS[item])); }
+for (const region of REGION_IDS) assert.equal(areasOf(region).flatMap((area) => area.places).length, MAPS[region].nodes.length, "cada lugar em uma área");
+
+const [, ...others] = areasOf("kanto")[0].places.filter((id) => id !== "route-1"), nearly = { ...rich, at: "pallet-town", visited: [others[0], ...areasOf("kanto")[0].places.filter((id) => id !== "route-1")] };
+const walked = run(nearly, { type: "travel", to: "route-1" }), stamped = act(walked, { type: "settle" }, { now: now + 86_400_000, mascots: SAMPLES });
+assert(stamped.save.visited.includes("route-1") && stamped.note?.includes("Área completa") && stamped.save.coins === walked.coins + 80);
+assert.throws(() => run(walked, { type: "talk", who: "pallet-town/Moradora" }), /mais perto/, "em viagem não se conversa");
+const { visited: _v, finds: _f, quests: _q, ...bare } = { ...newSave(now), at: "cerulean-city", badges: ["brock"] };
+assert.deepEqual([readSave(JSON.parse(JSON.stringify(bare)), now).visited.sort(), readSave(JSON.parse(JSON.stringify(bare)), now).finds], [["cerulean-city", "pallet-town", "pewter-city"], []]);
+assert.equal(shiftSave({ ...save, daily: { perfume: now } }, 1000).daily.perfume - now, shiftSave({ ...save, searched: { x: now } }, 1000).searched.x - now);
+
+// A barca olha para o destino: Olivine fica a leste de Cianwood.
+for (let minute = 0; minute < 180; minute++) { const ferry = boatsNow("johto", now + minute * 60_000).find((boat) => boat.line.id === "cianwood")!; assert.equal(ferry.side, ferry.to === "olivine-city" ? 2 : 1); }
 
 // progresso salvo
 assert.deepEqual(readSave(JSON.parse(JSON.stringify(save)), now), save);

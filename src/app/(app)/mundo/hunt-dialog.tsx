@@ -5,7 +5,7 @@ import { LeagueBattleReplayModal, type TurnLog } from "@/app/(app)/combates/liga
 import { TypeBadges } from "@/components/mascot/type-badges";
 import type { Trainer } from "@/lib/trainer-creator/trainer";
 import { HUNT, ITEMS, iconUrl, isBall, type ItemId } from "@/lib/world-map/content";
-import { catchChance, fleeChance, hpOf, teamOf, type Mascot, type Throw } from "@/lib/world-map/game";
+import { throwChance, fleeChance, hpOf, teamOf, type Mascot, type Throw } from "@/lib/world-map/game";
 import { nameOf } from "@/lib/world-map/map";
 import { skirmish, type Skirmish } from "@/lib/world-map/battle";
 import { BallStage, type Hit } from "./ball-stage";
@@ -95,7 +95,7 @@ export function HuntDialog({ game, target, mascots, trainer, name, onClose }: { 
                   <li key={item}><button type="button" disabled={busy || !amount} title={ITEMS[item].text} onClick={() => toss(item)} className="flex w-full items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/60 p-1.5 text-left text-xs hover:border-yellow-300 disabled:opacity-35 disabled:hover:border-slate-700">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={iconUrl(item)} alt="" className="h-9 w-9 shrink-0 object-contain [image-rendering:pixelated]" />
-                    <span className="min-w-0 flex-1"><strong className="block truncate text-slate-100">{ITEMS[item].name}</strong><span className="font-bold text-amber-200">x{amount}</span> · {Math.round(catchChance(item, seen, target) * 100)}% de chance</span>
+                    <span className="min-w-0 flex-1"><strong className="block truncate text-slate-100">{ITEMS[item].name}</strong><span className="font-bold text-amber-200">x{amount}</span> · {Math.round(throwChance(save, item, seen, target) * 100)}% de chance</span>
                   </button></li>); })}</ul>
                 <p className="text-xs text-slate-400">Se a bola falhar, há {Math.round(fleeChance(seen, target) * 100)}% de chance de ele fugir. Fugir não machuca: ele volta em outra busca.</p>
               </section>

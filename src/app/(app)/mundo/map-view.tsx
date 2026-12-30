@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Crosshair, HeartPulse, Home, Lock as LockIcon, Minus, Plus, ShoppingBag, Swords, Trophy } from "lucide-react";
+import { Crosshair, HeartPulse, Home, Lock as LockIcon, MessageCircle, Minus, Plus, ShoppingBag, Swords, Trophy } from "lucide-react";
 import { TrainerCanvas } from "@/components/trainer/trainer-canvas";
 import type { Trainer } from "@/lib/trainer-creator/trainer";
 import { PLACES, PORTS, REGIONS, type BoatId, type Npc } from "@/lib/world-map/content";
 import { badgesIn, gymAt, npcsAt, regionNow, type Save } from "@/lib/world-map/game";
 import { SPOTS, leaderUrl, lookUrl, trainerSpot, type Spot } from "@/lib/world-map/spots";
 import { MAPS, NODES, boatsNow, isRevealed, nameOf, regionOf, passage, positionAt, shipAt, type Leg, type Means, type Plan, type Point, type RegionMap } from "@/lib/world-map/map";
+import { homeOf, merchantAt, signOf, whoIs } from "@/lib/world-map/story";
 import { spotOf, type Traveler } from "./travelers";
 import { BUTTON, hourAt } from "./ui";
 
@@ -47,13 +48,20 @@ function Fog({ map, badges }: { map: RegionMap; badges: number }) {
   return <canvas ref={ref} width={map.width} height={map.height} aria-hidden className="absolute inset-0 h-full w-full" />;
 }
 
-/** Pessoa do mapa. Quem ainda dá para enfrentar leva um sinal de luta. */
-function Person({ look, label, at, tile, active, rival = false, onClick }: { look: string; label: string; at: { left: number; top: number }; tile: number; active: boolean; rival?: boolean; onClick: () => void }) {
+type Sign = "!" | "?" | "rival" | "talk";
+/** Balão sobre pessoas e prédios: "!" tem um pedido, "?" espera algo de você, espadas para lutar, conversa para o resto. */
+function Mark({ sign }: { sign: Sign }) {
+  if (sign === "!" || sign === "?") return <span className={`absolute left-1/2 top-0 z-10 grid h-6 w-6 -translate-x-1/2 -translate-y-full place-items-center rounded-full border-2 border-slate-950 text-base font-black leading-none text-slate-950 shadow motion-safe:animate-bounce ${sign === "!" ? "bg-yellow-300" : "bg-emerald-300"}`}>{sign}</span>;
+  return <span className={`absolute left-1/2 top-0 grid h-5 w-5 -translate-x-1/2 -translate-y-full place-items-center rounded-full border border-slate-950 ${sign === "rival" ? "bg-red-500 text-white" : "bg-white text-slate-900"}`}>{sign === "rival" ? <Swords size={11} /> : <MessageCircle size={11} />}</span>;
+}
+/** Pessoa do mapa, do mesmo tamanho dos jogadores. `far`: em outro lugar, o clique só mostra o caminho até lá. */
+function Person({ look, label, at, tile, size, active, far, sign, onClick }: { look: string; label: string; at: { left: number; top: number }; tile: number; size: number; active: boolean; far: boolean; sign?: Sign; onClick: () => void }) {
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} style={{ left: at.left, top: at.top + tile / 2, width: Math.max(28, tile * 1.6), height: tile * 2.4 }} className={`absolute flex -translate-x-1/2 -translate-y-full cursor-pointer items-end justify-center rounded-md transition hover:brightness-125 ${active ? "bg-yellow-300/40 ring-2 ring-yellow-300" : ""}`}>
+    <button type="button" aria-label={label} title={label} onClick={onClick} style={{ left: at.left, top: at.top + tile / 2, width: size * 0.5, height: size * 0.76 }} className={`absolute flex -translate-x-1/2 -translate-y-full cursor-pointer items-end justify-center rounded-md transition hover:brightness-125 ${far ? "brightness-75" : ""} ${active ? "bg-yellow-300/40 ring-2 ring-yellow-300" : ""}`}>
+      <span aria-hidden className="absolute bottom-0 left-1/2 h-[14%] w-[70%] -translate-x-1/2 translate-y-1/3 rounded-full bg-slate-950/35" />
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={lookUrl(look)} alt="" draggable={false} style={{ width: (look === "biker" ? 2 : 1) * tile * 1.25 }} className="max-w-none drop-shadow [image-rendering:pixelated]" />
-      {rival && <span className="absolute left-1/2 top-0 grid h-5 w-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-slate-950 bg-red-500 text-white"><Swords size={11} /></span>}
+      <img src={lookUrl(look)} alt="" draggable={false} style={{ width: (/biker|cycling/.test(look) ? 2 : 1) * size * 0.56 }} className="relative max-w-none drop-shadow [image-rendering:pixelated]" />
+      {sign && (!far || sign !== "talk") && <Mark sign={sign} />}
     </button>
   );
 }
@@ -88,6 +96,9 @@ export function MapView({ save, now, means, plan, selectedId, travelers, me, cha
   // Quem usa monta um MapView por região (key), então o mapa não muda durante a vida do componente.
   const region = regionNow(save), map = MAPS[region], WIDTH = map.width * TILE, HEIGHT = map.height * TILE, badges = badgesIn(save);
   const spots = useMemo(() => SPOTS.filter((item) => regionOf(item.place) === region), [region]);
+
+  const signs = useMemo(() => new Map(spots.flatMap((item) => { const sign = signOf(save, whoIs(item)); return sign ? [[whoIs(item), sign] as const] : []; })), [save, spots]), asked = useMemo(() => new Map([...signs].sort(([, a], [, b]) => Number(a === "?") - Number(b === "?")).map(([who, sign]) => [homeOf(who), sign])), [signs]);
+  const merchant = NODES.get(merchantAt(region, now).place)!, away = (place: string) => Boolean(save.trip) || save.at !== place;
 
   // ---------- câmera
   const clamp = ({ x, y, zoom }: typeof view, box = size) => {
@@ -212,10 +223,11 @@ export function MapView({ save, now, means, plan, selectedId, travelers, me, cha
       {view.zoom >= SPOT_ZOOM && spots.map((item) => {
         const at = screen(item.x, item.y), tile = TILE * view.zoom, active = item.id === spotId;
         if (!isRevealed(item.place, badges) || !visible(at, 120)) return null;
-        if (item.kind === "person" || item.kind === "trainer") return <Person key={item.id} look={item.look!} label={item.name} at={at} tile={tile} active={active} onClick={click(() => onSpot(item))} />;
-        const { Icon, tone, w, h } = BUILDING[item.kind], leader = item.kind === "gym" ? gymAt(save, item.place) : null;
+        if (item.kind === "person" || item.kind === "trainer") return <Person key={item.id} look={item.look!} label={away(item.place) ? `${item.name}: vá até ${nameOf(item.place)} para conversar` : item.name} at={at} tile={tile} size={actor} far={away(item.place)} sign={signs.get(whoIs(item)) ?? "talk"} active={active} onClick={click(() => onSpot(item))} />;
+        const { Icon, tone, w, h } = BUILDING[item.kind], leader = item.kind === "gym" ? gymAt(save, item.place) : null, far = away(item.place), sign = signs.get(whoIs(item));
         return (
-          <button key={item.id} type="button" aria-label={`${item.name}, ${NODES.get(item.place)!.name}`} title={leader ? `Ginásio de ${leader.gym.name}` : item.name} onClick={click(() => onSpot(item))} style={{ left: at.left, top: at.top + tile / 2, width: w * tile, height: h * tile }} className={`group absolute -translate-x-1/2 -translate-y-full cursor-pointer rounded-lg border-2 transition ${active ? "border-yellow-300 bg-yellow-300/20" : "border-transparent hover:border-white/80 hover:bg-white/20"}`}>
+          <button key={item.id} type="button" aria-label={`${item.name}, ${NODES.get(item.place)!.name}`} title={`${leader ? `Ginásio de ${leader.gym.name}` : item.name}${far ? `: vá até ${nameOf(item.place)} para entrar` : ""}`} onClick={click(() => onSpot(item))} style={{ left: at.left, top: at.top + tile / 2, width: w * tile, height: h * tile }} className={`group absolute -translate-x-1/2 -translate-y-full cursor-pointer rounded-lg border-2 transition ${active ? "border-yellow-300 bg-yellow-300/20" : far ? "border-transparent brightness-75" : "border-transparent hover:border-white/80 hover:bg-white/20"}`}>
+            {sign && <span className="absolute left-1/2 top-0 z-10 -translate-y-2"><Mark sign={sign} /></span>}
             {leader ? (
               // eslint-disable-next-line @next/next/no-img-element
               <span className={`absolute left-1/2 top-0 grid h-12 w-12 -translate-x-1/2 -translate-y-1/2 place-items-center overflow-hidden rounded-full border-2 bg-slate-950 ${leader.state === "open" ? "border-yellow-300" : leader.state === "beaten" ? "border-emerald-300" : "border-slate-500"}`}><img src={leaderUrl(leader.gym.id)} alt="" draggable={false} className={`h-14 w-14 max-w-none translate-y-2 object-contain [image-rendering:pixelated] ${leader.state === "waiting" ? "brightness-75" : ""}`} /></span>
@@ -225,8 +237,10 @@ export function MapView({ save, now, means, plan, selectedId, travelers, me, cha
       })}
       {view.zoom >= SPOT_ZOOM && nodes.flatMap((node) => npcsAt(save, node.id)).map((npc) => {
         const found = trainerSpot(npc.id), at = found && screen(found.x, found.y);
-        return found && at && visible(at) && <Person key={npc.id} look={found.look} label={`${npc.name}, treinador`} at={at} tile={TILE * view.zoom} active={npc.id === spotId} rival onClick={click(() => onSpot(npc))} />;
+        return found && at && visible(at) && <Person key={npc.id} look={found.look} label={`${npc.name}, treinador`} at={at} tile={TILE * view.zoom} size={actor} far={away(npc.place)} sign="rival" active={npc.id === spotId} onClick={click(() => onSpot(npc))} />;
       })}
+
+      {view.zoom >= SPOT_ZOOM && isRevealed(merchant.id, badges) && visible(screen(merchant.x, merchant.y)) && <Person look="gentleman" label="Mercador viajante" at={screen(merchant.x + 2.5, merchant.y)} tile={TILE * view.zoom} size={actor} far={away(merchant.id)} sign="talk" active={false} onClick={click(() => onPlace(merchant.id))} />}
 
       {edges.map((edge) => {
         if (passage(edge.a, edge.b, means)?.by !== null) return null;
@@ -237,13 +251,13 @@ export function MapView({ save, now, means, plan, selectedId, travelers, me, cha
       {nodes.map((node) => {
         const spot = screen(node.x, node.y);
         if (!visible(spot)) return null;
-        const city = node.type === "city", active = node.id === selectedId, rivals = npcsAt(save, node.id).length, gym = gymAt(save, node.id)?.state === "open";
+        const city = node.type === "city", active = node.id === selectedId, rivals = npcsAt(save, node.id).length, gym = gymAt(save, node.id)?.state === "open", sign = asked.get(node.id);
         return (
           <button key={node.id} type="button" style={spot} aria-pressed={active} aria-label={`${node.name}, ${TYPE_LABEL[node.type]}${gym ? ", líder disponível" : ""}`} onClick={click(() => onPlace(node.id))} className="absolute grid h-9 w-9 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center">
             <span className={`rounded-full border-2 border-slate-950 shadow ${city ? "h-5 w-5" : "h-3.5 w-3.5"} ${active ? "bg-yellow-300 ring-2 ring-yellow-300" : gym ? "bg-emerald-300 ring-2 ring-emerald-300" : city ? "bg-orange-400" : node.type === "special" ? "bg-fuchsia-400" : "bg-white"}`} />
             {(city || active || view.zoom >= 0.45) && (
               <span className={`pointer-events-none absolute top-8 flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold ${active ? "bg-yellow-300 text-slate-950" : "bg-slate-950/85 text-white"}`}>
-                {node.name}{gym && <Trophy size={11} />}{view.zoom >= 0.45 && PLACES[node.id]?.market && <ShoppingBag size={11} />}{rivals > 0 && view.zoom >= 0.45 && <><Swords size={11} />{rivals}</>}
+                {sign && <span aria-label={sign === "!" ? "alguém tem um pedido" : "alguém espera algo de você"} className={`grid h-4 w-4 place-items-center rounded-full font-black text-slate-950 ${sign === "!" ? "bg-yellow-300 ring-1 ring-slate-950" : "bg-emerald-300 ring-1 ring-slate-950"}`}>{sign}</span>}{node.name}{gym && <Trophy size={11} />}{view.zoom >= 0.45 && PLACES[node.id]?.market && <ShoppingBag size={11} />}{rivals > 0 && view.zoom >= 0.45 && <><Swords size={11} />{rivals}</>}
               </span>
             )}
           </button>
@@ -269,10 +283,10 @@ export function MapView({ save, now, means, plan, selectedId, travelers, me, cha
         );
       })}
 
-      {boatsNow(region, now).map(({ line, x, y, direction, sailing, to, left }) => {
+      {boatsNow(region, now).map(({ line, x, y, direction, side, sailing, to, left }) => {
         const at = screen(x, y), own = me.line === line.id;
         if (!line.via.every((id) => isRevealed(id, badges)) || !visible(at, 160)) return null;
-        return <Vessel key={line.id} boat={line.boat} at={at} tile={TILE * view.zoom} direction={direction} mine={own ? me.name : undefined} label={view.zoom >= 0.35 ? `${line.name}: ${sailing ? "chega" : "sai"} ${sailing ? "a" : "para"} ${nameOf(to)} em ${Math.max(1, Math.ceil(left))} min` : undefined} />;
+        return <Vessel key={line.id} boat={line.boat} at={at} tile={TILE * view.zoom} direction={BOATS[line.boat].frames ? direction : side} mine={own ? me.name : undefined} label={view.zoom >= 0.35 ? `${line.name}: ${sailing ? "chega" : "sai"} ${sailing ? "a" : "para"} ${nameOf(to)} em ${Math.max(1, Math.ceil(left))} min` : undefined} />;
       })}
       {PORTS.flatMap((port) => Object.entries(port.ship?.docks ?? {}).map(([place, [x, y, out]]) => {
         const seen = regionOf(place) === region && isRevealed(place, badges) ? shipAt(port, place, now) : null, at = seen && screen(x + seen.away * 14 * out, y + seen.away * 5);
@@ -289,6 +303,7 @@ export function MapView({ save, now, means, plan, selectedId, travelers, me, cha
 
       {visible(mine) && !me.aboard && (
         <div style={{ ...mine, width: actor, height: actor, zIndex: 3 }} className="pointer-events-none absolute -translate-x-1/2 -translate-y-[78%]">
+          <span aria-hidden className="absolute bottom-[14%] left-1/2 h-[16%] w-[48%] -translate-x-1/2 rounded-full border-2 border-emerald-300 bg-emerald-300/25" />
           {me.by === "surf" && <span aria-hidden className="absolute bottom-0 left-1/2 h-1/2 w-1/2 -translate-x-1/2 [image-rendering:pixelated]" style={{ backgroundImage: "url(/mundo/barcos/surf.png)", backgroundSize: "600% 100%", backgroundPosition: `${[0, 4, 4, 2][me.direction] * 20}% 0`, transform: me.direction === 2 ? "translateX(-50%) scaleX(-1)" : undefined }} />}
           <TrainerCanvas trainer={me.trainer} view={me.by === "bike" ? "k" : "w"} direction={me.direction} animated={me.moving && me.by !== "surf"} label={`Você, ${me.name}`} className="h-full w-full" />
           <span className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap rounded bg-emerald-300 px-1.5 text-[10px] font-bold text-slate-950">{me.name}</span>

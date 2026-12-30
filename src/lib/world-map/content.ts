@@ -34,9 +34,16 @@ export type BallBonus = "water" | "young" | "long" | "sea";
 export type Effect =
   | { kind: "heal"; share: number; cure?: true } | { kind: "healAll"; share: number } | { kind: "revive"; share: number } | { kind: "cure"; only?: StatusKind[] }
   | { kind: "stamina"; amount: number } | { kind: "repel"; trips: number } | { kind: "escape" } | { kind: "hurry"; share: number } | { kind: "lure" }
-  | { kind: "ball"; power: number; bonus?: BallBonus }; // `power` multiplica a chance de captura
-export type Item = { name: string; text: string; price: number; effect: Effect };
+  | { kind: "ball"; power: number; bonus?: BallBonus } // `power` multiplica a chance de captura
+  | { kind: "rummage" } | { kind: "boost"; boost: Boost };
+/** Efeito que fica à espera da próxima busca, luta, bola ou barco. Só um por vez. */
+export type Boost = { kind: "scent"; type: string } | { kind: "ticket" } | { kind: "luck" } | { kind: "aim" } | { kind: "ward"; only: StatusKind[] } | { kind: "charm"; type: string; left: number };
+export type Item = { name: string; text: string; price: number; effect: Effect; city?: string }; // `city`: especialidade, só vende lá e uma por dia
+export const CHARM = 1.2, AIM = 1.5, LUCK_MAX = 150;
 const cure = (name: string, text: string, only: StatusKind): Item => ({ name, text, price: 20, effect: { kind: "cure", only: [only] } });
+const special = (city: string, name: string, price: number, text: string, effect: Effect): Item => ({ name, text, price, effect, city });
+const boost = (value: Boost): Effect => ({ kind: "boost", boost: value });
+const scent = (type: string) => boost({ kind: "scent", type }), charm = (type: string) => boost({ kind: "charm", type, left: 1 });
 const ALL_ITEMS = {
   pokebola: { name: "Pokébola", text: "A bola básica para capturar.", price: 20, effect: { kind: "ball", power: 1 } },
   grandebola: { name: "Grande Bola", text: "Captura 1,5 vez melhor que a Pokébola.", price: 45, effect: { kind: "ball", power: 1.5 } },
@@ -71,11 +78,62 @@ const ALL_ITEMS = {
   mel: { name: "Mel", text: "Sua próxima busca encontra um mascote com certeza.", price: 60, effect: { kind: "lure" } },
   corda: { name: "Corda de fuga", text: "Volta na hora ao último ponto com baú. Funciona até no meio da viagem.", price: 60, effect: { kind: "escape" } },
   apito: { name: "Rádio de carona", text: "Corta pela metade o tempo que falta de uma viagem por terra.", price: 80, effect: { kind: "hurry", share: 0.5 } },
+  ervaamarga: { name: "Erva amarga", text: "Na próxima luta, seu time não sai queimado nem congelado.", price: 60, effect: boost({ kind: "ward", only: ["BURN", "FREEZE"] }) },
+  // Especialidades: uma por cidade com ginásio.
+  cafe: special("viridian-city", "Café forte de Viridian", 45, "Devolve 40 de stamina.", { kind: "stamina", amount: 40 }),
+  pincel: special("pewter-city", "Pincel de escavação", 60, "Deixa vasculhar de novo o lugar onde você está.", { kind: "rummage" }),
+  gotas: special("cerulean-city", "Colar de gotas", 80, "Seus mascotes de Água entram com 20% mais Força na próxima luta.", charm("water")),
+  bilhetecais: special("vermilion-city", "Bilhete do cais", 25, "A próxima viagem de barco sai de graça.", boost({ kind: "ticket" })),
+  perfume: special("celadon-city", "Perfume de Celadon", 80, "A próxima busca acha um mascote de Planta, se houver algum solto.", scent("grass")),
+  chaninja: special("fuchsia-city", "Chá ninja", 60, "Na próxima luta, seu time não sai envenenado nem com sono.", boost({ kind: "ward", only: ["POISON", "SLEEP"] })),
+  pendulo: special("saffron-city", "Pêndulo de Saffron", 80, "Seus mascotes Psíquicos entram com 20% mais Força na próxima luta.", charm("psychic")),
+  brasacinnabar: special("cinnabar-island", "Brasa de Cinnabar", 80, "Seus mascotes de Fogo entram com 20% mais Força na próxima luta.", charm("fire")),
+  sinotorre: special("violet-city", "Sino da torre", 80, "A próxima busca acha um mascote Voador, se houver algum solto.", scent("flying")),
+  bugalha: special("azalea-town", "Fruta polida do Kurt", 90, "A próxima bola tem 50% mais chance de segurar.", boost({ kind: "aim" })),
+  loteria: special("goldenrod-city", "Bilhete premiado", 70, `A próxima vitória paga o dobro, até ${LUCK_MAX} moedas a mais.`, boost({ kind: "luck" })),
+  incensotorre: special("ecruteak-city", "Incenso da torre", 80, "A próxima busca acha um mascote Fantasma, se houver algum solto.", scent("ghost")),
+  lentefarol: special("olivine-city", "Lente do farol", 80, "A próxima busca acha um mascote Elétrico, se houver algum solto.", scent("electric")),
+  remedioantigo: special("cianwood-city", "Remédio de 500 anos", 230, "Recupera toda a vida do time inteiro.", { kind: "healAll", share: 1 }),
+  docefuria: special("mahogany-town", "Doce da fúria", 110, "Devolve toda a stamina.", { kind: "stamina", amount: 100 }),
+  presa: special("blackthorn-city", "Presa de Blackthorn", 80, "Seus mascotes Dragão entram com 20% mais Força na próxima luta.", charm("dragon")),
+  granito: special("rustboro-city", "Amuleto de granito", 80, "Seus mascotes de Pedra entram com 20% mais Força na próxima luta.", charm("rock")),
+  faixa: special("dewford-town", "Faixa de Dewford", 80, "Seus mascotes Lutadores entram com 20% mais Força na próxima luta.", charm("fighting")),
+  bateria: special("mauville-city", "Bateria do Wattson", 110, "Corta para um quinto o tempo que falta de uma viagem por terra.", { kind: "hurry", share: 0.2 }),
+  ovofonte: special("lavaridge-town", "Ovo da fonte termal", 200, "Recupera 80% da vida do time inteiro.", { kind: "healAll", share: 0.8 }),
+  lencoseda: special("petalburg-city", "Lenço do Norman", 80, "Seus mascotes Normais entram com 20% mais Força na próxima luta.", charm("normal")),
+  pena: special("fortree-city", "Pena de Fortree", 130, "Nas próximas 5 viagens, nenhum treinador para você.", { kind: "repel", trips: 5 }),
+  poeira: special("mossdeep-city", "Poeira de meteorito", 80, "A próxima busca acha um mascote de Metal, se houver algum solto.", scent("steel")),
+  perola: special("sootopolis-city", "Pérola de Sootopolis", 80, "A próxima busca acha um mascote de Água, se houver algum solto.", scent("water")),
 } satisfies Record<string, Item>;
 export type ItemId = keyof typeof ALL_ITEMS;
 export const ITEMS: Record<ItemId, Item> = ALL_ITEMS;
 export const isBall = (id: ItemId) => ITEMS[id].effect.kind === "ball";
-export const iconUrl = (id: ItemId | Key) => `/mundo/itens/${id}.png`;
+export const iconUrl = (id: string) => `/mundo/itens/${id}.png`;
+export const specialtyOf = (city: string) => (Object.keys(ITEMS) as ItemId[]).find((id) => ITEMS[id].city === city);
+
+// ---------- materiais e oficinas
+/** O que se acha vasculhando fora das cidades: um pedaço do elemento mais comum do lugar. Têm bolsa própria, sem limite. */
+export const MATERIALS: Record<string, string> = { normal: "Retalho macio", fire: "Brasa viva", water: "Escama brilhante", grass: "Broto fresco", electric: "Faísca presa", ice: "Lasca de gelo", fighting: "Faixa gasta", poison: "Espinho", ground: "Areia fina", flying: "Pena solta", psychic: "Colher entortada", bug: "Casulo vazio", rock: "Pedra dura", ghost: "Fita assombrada", dragon: "Garra antiga", dark: "Lente escura", steel: "Placa de metal", fairy: "Pó de fada" };
+export const materialIcon = (type: string) => iconUrl(`material-${type}`);
+/** Quem transforma materiais em itens: `n` de qualquer um dos `types`, misturados. */
+export const CRAFTS: { who: string; item: ItemId; types: string[]; n: number }[] = [
+  { who: "azalea-town/Kurt", item: "redebola", types: ["water", "bug"], n: 2 },
+  { who: "azalea-town/Kurt", item: "ninhobola", types: ["grass", "normal"], n: 2 },
+  { who: "azalea-town/Kurt", item: "timerbola", types: ["rock", "steel", "ground"], n: 2 },
+  { who: "azalea-town/Kurt", item: "ultrabola", types: ["dragon", "ghost", "psychic", "fairy", "dark"], n: 3 },
+  { who: "lavaridge-town/Herbalista", item: "ervaamarga", types: ["grass", "fire"], n: 2 },
+  { who: "lavaridge-town/Herbalista", item: "curatotal", types: ["poison", "bug"], n: 2 },
+  { who: "lavaridge-town/Herbalista", item: "orvalho", types: ["fairy", "water", "grass"], n: 3 },
+];
+/** Amuleto feito na hora: vale nas próximas `left` lutas para um elemento. */
+export const AMULET = { who: "fallarbor-town/Artesã de amuletos", n: 3, left: 3 };
+
+// ---------- mercador, selos e missões
+export const RARE_STOCK: ItemId[] = ["restauradora", "revivermax", "cinza", "pocaomax", "repelentemax", "ultrabola", "timerbola"];
+/** Prêmio por carimbar todos os lugares de uma área. */
+export const STAMP_PRIZE = { coins: 80, item: ["grandebola", 2] as [ItemId, number] };
+/** Pagamento de missão: adiantado, ou metade a mais no fim para quem ajuda sem cobrar. */
+export const QUEST_PAY = { ahead: 50, thanks: 1.5 };
 /** As bolas têm uma bolsa própria e não disputam espaço com o resto. */
 export const BAG_SIZE = 15, BIG_BAG = 10, BALL_SIZE = 40;
 export const START_BAG: Partial<Record<ItemId, number>> = { pocao: 3, lanche: 1, pokebola: 5 };

@@ -42,7 +42,7 @@ export function BattleDialog({ npc, game, mascots, name, onClose }: { npc: Npc; 
   useEffect(() => { if (!watching) dialog.current?.showModal(); }, [watching]);
 
   const start = () => {
-    const outcome = fight(npc, picks, quiz !== null && answer !== quiz.answer);
+    const outcome = fight(npc, picks, quiz !== null && answer !== quiz.answer, save.boost?.kind === "charm" ? save.boost.type : null);
     // O resultado já vale daqui; o replay só mostra o que aconteceu.
     const applied = dispatch({ type: "battle", npc: npc.id, won: outcome.won, completed: outcome.completed, hp: outcome.hp, status: outcome.status }, true);
     if (!applied) return;

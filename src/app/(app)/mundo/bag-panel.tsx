@@ -6,6 +6,7 @@ import { TEAM_SIZE, ballCount, bagCount, bagSize, hasCenter, looseOf, hpOf, team
 import { nameOf } from "@/lib/world-map/map";
 import { TypeBadges } from "@/components/mascot/type-badges";
 import { ROLES, typeLabel } from "@/lib/world-map/battle";
+import { MATERIALS, materialIcon, type Boost } from "@/lib/world-map/content";
 import { STATUS_INFO } from "@/lib/abilities/status";
 import { worldModeAsset } from "@/world-data/assets";
 import { MascotCard, Sprite } from "./mascot-card";
@@ -14,6 +15,8 @@ import { BUTTON, CARD, FIELD } from "./ui";
 
 const entries = (box: Partial<Record<ItemId, number>>) => Object.entries(box) as [ItemId, number][];
 const PER_PAGE = 12;
+/** O efeito que está à espera de ser usado. */
+export const boostText = (boost: Boost) => boost.kind === "scent" ? `Próxima busca: ${typeLabel(boost.type)}` : boost.kind === "ticket" ? "Próximo barco de graça" : boost.kind === "luck" ? "Próxima vitória paga em dobro" : boost.kind === "aim" ? "Próxima bola: +50% de chance" : boost.kind === "ward" ? `Próxima luta sem ${boost.only.map((kind) => STATUS_INFO[kind].label.toLowerCase()).join(" nem ")}` : `${typeLabel(boost.type)}: +20% de Força por ${boost.left} luta${boost.left > 1 ? "s" : ""}`;
 
 function Box({ image, title, text, tone, children }: { image: string; title: string; text: ReactNode; tone: string; children: ReactNode }) {
   return (
@@ -68,6 +71,8 @@ export function BagPanel({ game, mascots, owned, rule }: { game: Game; mascots: 
           </li>
         ))}
         {!used && <li className="text-slate-400">Mochila vazia. Compre nos mercados ou vasculhe os locais.</li>}
+        {save.boost && <li className="flex items-center gap-2 rounded-xl border border-fuchsia-300/40 bg-fuchsia-950/30 p-3"><span className="flex-1"><strong className="block text-fuchsia-100">Efeito ativo</strong>{boostText(save.boost)}</span><button type="button" className={BUTTON} onClick={() => dispatch({ type: "dropBoost" })}>Encerrar</button></li>}
+        <li className="pt-1"><strong className="text-slate-100">Materiais</strong>{Object.keys(save.mats).length ? <ul className="mt-1 flex flex-wrap gap-2">{Object.entries(save.mats).map(([type, amount]) => <li key={type} className="flex items-center gap-1.5 rounded-xl border border-white/10 px-2 py-1">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={materialIcon(type)} alt="" className="h-7 w-7 [image-rendering:pixelated]" />{MATERIALS[type]} <strong className="text-amber-200">x{amount}</strong></li>)}</ul> : ": nenhum. Vasculhe fora das cidades. Não ocupam espaço."}</li>
         <li className="pt-1"><strong className="text-slate-100">Itens-chave</strong>{save.keys.length ? <ul className="mt-1 grid gap-2 sm:grid-cols-2">{save.keys.map((key) => <li key={key} className="flex items-center gap-2 rounded-xl border border-cyan-300/20 p-2"><Icon id={key} /><span><strong className="block text-cyan-200">{KEYS[key].name}</strong>{KEYS[key].text}</span></li>)}</ul> : ": nenhum ainda. Eles abrem caminhos e não ocupam espaço."}</li>
       </Box>
       <Box image={`storage-chest-${center ? "open" : "closed"}.webp`} title="Baú" tone="border-cyan-300/20 bg-[#07131c]" text={<p className="text-xs text-cyan-200">{center ? "Aberto aqui. O mesmo baú aparece em todos os pontos." : "Fechado: só abre em pontos com Centro Pokémon."}</p>}>

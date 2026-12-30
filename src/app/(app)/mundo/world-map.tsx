@@ -1,17 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Anchor, ArrowLeftRight, Backpack, Coins, ListChecks, Map as MapIcon, Swords, X, Zap } from "lucide-react";
+import { Anchor, ArrowLeftRight, Backpack, BookOpen, Coins, ListChecks, Map as MapIcon, Swords, X, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { DEFAULT_TRAINER, type Trainer } from "@/lib/trainer-creator/trainer";
-import { ITEMS, KEYS, REFUSE_STAMINA, REGIONS, REGION_IDS, STAMINA, isBall, type ItemId, type Key, type Npc, type RegionId } from "@/lib/world-map/content";
+import { ITEMS, KEYS, MATERIALS, REFUSE_STAMINA, REGIONS, REGION_IDS, STAMINA, isBall, type ItemId, type Key, type Npc, type RegionId } from "@/lib/world-map/content";
 import { badgesIn, bagCount, destination, meansOf, prizeOf, nextGym, regionNow, rosterOf, routeTo, staminaAt, teamOf, tripStatus, type Mascot } from "@/lib/world-map/game";
 import { COURSES, NODES, isRevealed, nameOf, placeOn, regionOf } from "@/lib/world-map/map";
 import { leaderUrl, badgeUrl, lookUrl, trainerSpot, INFO, SPOT_BY_ID } from "@/lib/world-map/spots";
 import { SAMPLES } from "@/lib/world-map/samples";
 import { TrainerCanvas } from "@/components/trainer/trainer-canvas";
-import { BagPanel } from "./bag-panel";
+import { FINDS, whoIs } from "@/lib/world-map/story";
+import { BagPanel, boostText } from "./bag-panel";
 import { BattleDialog } from "./battle-dialog";
+import { AdventureBook } from "./book";
 import { HuntDialog } from "./hunt-dialog";
 import { MapView } from "./map-view";
 import { ModeScreen } from "./mode-screen";
@@ -50,7 +52,7 @@ function Play({ variant, trainer, name, mascots, onLeave }: { variant: VariantId
 function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { game: Game; mascots: Mascot[]; trainer: Trainer; name: string; variant: VariantId; onLeave: () => void }) {
   const { save, now, dispatch } = game, region = regionNow(save), { name: regionName, gyms, npcs, zones, goal } = REGIONS[region], travelers = useTravelers(now, region);
   const mascots = useMemo(() => rosterOf(save, owned), [save, owned]);
-  const [tab, setTab] = useState<"map" | "goals" | "bag">("map");
+  const [tab, setTab] = useState<"map" | "goals" | "book" | "bag">("map");
   const [selected, setSelected] = useState(save.trip ? destination(save.trip) : save.at);
   const [spotId, setSpot] = useState<string | null>(null); // prédio ou pessoa aberta no painel
   const [banner, setBanner] = useState<string | null>(null);
@@ -81,7 +83,12 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
   const challenger = status?.ambush ?? null, challengerId = challenger?.id;
   useEffect(() => { if (challengerId) toast.warning("Um treinador parou você na estrada!"); }, [challengerId]);
 
-  const openSpot = ({ id, place }: { id: string; place: string }) => { setSelected(place); setSpot(id); setGroup([]); setPlayer(null); setSheet(true); };
+  /** De longe, prédios e pessoas só levam à tela do local. Perto, a conversa já rende a pista. */
+  const openSpot = ({ id, place }: { id: string; place: string }) => {
+    if (save.trip || save.at !== place) { toast.info(`Vá até ${nameOf(place)} para interagir.`, { id: "longe" }); return open(place); }
+    talkTo(id); setSelected(place); setSpot(id); setGroup([]); setPlayer(null); setSheet(true);
+  };
+  const talkTo = (id: string | null) => { const found = id && SPOT_BY_ID.get(id); if (found) dispatch({ type: "talk", who: whoIs(found) }); };
   const open = (id: string, move = false) => { setSpot(null); setSelected(id); setGroup([]); setPlayer(null); setSheet(true); if (move) setFocus({ id, at: Date.now() }); };
   /** Leva a câmera ao local e faz ele piscar, mesmo que ainda esteja na névoa. */
   const locate = (id: string) => {
@@ -109,6 +116,7 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
           </div>
           <div className="min-w-36 flex-1 sm:max-w-56"><p className="flex justify-between"><span className="flex items-center gap-1"><Zap size={13} className="text-yellow-300" /> Stamina</span><strong className="tabular-nums text-white">{Math.floor(stamina)}/{STAMINA.max}</strong></p><div className="mt-1 h-2.5 overflow-hidden rounded-full bg-slate-800"><div className="h-full rounded-full bg-gradient-to-r from-amber-400 to-yellow-300" style={{ width: `${(stamina / STAMINA.max) * 100}%` }} /></div></div>
           <p className="flex items-center gap-1.5 text-sm"><Coins size={16} className="text-amber-300" /> <strong className="tabular-nums text-white">{save.coins}</strong> moedas</p>
+          {save.boost && <p className="rounded-full border border-fuchsia-300/40 bg-fuchsia-300/10 px-3 py-1 font-semibold text-fuchsia-100">{boostText(save.boost)}</p>}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <ol aria-label={`${badges} de ${gyms.length} insígnias de ${regionName}`} className="flex gap-1.5 rounded-2xl border border-white/10 bg-slate-950/60 px-3 py-1.5"><li className="self-center pr-1 font-bold text-white">{regionName}</li>{gyms.map((gym) => <li key={gym.id}><img src={badgeUrl(gym.id)} alt={gym.name} title={`${gym.name}: ${save.badges.includes(gym.id) ? "vencido" : "falta vencer"}`} className={`h-7 w-7 object-contain ${save.badges.includes(gym.id) ? "drop-shadow-[0_0_5px_rgba(253,224,71,.7)]" : "opacity-25 grayscale"}`} /></li>)}</ol>
           <div className="flex items-center gap-2 text-sm text-slate-200 xl:ml-auto">
@@ -118,11 +126,12 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
           </div>
         </div>
         <div role="tablist" aria-label="Partes do modo" className="mt-3 flex gap-1 overflow-x-auto rounded-2xl bg-slate-950/60 p-1">
-          {([["map", "Mapa", MapIcon], ["goals", "Objetivos", ListChecks], ["bag", `Mochila, baú e time (${bagCount(save)})`, Backpack]] as const).map(([id, label, Icon]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold max-sm:px-1.5 max-sm:text-xs ${tab === id ? "bg-cyan-300 text-slate-950" : "text-slate-300 hover:bg-white/5"}`}><Icon size={16} className="max-sm:hidden" /> {label}</button>)}
+          {([["map", "Mapa", MapIcon], ["goals", "Objetivos", ListChecks], ["book", "Livro", BookOpen], ["bag", `Mochila, baú e time (${bagCount(save)})`, Backpack]] as const).map(([id, label, Icon]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold max-sm:px-1.5 max-sm:text-xs ${tab === id ? "bg-cyan-300 text-slate-950" : "text-slate-300 hover:bg-white/5"}`}><Icon size={16} className="max-sm:hidden" /> {label}</button>)}
         </div>
       </header>
 
-      {tab === "goals" && <Objectives save={save} team={teamOf(save, mascots)} now={now} onLocate={locate} />}
+      {tab === "goals" && <Objectives save={save} team={teamOf(save, mascots)} now={now} onLocate={locate} onBook={() => setTab("book")} />}
+      {tab === "book" && <AdventureBook save={save} now={now} onLocate={locate} />}
       {tab === "bag" && <BagPanel game={game} mascots={mascots} owned={owned} rule={VARIANTS[variant].text} />}
       <div className={tab === "map" ? "grid overflow-hidden rounded-3xl border border-cyan-300/20 shadow-2xl shadow-black/40 lg:grid-cols-[minmax(0,1fr)_380px]" : "hidden"}>
         <MapView key={region} save={save} now={now} means={means} plan={drawn} selectedId={selectedId} travelers={travelers} me={{ name, trainer, ...spot }} focus={focus} challenger={challenger} spotId={spotId} onSpot={openSpot} onPlace={open} onGroup={openGroup}>
@@ -161,7 +170,7 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
               <div className="mt-3"><PlayerList players={people} now={now} onOpen={setPlayer} /></div>
               <button type="button" className={`${BUTTON} mt-4 w-full`} onClick={() => setGroup([])}>Voltar para {nameOf(selectedId)}</button>
             </div>
-          ) : <PlacePanel game={game} mascots={mascots} selectedId={selectedId} spotId={spotId} onSpot={(id) => { setSpot(id); const found = id && SPOT_BY_ID.get(id); if (found) setFocus({ id: selectedId, at: Date.now() }); }} route={route} onLocate={locate} onPlayer={setPlayer} travelers={travelers} onSelect={(id) => open(id, true)} onFight={setRival} onHunt={() => { const wild = save.wild && owned.find((mascot) => mascot.id === save.wild!.id); if (wild) setHunting(wild); else if (save.wild) dispatch({ type: "leaveWild" }); else hunt(); }} onBag={() => { setTab("bag"); setSheet(false); }} />}
+          ) : <PlacePanel game={game} mascots={mascots} selectedId={selectedId} spotId={spotId} onSpot={(id) => { talkTo(id); setSpot(id); const found = id && SPOT_BY_ID.get(id); if (found) setFocus({ id: selectedId, at: Date.now() }); }} route={route} onLocate={locate} onPlayer={setPlayer} travelers={travelers} onSelect={(id) => open(id, true)} onFight={setRival} onHunt={() => { const wild = save.wild && owned.find((mascot) => mascot.id === save.wild!.id); if (wild) setHunting(wild); else if (save.wild) dispatch({ type: "leaveWild" }); else hunt(); }} onBag={() => { setTab("bag"); setSheet(false); }} />}
         </aside>
       </div>
 
@@ -191,19 +200,21 @@ function AddItems({ game }: { game: Game }) {
   const { save } = game, [choice, setChoice] = useState("pokebola"), [amount, setAmount] = useState(5);
   const ids = Object.keys(ITEMS) as ItemId[], keys = Object.keys(KEYS) as Key[], isKey = choice === "keys" || choice in KEYS;
   const add = () => {
-    if (isKey) game.replace({ ...save, keys: [...new Set([...save.keys, ...(choice === "keys" ? keys : [choice as Key])])] });
+    if (choice === "mats") game.replace({ ...save, mats: Object.fromEntries(Object.keys(MATERIALS).map((type) => [type, (save.mats[type] ?? 0) + amount])) });
+    else if (choice === "finds") game.replace({ ...save, finds: FINDS.map((find) => find.id) });
+    else if (isKey) game.replace({ ...save, keys: [...new Set([...save.keys, ...(choice === "keys" ? keys : [choice as Key])])] });
     else game.replace({ ...save, bag: { ...save.bag, ...Object.fromEntries((choice === "all" ? ids : [choice as ItemId]).map((id) => [id, (save.bag[id] ?? 0) + amount])) } });
-    toast.success(isKey ? (choice === "keys" ? "Todos os itens-chave adicionados." : `${KEYS[choice as Key].name} adicionado.`) : `${amount}x ${choice === "all" ? "de cada item" : ITEMS[choice as ItemId].name} na mochila.`);
+    toast.success(choice === "mats" ? "Materiais adicionados." : choice === "finds" ? "Todos os itens de missão adicionados." : isKey ? (choice === "keys" ? "Todos os itens-chave adicionados." : `${KEYS[choice as Key].name} adicionado.`) : `${amount}x ${choice === "all" ? "de cada item" : ITEMS[choice as ItemId].name} na mochila.`);
   };
   return (
     <form className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-700 p-2" onSubmit={(event) => { event.preventDefault(); add(); }}>
       <label className="flex items-center gap-2">Adicionar <select value={choice} onChange={(event) => setChoice(event.target.value)} className={FIELD}>
-        <optgroup label="Tudo"><option value="all">Um pouco de cada item</option><option value="keys">Todos os itens-chave</option></optgroup>
+        <optgroup label="Tudo"><option value="all">Um pouco de cada item</option><option value="keys">Todos os itens-chave</option><option value="mats">Materiais de cada elemento</option><option value="finds">Todos os itens de missão</option></optgroup>
         <optgroup label="Bolas">{ids.filter(isBall).map((id) => <option key={id} value={id}>{ITEMS[id].name}</option>)}</optgroup>
         <optgroup label="Itens">{ids.filter((id) => !isBall(id)).map((id) => <option key={id} value={id}>{ITEMS[id].name}</option>)}</optgroup>
         <optgroup label="Itens-chave">{keys.map((id) => <option key={id} value={id}>{KEYS[id].name}</option>)}</optgroup>
       </select></label>
-      {!isKey && <input type="number" min={1} max={99} required aria-label="Quantidade" value={amount || ""} onChange={(event) => setAmount(Math.floor(Number(event.target.value)))} className={`${FIELD} w-16`} />}
+      {!isKey && choice !== "finds" && <input type="number" min={1} max={99} required aria-label="Quantidade" value={amount || ""} onChange={(event) => setAmount(Math.floor(Number(event.target.value)))} className={`${FIELD} w-16`} />}
       <button type="submit" className={BUTTON}>Adicionar</button>
     </form>
   );

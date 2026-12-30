@@ -2,12 +2,13 @@
 import { REGIONS, REGION_IDS } from "./content";
 import type { Region, Spot } from "./kit";
 import { NODES, MAPS, regionOf } from "./map";
+import { RESIDENTS } from "./residents";
 
 export type { Spot } from "./kit";
 
 /** Canto do mapa do local; prédios de lugares sem mapa próprio contam do ponto. */
 const cornerOf = (place: string) => { const node = NODES.get(place)!; return MAPS[regionOf(place)].origins[place] ?? [node.x, node.y]; };
-export const SPOTS: Spot[] = REGION_IDS.flatMap((region) => Object.entries(REGIONS[region].rows)).flatMap(([place, rows]) => rows.map(([kind, x, y, name, look, owner, line, about], i) => ({ id: `${place}#${i}`, place, kind, name, look, owner, line, about, x: cornerOf(place)[0] + x, y: cornerOf(place)[1] + y })));
+export const SPOTS: Spot[] = [...REGION_IDS.flatMap((region) => Object.keys(REGIONS[region].rows)), ...Object.keys(RESIDENTS)].filter((place, i, all) => all.indexOf(place) === i).flatMap((place) => [...(REGIONS[regionOf(place)].rows[place] ?? []), ...(RESIDENTS[place] ?? [])].map(([kind, x, y, name, look, owner, line, about], i) => ({ id: `${place}#${i}`, place, kind, name, look, owner, line, about, x: cornerOf(place)[0] + x, y: cornerOf(place)[1] + y })));
 export const SPOT_BY_ID = new Map(SPOTS.map((spot) => [spot.id, spot]));
 export const spotsIn = (place: string) => SPOTS.filter((spot) => spot.place === place);
 export const trainerSpot = (npcId: string) => {
