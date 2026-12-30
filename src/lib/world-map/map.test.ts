@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { canEnter, fight, lineupProblem, ruleMet, makeQuiz, skirmish, type Fighter } from "./battle";
 import { AMULET, BAG_SIZE, BALL_SIZE, BOAT_FARE, CRAFTS, GYMS, ITEMS, KEYS, LINES, LOCKS, MATERIALS, NPCS, NPC_BY_ID, PLACES, PORTS, QUEST_PAY, REFUSE_STAMINA, REGIONS, REGION_IDS, STAMINA, specialtyOf, type ItemId, type Key, type RegionId } from "./content";
-import { act, badgesIn, ballCount, byBoat, catchChance, destination, fleeChance, looseOf, prizeOf, bagCount, gymAt, hpOf, meansOf, rosterOf, routeTo, starterOf, STARTER_ID, newSave, npcsAt, readSave, shiftSave, staminaAt, tripStatus, type Action, type Mascot, type Save } from "./game";
+import { act, badgesIn, ballCount, byBoat, catchChance, destination, fleeChance, looseOf, prizeOf, bagCount, gymAt, hpOf, meansOf, rosterOf, routeTo, starterOf, STARTER_ID, newSave, npcsAt, readSave, shiftSave, staminaAt, tripStatus, waysTo, type Action, type Mascot, type Save } from "./game";
 import { COURSES, MAPS, NODES, boatsNow, edgeKey, isRevealed, passage, placeOn, planTrip, portLeaves, portTimes, positionAt, regionOf, sailingsAt, shipAt } from "./map";
 import { LIFE, elementsAt } from "./life";
 import { existsSync } from "node:fs";
@@ -40,7 +40,13 @@ for (const gym of GYMS) assert(spotsIn(gym.place).some((spot) => spot.kind === "
 
 // ---------- horários e passagens
 const at = (hour: number, minute = 0) => Date.UTC(2027, 0, 5, hour + 3, minute); // hora de Brasília
-for (const id of Object.keys(LOCKS)) if (LOCKS[id].boat) assert(LINES.some((line) => line.via.some((stop, i) => i > 0 && edgeKey(line.via[i - 1], stop) === id)), `passagem de barco sem barco: ${id}`);
+const SAILED = new Set(LINES.flatMap((line) => line.via.slice(1).map((stop, i) => edgeKey(line.via[i], stop))));
+for (const edge of MAP.edges) if (edge.water && !SAILED.has(edgeKey(edge.a, edge.b))) assert(LOCKS[edgeKey(edge.a, edge.b)]?.key === "prancha", `anda sobre a água: ${edge.a} ${edge.b}`);
+// Balseiro: cobra um barco, sai na hora e só surfa dentro da água.
+const pond = { badges: 6, keys: [], team: [], boat: true, now: at(3) }, raft = planTrip("ecruteak-city", "mahogany-town", pond)!, swim = planTrip("route-42", "ecruteak-city", { ...pond, keys: ["prancha"] })!;
+assert(byBoat(raft.legs) && raft.legs[0].start === 0 && !byBoat(swim.legs), "balsa sai a qualquer hora e a prancha não paga");
+assert.equal(planTrip("ecruteak-city", "mahogany-town", { ...pond, boat: false })!.blocked.length, 1);
+assert(placeOn(swim.legs, 0.5).wet && !placeOn(swim.legs, swim.minutes - 0.5).wet && !placeOn(raft.legs, 0.5).wet && placeOn(raft.legs, raft.legs[0].end - 0.5).wet, "surfa só na parte molhada, nos dois sentidos");
 for (const line of COURSES) {
   assert(line.minutes < line.half, `${line.name} não tem tempo de embarque`);
   const from = (place: string, time: number) => sailingsAt(place, time).find((item) => item.line.id === line.id)!, leaves = from(line.via[0], at(0)).times[0];
@@ -281,6 +287,12 @@ assert.throws(() => run(walked, { type: "talk", who: "pallet-town/Moradora" }), 
 const { visited: _v, finds: _f, quests: _q, ...bare } = { ...newSave(now), at: "cerulean-city", badges: ["brock"] };
 assert.deepEqual([readSave(JSON.parse(JSON.stringify(bare)), now).visited.sort(), readSave(JSON.parse(JSON.stringify(bare)), now).finds], [["cerulean-city", "pallet-town", "pewter-city"], []]);
 assert.equal(shiftSave({ ...save, daily: { perfume: now } }, 1000).daily.perfume - now, shiftSave({ ...save, searched: { x: now } }, 1000).searched.x - now);
+
+// Como chegar em outra região: direto, ou pela do meio.
+const homeward = { ...newSave(now), at: "pallet-town" };
+assert.deepEqual([waysTo(homeward, "johto").via, waysTo(homeward, "johto").ways.length, waysTo(homeward, "hoenn").via, waysTo({ ...homeward, at: "littleroot-town" }, "kanto").via], ["johto", 3, "johto", "johto"]);
+assert(waysTo(homeward, "johto").ways.every((way) => regionOf(way.from) === "kanto" && way.closed?.includes("8 líderes de Kanto")));
+assert(waysTo({ ...homeward, badges: GYMS.map((gym) => gym.id) }, "johto").ways.every((way) => !way.closed));
 
 // A barca olha para o destino: Olivine fica a leste de Cianwood.
 for (let minute = 0; minute < 180; minute++) { const ferry = boatsNow("johto", now + minute * 60_000).find((boat) => boat.line.id === "cianwood")!; assert.equal(ferry.side, ferry.to === "olivine-city" ? 2 : 1); }

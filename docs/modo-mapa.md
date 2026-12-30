@@ -55,6 +55,7 @@ Prêmios de líder, na ordem: 5 e 8 Pokébolas, 5 e 5 Grandes Bolas, 3, 4 e 5 Ul
 - Itens de missão não ocupam a mochila. Missão aberta não espera as 12 horas para vasculhar o item.
 - Conversar anota pistas no livro. Quem não tem pista própria dá uma dica por dia (`tipOf` em `story.ts`).
 - Pessoas, prédios, lojas e lutas só respondem a quem está no local. De longe, o clique mostra o caminho.
+- O livro é um só para as três regiões; os botões Kanto, Johto e Hoenn pulam para as páginas de cada uma.
 - Sinais: "!" tem um pedido, "?" espera algo de você, balão para conversar, espadas para lutar.
 - `residents.ts` tem os moradores extras das rotas; entram depois dos da região, para não mudar os índices.
 
@@ -105,6 +106,8 @@ O destino precisa estar fora da névoa. Entre regiões não se gasta stamina, ni
 
 As condições de cada líder de Johto e Hoenn estão em `johto.ts` e `hoenn.ts`.
 
+O mapa de qualquer região pode ser olhado sem sair do lugar, com a mesma névoa de quem está lá. Acima dele aparece como chegar (`waysTo` em `game.ts`): Kanto e Johto se ligam pelo Portão da Liga, Trem Magnético e S.S. Aqua; Hoenn, pelo navio de Olivine. Cada região abre depois dos 8 líderes da anterior.
+
 ## Líderes e áreas de Kanto
 
 | Ordem | Líder | Condições | Vencer libera |
@@ -135,6 +138,10 @@ As condições de cada líder de Johto e Hoenn estão em `johto.ts` e `hoenn.ts`
 | Deserto (Hoenn) | Óculos de areia, ou mascote Terra, Pedra ou Metal |
 | Rota 120 (Hoenn) | Detector, ou mascote Psíquico ou Fantasma |
 | Rotas de mar | Prancha de surfe, mascote de Água, ou barco |
+| Rota 23 (Kanto), Rotas 27 e 42 (Johto), Rota 118 (Hoenn) | Prancha de surfe, mascote de Água, ou o balseiro (preço de um barco, sai na hora) |
+| Seafoam, Mt. Mortar, Whirl Islands, Tohjo Falls, Rotas 103 e 115, Mt. Pyre, navio abandonado, New Mauville, Rota 125, Sky Pillar | Prancha de surfe, ou mascote de Água |
+
+Caminhos: `node scripts/build-world-map.mjs <região> caminhos` revê os traçados que entram na água. Se há volta por terra, troca; se não, marca a parte molhada em `water` no `map.json`. Ligação com `water` precisa de bloqueio com a prancha (o teste confere), e o jogador só aparece surfando dentro dela. Bloqueio com `boat: true` onde nenhuma linha de barco passa vira balseiro.
 
 ## Arquivos
 

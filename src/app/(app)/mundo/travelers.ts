@@ -3,10 +3,10 @@ import { randomTrainer, type Trainer } from "@/lib/trainer-creator/trainer";
 import { KEYS, REGIONS, type Key, type RegionId } from "@/lib/world-map/content";
 import type { Mascot } from "@/lib/world-map/game";
 import { SAMPLES } from "@/lib/world-map/samples";
-import { MAPS, NODES, regionOf, planTrip, positionAt, type Means, type Point } from "@/lib/world-map/map";
+import { MAPS, NODES, isAfloat, placeOn, planTrip, regionOf, type Leg, type Means } from "@/lib/world-map/map";
 
 /** Treinadores de exemplo que passeiam pelo mapa, no lugar dos jogadores de verdade. */
-export type Traveler = { id: string; name: string; trainer: Trainer; at: string; badges: number; team: Mascot[]; trip: { points: Point[]; to: string; minutes: number } | null; since: number; rest: number };
+export type Traveler = { id: string; name: string; trainer: Trainer; at: string; badges: number; team: Mascot[]; trip: { legs: Leg[]; to: string; minutes: number } | null; since: number; rest: number };
 const NAMES = ["Bento", "Lívia", "Caco", "Yasmin", "Téo", "Marina", "Dudu", "Nina", "Ravi", "Sol", "Gael", "Iara", "Otto", "Malu", "Zeca", "Bia", "Nico", "Lara", "Tom", "Cora", "Davi", "Flor", "Igor", "Jade", "Kauê", "Lis", "Maia", "Noel", "Olga", "Pilar", "Quim", "Rosa", "Saulo", "Tainá", "Ugo", "Vera"];
 // Um em cada três não sai da cidade, para sempre haver lista cheia e com quem trocar.
 const settled = (region: RegionId) => { const { hub, gyms, start } = REGIONS[region]; return [...Array<string>(8).fill(hub), gyms[0].place, gyms[0].place, start, start]; };
@@ -21,12 +21,12 @@ function advance(traveler: Traveler, now: number): Traveler {
   if (elapsed < traveler.rest) return traveler;
   const to = pick(MAPS[regionOf(traveler.at)].edges.flatMap((edge) => (edge.a === traveler.at ? edge.b : edge.b === traveler.at ? edge.a : [])));
   const plan = planTrip(traveler.at, to, OPEN);
-  return { ...traveler, since: now, trip: plan && { points: plan.points, to, minutes: plan.minutes } };
+  return { ...traveler, since: now, trip: plan && { legs: plan.legs, to, minutes: plan.minutes } };
 }
 export function spotOf(traveler: Traveler, now: number) {
-  if (traveler.trip) return { ...positionAt(traveler.trip.points, (now - traveler.since) / MINUTE / traveler.trip.minutes), moving: true };
+  if (traveler.trip) return { ...placeOn(traveler.trip.legs, (now - traveler.since) / MINUTE), moving: true };
   const { x, y } = NODES.get(traveler.at)!;
-  return { x, y, direction: 0 as const, moving: false };
+  return { x, y, direction: 0 as const, moving: false, wet: isAfloat(traveler.at) };
 }
 export function useTravelers(now: number, region: RegionId) {
   const [list, setList] = useState<Traveler[]>([]);

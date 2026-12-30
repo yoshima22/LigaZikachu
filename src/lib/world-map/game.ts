@@ -4,7 +4,7 @@ import { getPokemonName, getPokemonTypes, getSpriteUrl } from "@/lib/mascot-data
 import { resolveAbilitySlug } from "@/lib/abilities";
 import type { StatusKind } from "@/lib/abilities/status";
 import { toLeagueMascot } from "@/lib/league-combat";
-import { AIM, AMULET, BAG_SIZE, BALL_SIZE, BIG_BAG, BOAT_FARE, CHALLENGE, CRAFTS, GYMS, HUNT, ITEMS, KEYS, LEADER_PRIZES, LUCK_MAX, MATERIALS, NPCS, NPC_BY_ID, ORIGIN_EASE, PLACES, PORTS, QUEST_PAY, REFUSE_STAMINA, REGIONS, ROAD_WINS, SEARCH, STAMINA, STAMP_PRIZE, START_BAG, START_COINS, STARTERS, STARTER_LEVEL, isBall, specialtyOf, starterCap, type Boost, type Gym, type ItemId, type Key, type Npc, type Port, type RegionId } from "./content";
+import { AIM, AMULET, BAG_SIZE, BALL_SIZE, BIG_BAG, BOAT_FARE, CHALLENGE, CRAFTS, GYMS, HUNT, ITEMS, KEYS, LEADER_PRIZES, LUCK_MAX, MATERIALS, NPCS, NPC_BY_ID, ORIGIN_EASE, PLACES, PORTS, QUEST_PAY, REFUSE_STAMINA, REGIONS, REGION_IDS, ROAD_WINS, SEARCH, STAMINA, STAMP_PRIZE, START_BAG, START_COINS, STARTERS, STARTER_LEVEL, isBall, specialtyOf, starterCap, type Boost, type Gym, type ItemId, type Key, type Npc, type Port, type RegionId } from "./content";
 import { elementsAt } from "./life";
 import { NODES, effortOf, isRevealed, placeOn, planTrip, portLeaves, regionOf, schedule, type Leg, type Means, type Plan, type Point } from "./map";
 import { FIND_BY_ID, PEOPLE, QUEST_BY_ID, areaOf, cluesFrom, findsAt, hasFind, homeOf, merchantHere, payMaterials, questState, soldOut } from "./story";
@@ -68,6 +68,12 @@ export const portsAt = (save: Save, place: string): { port: Port; to: string; cl
   const missing = before && badgesIn(save, before) < REGIONS[before].gyms.length;
   return { port, to, closed: missing ? `Vença os ${REGIONS[before].gyms.length} líderes de ${REGIONS[before].name} para embarcar.` : isRevealed(to, badgesIn(save, regionOf(to))) ? null : `${NODES.get(to)!.name} ainda está na névoa. Chegue lá por ${region.name} primeiro.` };
 });
+/** Como sair da região atual rumo a outra. Sem ligação direta, `via` é a região do meio. */
+export function waysTo(save: Save, target: RegionId) {
+  const home = regionNow(save), linked = (a: RegionId, b: RegionId) => PORTS.some(({ ends }) => ends.some((id) => regionOf(id) === a) && ends.some((id) => regionOf(id) === b));
+  const via = linked(home, target) ? target : REGION_IDS.find((id) => linked(home, id) && linked(id, target)) ?? target;
+  return { via, ways: PORTS.flatMap(({ ends }) => ends.filter((id) => regionOf(id) === home).flatMap((from) => portsAt(save, from).filter(({ to, port }) => port.ends === ends && regionOf(to) === via).map((way) => ({ ...way, from })))) };
+}
 export const staminaAt = (save: Save, now: number) => Math.min(STAMINA.max, save.stamina.value + Math.max(0, now - save.stamina.at) / MINUTE / STAMINA.minutesPerPoint);
 const count = (save: Save, balls: boolean) => (Object.entries(save.bag) as [ItemId, number][]).reduce((sum, [id, amount]) => sum + (isBall(id) === balls ? amount : 0), 0);
 export const bagCount = (save: Save) => count(save, false), ballCount = (save: Save) => count(save, true);

@@ -100,7 +100,7 @@ export function Objectives({ save, team, now, onLocate, onBook }: { save: Save; 
         <Block icon={<Lock size={18} className="text-slate-300" />} title="O que falta revelar">
           {zones.length ? <ol className="space-y-1.5">{zones.map((zone) => <li key={zone.name}><strong className="text-white">{zone.name}</strong>: vença {gyms[zone.badges - 1].name}, em {link(gyms[zone.badges - 1].place)}.</li>)}</ol> : <p>O mapa de {name} está completo.</p>}
         </Block>
-        <Block icon={<Compass size={18} className="text-emerald-300" />} title="Outras regiões"><ul className="space-y-1.5">{ports.map(({ port, to, from, closed }) => <li key={from + to}><strong className="text-white">{port.name}</strong>, de {link(from)} para {nameOf(to)} ({REGIONS[regionOf(to)].name}). {closed ?? (isRevealed(from, badges) ? "Aberto para você." : "O embarque ainda está na névoa.")}</li>)}</ul></Block>
+        <Block icon={<Compass size={18} className="text-emerald-300" />} title="Outras regiões"><ul className="space-y-1.5">{ports.map(({ port, to, from, closed }) => <li key={from + to}><strong className="text-white">{port.name}</strong>, de {link(from)} para {link(to)} ({REGIONS[regionOf(to)].name}). {closed ?? (isRevealed(from, badges) ? "Aberto para você." : "O embarque ainda está na névoa.")}</li>)}</ul></Block>
       </div>
     </div>
   );

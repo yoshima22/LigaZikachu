@@ -1,5 +1,6 @@
 // Gera o mapa de uma região (imagem em fatias + pontos + caminhos) a partir de dados públicos de mapas no formato GBA.
 // Uso: node scripts/build-world-map.mjs kanto|johto|hoenn|arte   ("arte" baixa pessoas, líderes e insígnias)
+// Com "caminhos" depois da região, revê só os caminhos que entram na água (map.json); imagens e o resto ficam como estão.
 // Fontes: Kanto = pret/pokefirered, Hoenn = pret/pokeemerald, Johto = evilchinesefood/PKMN-World (mapas feitos por fãs).
 // ATENÇÃO: a arte é da Nintendo e dos autores desses projetos, sem licença declarada. Só protótipo interno.
 import { inflateSync } from "node:zlib";
@@ -25,7 +26,7 @@ const REGIONS = {
     ],
     through: [["ROUTE2", "PEWTER_CITY", "VIRIDIAN_FOREST"], ["ROUTE4", "CERULEAN_CITY", "MT_MOON"], ["ROUTE10", "LAVENDER_TOWN", "ROCK_TUNNEL"], ["ROUTE23", "INDIGO_PLATEAU_EXTERIOR", "VICTORY_ROAD"]],
     extra: [["ROUTE10", "POWER_PLANT"], ["ROUTE20", "SEAFOAM_ISLANDS"], ["ROUTE11", "DIGLETTS_CAVE"]],
-    tunnels: [["DIGLETTS_CAVE", "ROUTE2"], ["ROUTE5", "ROUTE6"], ["ROUTE7", "ROUTE8"]], // os dois últimos contornam Saffron por baixo da terra
+    tunnels: [["DIGLETTS_CAVE", "ROUTE2"], ["ROUTE10", "ROCK_TUNNEL"], ["ROUTE5", "ROUTE6"], ["ROUTE7", "ROUTE8"]], // os dois últimos contornam Saffron por baixo da terra
   },
   johto: {
     src: `${GITHUB}evilchinesefood/PKMN-World/master/`, start: "NEW_BARK_TOWN", fill: { [FOREST]: "ROUTE29", [SEA]: "ROUTE40" }, split: { tiles: 640, palettes: 7 },
@@ -42,7 +43,7 @@ const REGIONS = {
     ],
     through: [["ROUTE32", "ROUTE33", "UNION_CAVE"], ["AZALEA_TOWN", "ROUTE34", "ILEX_FOREST"], ["ROUTE35", "ROUTE36", "NATIONAL_PARK"], ["ROUTE44", "BLACKTHORN_CITY", "ICE_PATH"]],
     extra: [["ROUTE31", "DARK_CAVE"], ["AZALEA_TOWN", "SLOWPOKE_WELL"], ["ECRUTEAK_CITY", "BURNED_TOWER"], ["ROUTE41", "WHIRL_ISLANDS"], ["ROUTE42", "MT_MORTAR"], ["ROUTE27", "TOHJO_FALLS"]],
-    tunnels: [["DARK_CAVE", "ROUTE45"], ["ROUTE36", "RUINS_OF_ALPH_OUTSIDE"]], // o segundo é um portão
+    tunnels: [["DARK_CAVE", "ROUTE45"], ["UNION_CAVE", "ROUTE33"], ["ROUTE36", "RUINS_OF_ALPH_OUTSIDE"]], // o último é um portão
   },
   hoenn: {
     src: `${GITHUB}pret/pokeemerald/master/`, start: "LITTLEROOT_TOWN", fill: { [FOREST]: "ROUTE101", [SEA]: "ROUTE105" }, split: { tiles: 512, palettes: 6 },
@@ -62,7 +63,7 @@ const REGIONS = {
     tunnels: [],
   },
 };
-const WHAT = process.argv[2], REGION = REGIONS[WHAT];
+const ONLY_PATHS = process.argv[3] === "caminhos", WHAT = process.argv[2], REGION = REGIONS[WHAT];
 if (WHAT !== "arte") assert(REGION, "Diga a região: kanto, johto, hoenn ou arte");
 const OUT = `public/mundo/${WHAT}`;
 
@@ -256,7 +257,7 @@ const ownBorder = (x, y) => {
 };
 
 const image = Buffer.alloc(W * H * 256 * 3);
-for (let cell = 0; cell < W * H; cell++) {
+for (let cell = 0; cell < W * H && !ONLY_PATHS; cell++) {
   const px = cell % W, py = (cell / W) | 0, own = maps[owner[cell]];
   const [map, id] = own ? [own, own.blocks[(py - own.y) * own.w + px - own.x] & 1023] : ownBorder(px, py) ?? [FILL.Route1, fillAt(px, py)];
   const { tiles: T, palettes: P } = map.split, set = id < T ? map.primary : map.secondary, base = (id < T ? id : id - T) * 8;
@@ -282,7 +283,8 @@ const place = ([id, x, y]) => (typeof x === "string" ? warp(id, x, y) : [maps[id
 const { cities: CITIES, places: PLACES = {}, merge: MERGE } = REGION, mainOf = (id) => MERGE[id] ?? id;
 const idOf = (id) => REGION.ids[id] ?? id.toLowerCase().replace(/_/g, "-").replace(/^route(\d)/, "route-$1");
 
-const cost = (cell, allowed) => (!allowed.has(mainOf(owner[cell])) || solid[cell] === 2 ? Infinity : solid[cell] ? 14 : water[cell] ? 1.5 : 1);
+const cost = (cell, allowed) => (!allowed.has(mainOf(owner[cell])) || solid[cell] === 2 ? Infinity : solid[cell] ? 14 : water[cell] ? wetCost : 1);
+let wetCost = 1.5;
 /** Caminho mais barato entre dois quadros; parede é cara, mas passa (portões e cavernas ficam no meio da rota). */
 function walk(from, to, ids) {
   const start = from[1] * W + from[0], goal = to[1] * W + to[0], allowed = new Set([...ids, mainOf(owner[start]), mainOf(owner[goal])]);
@@ -302,6 +304,22 @@ function walk(from, to, ids) {
   while (path[0] !== start) path.unshift(previous.get(path[0]));
   const corners = path.filter((cell, i) => !i || i === path.length - 1 || cell - path[i - 1] !== path[i + 1] - cell);
   return { tiles: path.length - 1, path: corners.map((cell) => [cell % W, (cell / W) | 0]) };
+}
+/** Trechos do caminho dentro da água, em quadros desde o começo. Poça de um ou dois quadros não conta. */
+function wetIn(path, least = 3) {
+  const cells = path.slice(1).flatMap(([x, y], i) => { const [a, b] = path[i], size = Math.abs(x - a) + Math.abs(y - b); return Array.from({ length: size }, (_, k) => (b + Math.sign(y - b) * (k + 1)) * W + a + Math.sign(x - a) * (k + 1)); });
+  const runs = [];
+  cells.forEach((cell, i) => { const last = runs[runs.length - 1]; if (!water[cell] || solid[cell]) return; if (last && i + 1 - last[1] <= 3) last[1] = i + 1; else runs.push([i, i + 1]); });
+  return runs.filter(([start, end]) => end - start >= least);
+}
+/** Caminho entre dois pontos. Se ele entra na água e há uma volta toda por terra, vale a volta; senão fica o caminho, com a parte molhada em `water`. */
+function road(from, to, ids, found = walk(from, to, ids)) {
+  const wet = wetIn(found.path);
+  if (!wet.length) return found;
+  wetCost = 8;
+  const dry = walk(from, to, ids);
+  wetCost = 1.5;
+  return wetIn(dry.path, 1).length ? { ...found, water: wet } : dry;
 }
 
 const doorOf = (id) => ["POKEMON_CENTER", "POKECENTER", "PLAYERS_HOUSE", "BRENDANS_HOUSE"].map((name) => maps[id].warp_events.find((item) => item.dest_map.includes(name))).filter(Boolean).map((item) => [item.x + maps[id].x, Math.min(item.y + 2, maps[id].h - 1) + maps[id].y])[0];
@@ -334,15 +352,22 @@ for (const id of Object.keys(maps)) {
 for (const [id, name, first, second = first] of REGION.specials) { const [a, b] = [place(first), place(second)]; nodes[id] = { id: idOf(id), name, type: "special", spot: [Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2)] }; }
 
 // ---------- ligações
+const FILE = `src/world-data/${WHAT}/map.json`, old = ONLY_PATHS ? JSON.parse(await readFile(FILE, "utf8")) : null;
 const edges = [], seen = new Set();
+const kept = (a, b) => {
+  const same = old?.edges.find((item) => [nodes[a].id, nodes[b].id].sort().join() === [item.a, item.b].sort().join());
+  return same && { tiles: same.tiles, path: same.a === nodes[a].id ? same.path : [...same.path].reverse() };
+};
 const edge = (a, b, regions, tunnel = false) => {
   const key = [a, b].sort().join();
   if (seen.has(key)) return;
   seen.add(key);
   const from = nodes[a].spot, to = nodes[b].spot;
-  edges.push({ a: nodes[a].id, b: nodes[b].id, ...(tunnel ? { tunnel, tiles: Math.round(Math.hypot(from[0] - to[0], from[1] - to[1])), path: [from, to] } : walk(from, to, regions)) });
+  edges.push({ a: nodes[a].id, b: nodes[b].id, ...(tunnel ? { tunnel, tiles: Math.round(Math.hypot(from[0] - to[0], from[1] - to[1])), path: [from, to] } : road(from, to, regions, kept(a, b))) });
 };
 for (const [a, b] of REGION.tunnels) edge(a, b, [], true);
+// Os mapas de fãs de Johto não marcam toda a água no relevo: ali vale também a cor do bloco.
+if (WHAT === "johto") for (let cell = 0; cell < W * H; cell++) { const map = maps[owner[cell]]; if (!map || solid[cell]) continue; const [r, g, b] = colorOf(map, map.blocks[(((cell / W) | 0) - map.y) * map.w + (cell % W) - map.x] & 1023).map((sum) => sum / 256); if (b > 150 && b > r + 45 && b > g + 18) water[cell] = 1; }
 for (const [a, b, middle] of REGION.through) { seen.add([a, b].sort().join()); edge(a, middle, [a, b]); edge(middle, b, [a, b]); }
 for (const id of Object.keys(maps)) for (const { map: other } of links(id)) if (mainOf(id) !== mainOf(other)) edge(mainOf(id), mainOf(other), [mainOf(id), mainOf(other)]);
 for (const [a, b] of REGION.extra) edge(a, b, [a, b]);
@@ -351,15 +376,22 @@ for (const [a, b] of REGION.extra) edge(a, b, [a, b]);
 await Promise.all([OUT, `src/world-data/${WHAT}`].map((folder) => mkdir(folder, { recursive: true })));
 const raw = { raw: { width: W * 16, height: H * 16, channels: 3 } };
 const [sw, sh] = [(W * 16) / SLICES, (H * 16) / SLICES];
-const files = [sharp(image, raw).resize(W * 4, H * 4, { kernel: "lanczos3" }).webp({ quality: 82 }).toFile(`${OUT}/geral.webp`)];
-for (let row = 0; row < SLICES; row++) for (let column = 0; column < SLICES; column++)
+const files = ONLY_PATHS ? [] : [sharp(image, raw).resize(W * 4, H * 4, { kernel: "lanczos3" }).webp({ quality: 82 }).toFile(`${OUT}/geral.webp`)];
+for (let row = 0; row < SLICES && !ONLY_PATHS; row++) for (let column = 0; column < SLICES; column++)
   files.push(sharp(image, raw).extract({ left: column * sw, top: row * sh, width: sw, height: sh }).webp({ lossless: true }).toFile(`${OUT}/${row}-${column}.webp`));
 const sizes = await Promise.all(files);
 const list = Object.values(nodes).map(({ spot: [x, y], ...node }) => ({ ...node, x, y })).sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
 // Canto de cada mapa do jogo, para posicionar prédios e pessoas pelas coordenadas originais.
 const origins = Object.fromEntries(Object.entries(maps).filter(([id]) => !MERGE[id]).map(([id, map]) => [idOf(id), id === "SAFFRON_CITY_CONNECTION" ? [map.x - INNER[0], map.y - INNER[1]] : [map.x, map.y]]));
-await writeFile(`src/world-data/${WHAT}/map.json`, JSON.stringify({ width: W, height: H, slices: SLICES, origins, nodes: list, edges }) + "\n");
-console.log(`${WHAT}: ${W}x${H} quadros, ${list.length} pontos, ${edges.length} ligações, ${(sizes.reduce((sum, file) => sum + file.size, 0) / 1024 / 1024).toFixed(1)} MB (visão geral ${(sizes[0].size / 1024).toFixed(0)} KB)`);
+// Mantém a ordem e o sentido do arquivo antigo, para o diff mostrar só o que mudou.
+if (old) edges.splice(0, edges.length, ...old.edges.map((item) => {
+  const now = edges.find((next) => [next.a, next.b].sort().join() === [item.a, item.b].sort().join());
+  if (now.a === item.a) return now;
+  const { a, b, water: wet, ...rest } = now;
+  return { a: b, b: a, ...rest, path: [...now.path].reverse(), ...(wet && { water: wet.map(([start, end]) => [now.tiles - end, now.tiles - start]).reverse() }) };
+}));
+await writeFile(FILE, JSON.stringify({ width: W, height: H, slices: SLICES, origins, nodes: list, edges }) + "\n");
+console.log(`${WHAT}: ${W}x${H} quadros, ${list.length} pontos, ${edges.length} ligações, ${(sizes.reduce((sum, file) => sum + file.size, 0) / 1024 / 1024).toFixed(1)} MB (visão geral ${((sizes[0]?.size ?? 0) / 1024).toFixed(0)} KB)`);
 }
 
 async function art() {

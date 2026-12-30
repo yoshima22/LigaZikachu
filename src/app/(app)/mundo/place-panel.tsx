@@ -19,7 +19,7 @@ import { Rules } from "./objectives";
 import { PlayerList } from "./players";
 import { BUTTON, FIELD, MAIN_BUTTON, PlaceLink, clock, duration, plural } from "./ui";
 
-const needs = (lock: Lock) => [lock.key && KEYS[lock.key].name, lock.types && `um mascote de ${lock.types.map(typeLabel).join(" ou ")} no time`, lock.boat && "moedas para o barco"].filter(Boolean).join(", ou ");
+const needs = (lock: Lock) => [lock.key && KEYS[lock.key].name, lock.types && `um mascote de ${lock.types.map(typeLabel).join(" ou ")} no time`, lock.boat && "moedas para o barco ou a balsa"].filter(Boolean).join(", ou ");
 const prizeText = (npc: Npc) => { const prize = prizeOf(npc); return `${npc.coins} moedas${prize ? ` e ${prize[1]}x ${ITEMS[prize[0]].name}` : ""}`; };
 /** Todos os horários do dia, recolhidos. */
 export function Times({ times, now }: { times: number[]; now: number }) {
@@ -38,14 +38,14 @@ function Section({ icon, title, image, children }: { icon: ReactNode; title: str
 export function PlacePanel({ game, mascots, selectedId, spotId, onSpot, route, travelers, onSelect, onFight, onHunt, onBag, onLocate, onPlayer }: {
   game: Game; mascots: Mascot[]; selectedId: string; spotId: string | null; onSpot: (id: string | null) => void; route: ReturnType<typeof routeTo>; travelers: Traveler[]; onSelect: (id: string) => void; onFight: (npc: Npc) => void; onHunt: () => void; onBag: () => void; onLocate: (id: string) => void; onPlayer: (id: string) => void;
 }) {
-  const { save, now, dispatch } = game, place = PLACES[selectedId] ?? {}, here = !save.trip && save.at === selectedId, region = regionNow(save), { gyms } = REGIONS[region], map = MAPS[region], badges = badgesIn(save), ports = portsAt(save, selectedId);
+  const { save, now, dispatch } = game, place = PLACES[selectedId] ?? {}, here = !save.trip && save.at === selectedId, region = regionOf(selectedId), { gyms } = REGIONS[region], map = MAPS[region], badges = badgesIn(save, region), ports = portsAt(save, selectedId);
   const rivals = npcsAt(save, selectedId), gym = gymAt(save, selectedId), wait = searchReadyIn(save, now);
   const people = travelers.filter((item) => !item.trip && item.at === selectedId);
   const exits = map.edges.flatMap((edge) => (edge.a === selectedId ? edge.b : edge.b === selectedId ? edge.a : [])).filter((id) => isRevealed(id, badges));
   const { mascots: owned } = game, elements = elementsAt(selectedId), loose = looseOf(save, owned, now), fare = fareOf(save);
   const sailings = sailingsAt(selectedId, now).filter((item) => item.line.via.every((id) => isRevealed(id, badges))), informed = here || save.keys.includes("guia");
   // Cada barco do caminho, com a hora em que sai.
-  const boats = route?.plan.legs.filter((leg, i, legs) => i >= route.kept && leg.line && legs[i - 1]?.line !== leg.line) ?? [], departure = save.trip?.startedAt ?? now;
+  const boats = route?.plan.legs.filter((leg, i, legs) => i >= route.kept && leg.by === "boat" && legs[i - 1]?.line !== leg.line) ?? [], departure = save.trip?.startedAt ?? now;
 
   const spots = spotsIn(selectedId), spot = spotId ? SPOT_BY_ID.get(spotId) : undefined, fighter = spotId ? rivals.find((npc) => npc.id === spotId) ?? null : null;
   const beaten = spotId && !spot && !fighter ? NPC_BY_ID.get(spotId) : undefined;
@@ -54,7 +54,7 @@ export function PlacePanel({ game, mascots, selectedId, spotId, onSpot, route, t
     <div>
       <p>{[route.plan.legs[0].from, ...route.plan.legs.map((leg) => leg.to)].map(nameOf).join(" → ")}</p>
       {route.turnAt && route.turnAt !== selectedId && <p className="text-slate-400">O novo caminho começa em {nameOf(route.turnAt)}.</p>}
-      {route.plan.passages.filter((item) => item.by).map((item) => <p key={item.lock.reason} className="text-emerald-300">{item.boat ? `Passagem de barco: ${fare ? `${fare} moedas` : "de graça com o passe"}.` : `${item.by} abre o caminho.`}</p>)}
+      {route.plan.passages.filter((item, i, all) => item.by && (!item.boat || all.findIndex((other) => other.boat) === i)).map((item) => <p key={item.lock.reason} className="text-emerald-300">{item.boat ? `Passagem de barco ou balsa: ${fare ? `${fare} moedas` : "de graça com o passe"}.` : `${item.by} abre o caminho.`}</p>)}
       {boats.map((leg) => <p key={leg.from} className="flex items-center gap-1.5 text-cyan-200"><Anchor size={13} /> {COURSES.find((line) => line.id === leg.line)!.name} sai de {nameOf(leg.from)} às {clock(departure + leg.start * 60_000)}.</p>)}
       {route.plan.legs.some((leg) => leg.by === "bike") && <p className="text-emerald-300">De bicicleta, metade do tempo.</p>}
       {route.plan.blocked.map(({ lock }) => <p key={lock.reason} className="mt-2 rounded-lg border border-red-400/30 bg-red-950/40 px-3 py-2 text-red-100">{lock.reason} <strong>Precisa de {needs(lock)}.</strong>{lock.key && <> À venda em <PlaceLink id={soldAt(lock.key, region)} onLocate={onLocate} />.</>}</p>)}
@@ -139,6 +139,7 @@ export function PlacePanel({ game, mascots, selectedId, spotId, onSpot, route, t
         {info && <p className="mt-1 text-sm">{info.text}</p>}
       </div>
       {travel}
+      {region !== regionNow(save) && <p className="rounded-lg border border-cyan-300/20 bg-cyan-950/20 px-3 py-2 text-cyan-50">Fica em {REGIONS[region].name}, e você está em {REGIONS[regionNow(save)].name}. Veja acima do mapa como chegar lá.</p>}
 
       {merchant && here && <Section icon={<ShoppingBag size={14} />} title="Mercador viajante"><p className="text-slate-400">Fica nesta cidade até {new Date(merchant.until - 1).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "2-digit" })}.</p>{merchant.items.map(shelf)}</Section>}
       {(gym || list.length > 0 || rivals.length > 0) && (

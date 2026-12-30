@@ -5,7 +5,9 @@ import { BIKE_STAMINA, BOAT_DAY, KEYS, LINES, LOCKS, REGIONS, REGION_IDS, SPEED,
 
 export type Point = [x: number, y: number]; // em quadros de 16px
 export type MapNode = { id: string; name: string; type: "city" | "route" | "special"; x: number; y: number };
-export type MapEdge = { a: string; b: string; tiles: number; path: Point[]; tunnel?: boolean };
+export type MapEdge = { a: string; b: string; tiles: number; path: Point[]; tunnel?: boolean; water?: Span[] };
+/** Trecho de um caminho dentro da água, em quadros desde o começo dele. */
+type Span = [start: number, end: number];
 export type RegionMap = { width: number; height: number; slices: number; origins: Record<string, Point>; nodes: MapNode[]; edges: MapEdge[] };
 export const MAPS = { kanto, johto, hoenn } as unknown as Record<RegionId, RegionMap>;
 // Os nomes dos locais não se repetem entre as regiões, então o local já diz de qual região é.
@@ -22,6 +24,10 @@ export const edgeKey = (a: string, b: string) => [a, b].sort().join("~");
 const edgeOf = (a: string, b: string) => EDGES.find((edge) => edgeKey(edge.a, edge.b) === edgeKey(a, b))!;
 /** Caminho de uma ligação no sentido de `from`. */
 const pathFrom = (edge: MapEdge, from: string) => (edge.a === from ? edge.path : [...edge.path].reverse());
+const waterFrom = (edge: MapEdge, from: string) => (edge.a === from ? edge.water : edge.water?.map(([start, end]): Span => [edge.tiles - end, edge.tiles - start]).reverse());
+/** Locais que ficam no meio da água. */
+const AFLOAT = new Set(EDGES.flatMap((edge) => [edge.a, edge.b].filter((id) => waterFrom(edge, id)?.[0][0] === 0)));
+export const isAfloat = (id: string) => AFLOAT.has(id);
 
 // ---------- horários dos barcos
 const MINUTE = 60_000, DAY = 86_400_000, OPENS = BOAT_DAY[0] * 60, SERVICE = (BOAT_DAY[1] - BOAT_DAY[0]) * 60;
@@ -98,7 +104,7 @@ export function passage(a: string, b: string, means: Means): Passage | null {
 }
 
 /** Um trecho entre dois pontos vizinhos. `start` e `end` são minutos desde a partida; entre o fim de um trecho e o começo do seguinte se espera o barco. */
-export type Leg = { from: string; to: string; points: Point[]; tiles: number; by: keyof typeof SPEED; line?: string; start: number; end: number };
+export type Leg = { from: string; to: string; points: Point[]; tiles: number; by: keyof typeof SPEED; line?: string; water?: Span[]; start: number; end: number };
 export type Plan = { legs: Leg[]; points: Point[]; minutes: number; stamina: number; passages: Passage[]; blocked: Passage[] };
 
 function search(from: string, to: string, usable: (edge: MapEdge) => boolean): MapEdge[] | null {
@@ -139,7 +145,8 @@ function rideFrom(ids: string[], i: number): { line: Course; count: number } | n
   }
   return best;
 }
-const SEA = new Set(LINES.flatMap((line) => line.via.slice(1).map((id, i) => edgeKey(line.via[i], id))));
+/** Balseiro: leva na hora, pelo preço de um barco, onde a passagem aceita barco mas nenhuma linha passa. */
+const RAFT = "balsa";
 
 function along(from: string, edges: MapEdge[], means: Means): Plan {
   const ids = edges.reduce((list, edge) => [...list, edge.a === list[list.length - 1] ? edge.b : edge.a], [from]), gates = edges.map((edge) => passage(edge.a, edge.b, means)), legs: Leg[] = [];
@@ -147,7 +154,7 @@ function along(from: string, edges: MapEdge[], means: Means): Plan {
     const ride = rideFrom(ids, i), aboard = ride && gates.slice(i, i + ride.count).some((gate) => gate?.boat) ? ride : null;
     for (const stop = i + (aboard?.count ?? 1); i < stop; i++) legs.push({
       from: ids[i], to: ids[i + 1], points: pathFrom(edges[i], ids[i]), tiles: edges[i].tiles, start: 0, end: 0,
-      ...(aboard ? { by: "boat", line: aboard.line.id } : { by: SEA.has(edgeKey(ids[i], ids[i + 1])) ? "surf" : means.keys.includes("bicicleta") ? "bike" : "foot" }),
+      ...(aboard ? { by: "boat", line: aboard.line.id } : { by: edges[i].water ? "surf" : means.keys.includes("bicicleta") ? "bike" : "foot", ...(edges[i].water && { water: waterFrom(edges[i], ids[i]) }), ...(gates[i]?.boat && { line: RAFT }) }), // ponytail: quem surfa um trecho anda o resto dele a pé, sem bicicleta
     });
   }
   const timed = schedule(legs, means.now), passages = gates.filter((gate, i): gate is Passage => gate !== null && gates.findIndex((item) => item?.lock === gate.lock) === i);
@@ -176,7 +183,8 @@ export function schedule(legs: Leg[], departure: number, done = -1): Leg[] {
 export function placeOn(legs: Leg[], minute: number) {
   const index = Math.max(0, legs.findIndex((leg) => leg.end > minute)), leg = minute >= legs[legs.length - 1].end ? legs[legs.length - 1] : legs[index];
   const waiting = minute < leg.start, share = Math.min(1, Math.max(0, (minute - leg.start) / Math.max(0.001, leg.end - leg.start)));
-  return { leg, waiting, ...positionAt(leg.points, share) };
+  const tile = share * leg.tiles, wet = waiting ? isAfloat(leg.from) : leg.by === "surf" && (leg.water?.some(([start, end]) => tile >= start && tile <= end) ?? true);
+  return { leg, waiting, wet, ...positionAt(leg.points, share) };
 }
 
 /** Onde alguém está depois de percorrer `share` (0 a 1) do caminho, e para que lado olha (linha da folha de sprites). */

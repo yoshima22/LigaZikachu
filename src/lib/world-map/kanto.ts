@@ -75,6 +75,8 @@ export const KANTO: Region = {
     ...lock(["route-5~saffron-city", "route-6~saffron-city", "route-7~saffron-city", "route-8~saffron-city"], { reason: "O guarda do portão está com sede.", key: "cha" }),
     ...lock(["route-12~route-13", "route-16~route-17"], { reason: "Um Snorlax dorme no meio da rota.", key: "flauta" }),
     ...lock(["power-plant~route-10"], { reason: "O rio corre forte demais para barcos.", key: "prancha", types: ["water"] }),
+    ...lock(["route-22~route-23"], { reason: "Um lago separa a Rota 23 da estrada.", key: "prancha", types: ["water"], boat: true }),
+    ...lock(["route-20~seafoam-islands"], { reason: "As Seafoam Islands são cercadas de mar.", key: "prancha", types: ["water"] }),
     ...lock(["fuchsia-city~route-19", "cinnabar-island~route-20", "cinnabar-island~route-21", "pallet-town~route-21"], { reason: "Daqui em diante só pela água.", key: "prancha", types: ["water"], boat: true }),
   ]),
   rows: {

@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEven
 import { Crosshair, HeartPulse, Home, Lock as LockIcon, MessageCircle, Minus, Plus, ShoppingBag, Swords, Trophy } from "lucide-react";
 import { TrainerCanvas } from "@/components/trainer/trainer-canvas";
 import type { Trainer } from "@/lib/trainer-creator/trainer";
-import { PLACES, PORTS, REGIONS, type BoatId, type Npc } from "@/lib/world-map/content";
+import { PLACES, PORTS, REGIONS, type BoatId, type Npc, type RegionId } from "@/lib/world-map/content";
 import { badgesIn, gymAt, npcsAt, regionNow, type Save } from "@/lib/world-map/game";
 import { SPOTS, leaderUrl, lookUrl, trainerSpot, type Spot } from "@/lib/world-map/spots";
 import { MAPS, NODES, boatsNow, isRevealed, nameOf, regionOf, passage, positionAt, shipAt, type Leg, type Means, type Plan, type Point, type RegionMap } from "@/lib/world-map/map";
@@ -66,6 +66,9 @@ function Person({ look, label, at, tile, size, active, far, sign, onClick }: { l
   );
 }
 
+/** Mascote que leva quem está na água. */
+const Surf = ({ direction }: { direction: 0 | 1 | 2 | 3 }) => <span aria-hidden className="absolute bottom-0 left-1/2 h-1/2 w-1/2 -translate-x-1/2 [image-rendering:pixelated]" style={{ backgroundImage: "url(/mundo/barcos/surf.png)", backgroundSize: "600% 100%", backgroundPosition: `${[0, 4, 4, 2][direction] * 20}% 0`, transform: direction === 2 ? "translateX(-50%) scaleX(-1)" : undefined }} />;
+
 /** Tamanho em quadros e, no barco pequeno, o desenho de cada direção (baixo, esquerda, direita, cima). */
 const BOATS: Record<BoatId, { w: number; h: number; frames?: [number, number, number, number]; count?: number }> = { seagallop: { w: 4, h: 4 }, "ss-tidal": { w: 6, h: 2.5 }, "ss-anne": { w: 8, h: 4 }, briney: { w: 2, h: 2, frames: [0, 2, 2, 1], count: 3 } };
 /** Barco no mapa. Os desenhos de lado olham para a esquerda. */
@@ -81,20 +84,22 @@ function Vessel({ boat, at, tile, direction, faded = 0, label, mine }: { boat: B
 
 type Props = {
   save: Save; now: number; means: Means; plan: Pick<Plan, "points" | "blocked"> | null; selectedId: string; travelers: Traveler[];
-  me: { name: string; trainer: Trainer; x: number; y: number; direction: 0 | 1 | 2 | 3; moving: boolean; by?: Leg["by"]; line?: string; aboard: boolean }; // `aboard`: dentro de um barco, que é desenhado no lugar
+  region: RegionId; onHome: () => void; // `region` pode ser outra, só para olhar; `onHome` volta para a do jogador
+  me: { name: string; trainer: Trainer; x: number; y: number; direction: 0 | 1 | 2 | 3; moving: boolean; by?: Leg["by"]; line?: string; aboard: boolean; wet: boolean }; // `aboard`: dentro de um barco, que é desenhado no lugar
   challenger: Npc | null; // quem parou o jogador na estrada
   focus: { id: string; at: number; mark?: boolean } | null; // `mark` pisca o local; pedido para levar a câmera até um local
   spotId: string | null; onSpot: (spot: Pick<Spot, "id" | "place">) => void; onPlace: (id: string) => void; onGroup: (ids: string[]) => void; children?: ReactNode;
 };
 
-export function MapView({ save, now, means, plan, selectedId, travelers, me, challenger, focus, spotId, onSpot, onPlace, onGroup, children }: Props) {
+export function MapView({ save, region, onHome, now, means: own, plan: route, selectedId, travelers, me, challenger, focus, spotId, onSpot, onPlace, onGroup, children }: Props) {
   const frame = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const dragged = useRef(0);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [view, setView] = useState({ x: 0, y: 0, zoom: 1 });
   // Quem usa monta um MapView por região (key), então o mapa não muda durante a vida do componente.
-  const region = regionNow(save), map = MAPS[region], WIDTH = map.width * TILE, HEIGHT = map.height * TILE, badges = badgesIn(save);
+  const map = MAPS[region], WIDTH = map.width * TILE, HEIGHT = map.height * TILE, badges = badgesIn(save, region), means = { ...own, badges };
+  const present = regionNow(save) === region, plan = present ? route : null; // de fora, nem o jogador nem o caminho dele aparecem
   const spots = useMemo(() => SPOTS.filter((item) => regionOf(item.place) === region), [region]);
 
   const signs = useMemo(() => new Map(spots.flatMap((item) => { const sign = signOf(save, whoIs(item)); return sign ? [[whoIs(item), sign] as const] : []; })), [save, spots]), asked = useMemo(() => new Map([...signs].sort(([, a], [, b]) => Number(a === "?") - Number(b === "?")).map(([who, sign]) => [homeOf(who), sign])), [signs]);
@@ -120,7 +125,7 @@ export function MapView({ save, now, means, plan, selectedId, travelers, me, cha
       const box = { width: element.clientWidth, height: element.clientHeight };
       if (!box.width) return; // aba escondida
       setSize(box);
-      const { focus: target, me: self } = latest.current, start = (target && regionOf(target.id) === region && NODES.get(target.id)) || self;
+      const { focus: target, me: self } = latest.current, start = (target && regionOf(target.id) === region && NODES.get(target.id)) || (regionNow(save) === region ? self : NODES.get(REGIONS[region].start)!);
       if (first) latest.current.goTo(start.x, start.y, box); else setView((old) => latest.current.clamp(old, box));
       first = false;
     });
@@ -273,10 +278,10 @@ export function MapView({ save, now, means, plan, selectedId, travelers, me, cha
 
       {groups.map(({ spot, first, look, ids }) => {
         // Abre espaço quando o meu personagem está no mesmo ponto.
-        const beside = Math.hypot(spot.left - mine.left, spot.top - mine.top) < actor * 0.5 ? actor * 0.55 : 0;
+        const beside = present && Math.hypot(spot.left - mine.left, spot.top - mine.top) < actor * 0.5 ? actor * 0.55 : 0;
         return (
           <button key={first.id} type="button" aria-label={ids.length > 1 ? `Grupo de ${ids.length} treinadores` : `Treinador ${first.name}`} onClick={click(() => onGroup(ids))} style={{ left: spot.left + beside, top: spot.top, width: actor * 0.55, height: actor * 0.75, zIndex: 2 }} className="absolute -translate-x-1/2 -translate-y-[88%] cursor-pointer">
-            <span className="pointer-events-none absolute left-1/2 top-1/2 block -translate-x-1/2 -translate-y-1/2" style={{ width: actor, height: actor }}><TrainerCanvas trainer={first.trainer} direction={look.direction} animated={look.moving} className="h-full w-full" /></span>
+            <span className="pointer-events-none absolute left-1/2 top-1/2 block -translate-x-1/2 -translate-y-1/2" style={{ width: actor, height: actor }}>{look.wet && <Surf direction={look.direction} />}<TrainerCanvas trainer={first.trainer} direction={look.direction} animated={look.moving && !look.wet} className="h-full w-full" /></span>
             {ids.length > 1 ? <span className="pointer-events-none absolute -right-2 -top-1 grid h-5 min-w-5 place-items-center rounded-full border border-slate-950 bg-cyan-300 px-1 text-[11px] font-bold text-slate-950">{ids.length}</span>
               : view.zoom >= 0.45 && <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-slate-950/75 px-1.5 text-[10px] font-bold text-slate-100">{first.name}</span>}
           </button>
@@ -284,7 +289,7 @@ export function MapView({ save, now, means, plan, selectedId, travelers, me, cha
       })}
 
       {boatsNow(region, now).map(({ line, x, y, direction, side, sailing, to, left }) => {
-        const at = screen(x, y), own = me.line === line.id;
+        const at = screen(x, y), own = present && me.line === line.id;
         if (!line.via.every((id) => isRevealed(id, badges)) || !visible(at, 160)) return null;
         return <Vessel key={line.id} boat={line.boat} at={at} tile={TILE * view.zoom} direction={BOATS[line.boat].frames ? direction : side} mine={own ? me.name : undefined} label={view.zoom >= 0.35 ? `${line.name}: ${sailing ? "chega" : "sai"} ${sailing ? "a" : "para"} ${nameOf(to)} em ${Math.max(1, Math.ceil(left))} min` : undefined} />;
       })}
@@ -293,7 +298,7 @@ export function MapView({ save, now, means, plan, selectedId, travelers, me, cha
         return seen && at && visible(at, 200) && <Vessel key={port.name + place} boat="ss-anne" at={at} tile={TILE * view.zoom} direction={seen.leaving === (out > 0) ? 2 : 1} faded={seen.away} label={view.zoom >= 0.35 ? port.name : undefined} />;
       }))}
 
-      {challenger && visible(mine) && (
+      {present && challenger && visible(mine) && (
         <div style={{ left: mine.left + actor * 0.55, top: mine.top, zIndex: 3 }} className="pointer-events-none absolute -translate-x-1/2 -translate-y-[88%]">
           <span className="absolute bottom-full left-1/2 grid h-6 w-6 -translate-x-1/2 place-items-center rounded-full border-2 border-slate-950 bg-white text-base font-black leading-none text-red-600 motion-safe:animate-bounce">!</span>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -301,11 +306,11 @@ export function MapView({ save, now, means, plan, selectedId, travelers, me, cha
         </div>
       )}
 
-      {visible(mine) && !me.aboard && (
+      {present && visible(mine) && !me.aboard && (
         <div style={{ ...mine, width: actor, height: actor, zIndex: 3 }} className="pointer-events-none absolute -translate-x-1/2 -translate-y-[78%]">
           <span aria-hidden className="absolute bottom-[14%] left-1/2 h-[16%] w-[48%] -translate-x-1/2 rounded-full border-2 border-emerald-300 bg-emerald-300/25" />
-          {me.by === "surf" && <span aria-hidden className="absolute bottom-0 left-1/2 h-1/2 w-1/2 -translate-x-1/2 [image-rendering:pixelated]" style={{ backgroundImage: "url(/mundo/barcos/surf.png)", backgroundSize: "600% 100%", backgroundPosition: `${[0, 4, 4, 2][me.direction] * 20}% 0`, transform: me.direction === 2 ? "translateX(-50%) scaleX(-1)" : undefined }} />}
-          <TrainerCanvas trainer={me.trainer} view={me.by === "bike" ? "k" : "w"} direction={me.direction} animated={me.moving && me.by !== "surf"} label={`Você, ${me.name}`} className="h-full w-full" />
+          {me.wet && <Surf direction={me.direction} />}
+          <TrainerCanvas trainer={me.trainer} view={me.by === "bike" ? "k" : "w"} direction={me.direction} animated={me.moving && !me.wet} label={`Você, ${me.name}`} className="h-full w-full" />
           <span className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap rounded bg-emerald-300 px-1.5 text-[10px] font-bold text-slate-950">{me.name}</span>
         </div>
       )}
@@ -313,7 +318,7 @@ export function MapView({ save, now, means, plan, selectedId, travelers, me, cha
       <div className="absolute right-3 top-3 z-10 flex flex-col gap-2" onPointerDown={(event) => event.stopPropagation()}>
         <button type="button" aria-label="Aproximar" className={BUTTON} onClick={() => zoomBy(1.4)}><Plus size={16} /></button>
         <button type="button" aria-label="Afastar" className={BUTTON} onClick={() => zoomBy(1 / 1.4)}><Minus size={16} /></button>
-        <button type="button" aria-label="Ir até o meu personagem" className={BUTTON} onClick={() => goTo(me.x, me.y)}><Crosshair size={16} /></button>
+        <button type="button" aria-label="Ir até o meu personagem" className={BUTTON} onClick={() => (present ? goTo(me.x, me.y) : onHome())}><Crosshair size={16} /></button>
       </div>
       {children}
     </div>

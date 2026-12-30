@@ -76,6 +76,11 @@ export const JOHTO: Region = {
     ...lock(["route-36~route-37"], { reason: "Uma árvore esquisita balança no meio do caminho.", key: "regador", types: ["water"] }),
     ...lock(["ice-path~route-44"], { reason: "O frio do Ice Path congela qualquer um.", key: "casaco", types: ["fire", "ice"] }),
     ...lock(["dark-cave~route-45"], { reason: "A Dark Cave é um breu.", key: "lanterna", types: ["electric", "fire"] }),
+    ...lock(["ecruteak-city~route-42", "mahogany-town~route-42"], { reason: "Um lago corta a Rota 42 ao meio.", key: "prancha", types: ["water"], boat: true }),
+    ...lock(["mt-mortar~route-42"], { reason: "A entrada do Mt. Mortar fica do outro lado do lago.", key: "prancha", types: ["water"] }),
+    ...lock(["new-bark-town~route-27"], { reason: "O mar separa New Bark da Rota 27.", key: "prancha", types: ["water"], boat: true }),
+    ...lock(["route-27~tohjo-falls"], { reason: "A entrada das Tohjo Falls fica do outro lado da água.", key: "prancha", types: ["water"] }),
+    ...lock(["route-41~whirl-islands"], { reason: "Redemoinhos cercam as Whirl Islands.", key: "prancha", types: ["water"] }),
     ...lock(["olivine-city~route-40", "cianwood-city~route-41"], { reason: "Daqui em diante só pela água.", key: "prancha", types: ["water"], boat: true }),
   ]),
   rows: {
