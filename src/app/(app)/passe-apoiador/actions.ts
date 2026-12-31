@@ -397,6 +397,7 @@ export async function claimPassDay(passId: string, dayNumber: number, stoneItemI
     const passTotalDays = activeSchedule.length;
     const currentDay = Math.min(passTotalDays, calendarDaysBRT(pass.startsAt, new Date()) + 1);
     if (dayNumber > currentDay) return { ok: false, error: "Esse dia ainda não chegou." };
+    if (dayNumber < currentDay && !pass.allowRetroactiveClaims) return { ok: false, error: "Esse dia já passou e este passe não permite resgate retroativo." };
     if (dayNumber < 1 || dayNumber > passTotalDays) return { ok: false, error: "Dia inválido para este passe." };
 
     const reward = activeSchedule.find(r => r.day === dayNumber);

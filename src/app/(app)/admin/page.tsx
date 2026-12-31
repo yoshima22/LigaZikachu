@@ -2,6 +2,7 @@ import Link from "next/link";
 import { GlobalResetPanel } from "./_components/global-reset-panel";
 import { BirthdayRouletteDebug } from "./_components/birthday-roulette-debug";
 import { WelcomeScreenPreview } from "./_components/welcome-screen-preview";
+import { WelcomeBackPreview } from "./_components/welcome-back-preview";
 import { RetrospectivaAdmin } from "./_components/retrospectiva-admin";
 import { DeckReminderPanel } from "./_components/deck-reminder-panel";
 import { BulkSendPanel } from "./_components/bulk-send-panel";
@@ -462,6 +463,11 @@ export default async function AdminPage() {
           <h2 className="mb-2 text-sm font-semibold text-slate-200">👋 Boas-vindas</h2>
           <p className="mb-3 text-xs text-slate-500">Visualize a tela de boas-vindas que aparece no primeiro login do jogador.</p>
           <WelcomeScreenPreview />
+        </div>
+        <div className="border-t border-border/60 pt-3">
+          <h2 className="mb-2 text-sm font-semibold text-slate-200">🎁 Retorno de jogador ausente</h2>
+          <p className="mb-3 text-xs text-slate-500">Veja o banner animado e o passe gratuito de 7 dias exibidos a quem volta após 35 dias (só simulação, nada é entregue).</p>
+          <WelcomeBackPreview />
         </div>
         {isAdmin(currentUser.role) && <div className="border-t border-border/60 pt-3">
           <h2 className="mb-2 text-sm font-semibold text-slate-200">🎞️ Retrospectiva</h2>

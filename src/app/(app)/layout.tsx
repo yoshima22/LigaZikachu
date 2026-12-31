@@ -68,6 +68,8 @@ import { getAmigoInviteState } from "@/lib/amigo-oculto/invite";
 import { BlackFridayInviteGate } from "./_components/black-friday-invite-gate";
 import { SurveyInviteGate } from "./_components/survey-invite-gate";
 import { surveyOpen } from "@/lib/season2-survey";
+import { WelcomeBackGate } from "./_components/welcome-back-gate";
+import { isWelcomeBackPending } from "@/lib/welcome-back-service";
 import { bfActive } from "@/lib/black-friday-core";
 import { getOccurrenceNoticesForPlayer } from "@/lib/mascot-occurrences";
 
@@ -316,15 +318,19 @@ export default async function AppLayout({
 
   const amigoInvite = !isPlatformAdmin && player?.id ? await getAmigoInviteState(player.id).catch(() => null) : null;
 
+  // Volta de jogador ausente: tem prioridade sobre os outros convites neste acesso.
+  const welcomeBack = player?.id ? await isWelcomeBackPending(user.id, player.id).catch(() => false) : false;
+
   const santaOn = player?.id ? await isSantaActive().catch(() => false) : false;
 
 
   return (
     <>
-      {amigoInvite && <AmigoOcultoInviteGate editionId={amigoInvite.editionId} />}
-      {player?.id && bfActive() && <BlackFridayInviteGate />}
-      {!isPlatformAdmin && player?.id && surveyOpen() && <SurveyInviteGate />}
-      {johtoInvitation?.available && <JohtoInvitationGate initialState={johtoInvitation} />}
+      {welcomeBack && <WelcomeBackGate />}
+      {!welcomeBack && amigoInvite && <AmigoOcultoInviteGate editionId={amigoInvite.editionId} />}
+      {!welcomeBack && player?.id && bfActive() && <BlackFridayInviteGate />}
+      {!welcomeBack && !isPlatformAdmin && player?.id && surveyOpen() && <SurveyInviteGate />}
+      {!welcomeBack && johtoInvitation?.available && <JohtoInvitationGate initialState={johtoInvitation} />}
       <OccurrenceNoticeGate initialNotices={occurrenceNotices} />
       {player?.id && <StanceCompleteGate />}
       {santaOn && <PapaiNoelGate />}
@@ -359,7 +365,7 @@ export default async function AppLayout({
           buttonText={ackNotice.buttonText}
         />
       )}
-      {giftPopup && <GiftPopupModal key={giftPopup.id} gift={giftPopup} />}
+      {!welcomeBack && giftPopup && <GiftPopupModal key={giftPopup.id} gift={giftPopup} />}
       {shouldShowOrderIntro && (
         <OrderEventIntroModal onSeen={markOrderIntroSeenAction} />
       )}
