@@ -1,29 +1,31 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Anchor, ArrowLeftRight, Backpack, BookOpen, Coins, ListChecks, Map as MapIcon, MapPin, Swords, X, Zap } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Anchor, Award, Backpack, BookOpen, ListChecks, Lock, Map as MapIcon, MapPin, Swords, X } from "lucide-react";
 import { toast } from "sonner";
 import { DEFAULT_TRAINER, type Trainer } from "@/lib/trainer-creator/trainer";
 import { ITEMS, KEYS, MATERIALS, REFUSE_STAMINA, REGIONS, REGION_IDS, STAMINA, isBall, type ItemId, type Key, type Npc, type RegionId } from "@/lib/world-map/content";
-import { badgesIn, bagCount, destination, meansOf, prizeOf, nextGym, regionNow, rosterOf, routeTo, staminaAt, teamOf, tripStatus, waysTo, type Mascot } from "@/lib/world-map/game";
+import { badgesIn, bagCount, destination, meansOf, prizeOf, nextGym, reached, regionNow, rosterOf, routeTo, teamOf, tripStatus, waysTo, type Mascot } from "@/lib/world-map/game";
 import { COURSES, NODES, isAfloat, isRevealed, nameOf, placeOn, regionOf } from "@/lib/world-map/map";
-import { leaderUrl, badgeUrl, lookUrl, trainerSpot, INFO, SPOT_BY_ID } from "@/lib/world-map/spots";
+import { lookUrl, trainerSpot, INFO, SPOT_BY_ID } from "@/lib/world-map/spots";
 import { VARIANTS, poolOf, type VariantId } from "@/lib/world-map/play";
 import { applyContent, type Overrides } from "@/lib/world-map/edit";
-import { TrainerCanvas } from "@/components/trainer/trainer-canvas";
 import { FINDS, whoIs } from "@/lib/world-map/story";
-import { BagPanel, boostText } from "./bag-panel";
+import { BadgesPanel } from "./badges-panel";
+import { BagPanel } from "./bag-panel";
 import { BattleDialog } from "./battle-dialog";
+import { BoatBoard } from "./boats";
 import { AdventureBook } from "./book";
 import { HuntDialog } from "./hunt-dialog";
 import { RevealScene, type Reveal } from "./cutscene";
-import { MapView } from "./map-view";
+import { MapView, type Focus } from "./map-view";
 import { ModeScreen } from "./mode-screen";
 import { Objectives } from "./objectives";
 import { PlacePanel } from "./place-panel";
 import { PlayerCard, PlayerList } from "./players";
 import { StarterScreen } from "./starter-screen";
 import { TradeDialog } from "./trade-dialog";
+import { TopBar } from "./top-bar";
 import { useTravelers } from "./travelers";
 import { BUTTON, CARD, FIELD, MAIN_BUTTON, PlaceLink, clock, duration, plural } from "./ui";
 import { useGame, type Game } from "./use-game";
@@ -53,10 +55,10 @@ function Play({ variant, trainer, name, mascots, onLeave }: { variant: VariantId
 }
 
 function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { game: Game; mascots: Mascot[]; trainer: Trainer; name: string; variant: VariantId; onLeave: () => void }) {
-  const { save, now, dispatch } = game, region = regionNow(save), { name: regionName, gyms, npcs, zones, goal } = REGIONS[region];
+  const { save, now, dispatch } = game, region = regionNow(save), { name: regionName, npcs, zones } = REGIONS[region];
   const [viewed, setViewed] = useState(region), travelers = useTravelers(now, viewed); // região aberta no mapa; pode ser outra, só para olhar
   const mascots = useMemo(() => rosterOf(save, owned), [save, owned]);
-  const [tab, setTab] = useState<"map" | "goals" | "book" | "bag">("map");
+  const [tab, setTab] = useState<"map" | "goals" | "badges" | "book" | "bag">("map"), [sealed, setSealed] = useState<RegionId | null>(null); // `sealed`: região fechada que o jogador tocou
   const [selected, setSelected] = useState(save.trip ? destination(save.trip) : save.at);
   const [spotId, setSpot] = useState<string | null>(null); // prédio ou pessoa aberta no painel
   const [banner, setBanner] = useState<string | null>(null);
@@ -67,7 +69,7 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
   const [rival, setRival] = useState<Npc | null>(null);
   const [hunting, setHunting] = useState<Mascot | null>(null); // guarda o mascote: a janela ainda mostra o fim depois que o encontro acaba
   const hunt = async () => { const id = (await dispatch({ type: "track" }))?.save.wild?.id; if (id) setHunting(owned.find((mascot) => mascot.id === id) ?? null); };
-  const [focus, setFocus] = useState<{ id: string; at: number; mark?: boolean } | null>(null);
+  const [focus, setFocus] = useState<Focus | null>(null);
   const badges = badgesIn(save), status = save.trip && tripStatus(save.trip, now);
   const selectedId = regionOf(selected) === viewed && isRevealed(selected, badgesIn(save, viewed)) ? selected : viewed === region ? save.at : REGIONS[viewed].start;
 
@@ -77,8 +79,7 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
   const drawn = route?.plan ?? (save.trip && { points: save.trip.points, blocked: [] });
   const spot = save.trip && status ? (() => { const { leg, waiting, wet, under, x, y, direction } = placeOn(save.trip.legs, status.minute); return { x, y, direction, wet, under, moving: !status.ambush && !waiting, by: leg.by, line: waiting ? undefined : leg.line, aboard: leg.by === "boat" && !waiting }; })() : { x: NODES.get(save.at)!.x, y: NODES.get(save.at)!.y, direction: 0 as const, wet: isAfloat(save.at), moving: false, aboard: false };
   const leg = save.trip && status && placeOn(save.trip.legs, status.minute).leg, vessel = leg?.by === "boat" ? COURSES.find((line) => line.id === leg.line)?.name ?? "navio" : null;
-  const next = nextGym(save), zone = zones.find((item) => item.badges === badges + 1);
-  const stamina = staminaAt(save, now);
+  const next = nextGym(save);
 
   useEffect(() => { if (!save.trip) { setViewed(regionOf(save.at)); setSelected(save.at); setSpot(null); setFocus({ id: save.at, at: Date.now() }); } }, [save.trip, save.at]); // ao chegar, mostra o que há no local
 
@@ -95,6 +96,16 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
     setShown({ region, badges });
   }, [region, badges, rival, scene, shown, zones]);
 
+  // Primeira vez numa região: uma cena apresenta o continente. Só com o selo da chegada, e uma vez por navegador.
+  const welcome = () => { const at = NODES.get(save.at)!.id; setTab("map"); setSealed(null); setViewed(region); setScene({ region, from: -1, to: badges, names: [nameOf(at)], arrival: at }); };
+  const landed = !save.trip && region !== "kanto" && save.visited.filter((id) => regionOf(id) === region).length <= 1;
+  useEffect(() => {
+    if (!landed) return;
+    const key = `mapa-chegada:${variant}:${region}`;
+    try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch { return; } // sem como lembrar, melhor não repetir a cada visita
+    welcome();
+  }, [landed, region, variant]);
+
   const challenger = status?.ambush ?? null, challengerId = challenger?.id;
   useEffect(() => { if (challengerId) toast.warning("Um treinador parou você na estrada!"); }, [challengerId]);
 
@@ -107,16 +118,20 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
   const open = (id: string, move = false) => { setSpot(null); setSelected(id); setGroup([]); setPlayer(null); setSheet(true); if (move) setFocus({ id, at: Date.now() }); };
   /** Clique no vazio: desmarca o destino e volta ao lugar do jogador, sem mexer na câmera. */
   const clear = () => { setSelected(save.trip ? destination(save.trip) : save.at); setSpot(null); setGroup([]); setPlayer(null); setSheet(false); };
+  const mapBox = useRef<HTMLDivElement>(null);
+  /** O mapa pode estar escondido ou fora da tela quando alguém pede para ver um local. */
+  const showMap = () => requestAnimationFrame(() => mapBox.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   /** Leva a câmera ao local e faz ele piscar, mesmo que ainda esteja na névoa. */
   const locate = (id: string) => {
     const place = regionOf(id), { zones, gyms } = REGIONS[place];
-    setTab("map"); setViewed(place); setSheet(false); setSpot(null); setGroup([]); setPlayer(null); setFocus({ id, at: Date.now(), mark: true });
+    if (!reached(save, place)) { setTab("map"); setSealed(place); return void toast.info(`Você ainda não chegou a ${REGIONS[place].name}. Veja acima do mapa de onde partir.`); }
+    setTab("map"); setSealed(null); setViewed(place); setSheet(false); setSpot(null); setGroup([]); setPlayer(null); setFocus({ id, at: Date.now(), mark: true }); showMap();
     if (isRevealed(id, badgesIn(save, place))) return setSelected(id);
     const need = zones.find((item) => item.places.includes(id))!.badges;
     toast.info(`${nameOf(id)} ainda está na névoa. A área abre quando você vencer ${gyms[need - 1].name}.`);
   };
-  const look = (id: RegionId) => { if (scene) { setShown({ region: scene.region, badges: scene.to }); setScene(null); } const at = id === region ? (save.trip ? destination(save.trip) : save.at) : REGIONS[id].start; setViewed(id); setSelected(at); setSpot(null); setGroup([]); setPlayer(null); setSheet(false); setFocus(id === region && save.trip ? null : { id: at, at: Date.now() }); };
-  const { via, ways } = waysTo(save, viewed), wall = ways.every((way) => way.closed) ? ways[0]?.closed : null;
+  const look = (id: RegionId) => { if (scene) { setShown({ region: scene.region, badges: scene.to }); setScene(null); } const at = id === region ? (save.trip ? destination(save.trip) : save.at) : REGIONS[id].start; setSealed(null); setViewed(id); setSelected(at); setSpot(null); setGroup([]); setPlayer(null); setSheet(false); setFocus(id === region && save.trip ? null : { id: at, at: Date.now() }); };
+  const abroad = sealed && !reached(save, sealed) ? sealed : viewed, { via, ways } = waysTo(save, abroad), wall = ways.every((way) => way.closed) ? ways[0]?.closed : null;
   /** Quem está parado num ponto cobre o ponto: o clique vale para o local. Só quem está na estrada abre a lista. */
   const openGroup = (ids: string[]) => {
     const parked = ids.map((id) => travelers.find((item) => item.id === id)).find((item) => item && !item.trip);
@@ -128,40 +143,26 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
 
   return (
     <div aria-busy={game.busy} className={`space-y-3 ${game.busy ? "[&_button]:cursor-progress" : ""}`}>
-      <header className="rounded-3xl border border-cyan-300/20 bg-[radial-gradient(circle_at_0%_0%,rgba(34,211,238,.16),transparent_40%),linear-gradient(120deg,#0a1428,#0b1020)] p-3 text-xs text-slate-300 sm:px-5">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <div className="flex items-center gap-3">
-            <span className="flex h-[72px] w-16 shrink-0 items-end justify-center overflow-hidden rounded-2xl border border-cyan-300/30 bg-gradient-to-b from-sky-900 to-slate-950"><TrainerCanvas trainer={trainer} className="h-20 w-20 max-w-none shrink-0" /></span>
-            <div><strong className="block text-base text-white">{name}</strong><button type="button" onClick={onLeave} title="Trocar de modo" className="mt-0.5 inline-flex items-center gap-1 rounded-full border border-cyan-300/30 bg-cyan-300/10 px-2.5 py-0.5 font-semibold text-cyan-100 hover:border-cyan-200">Modo {VARIANTS[variant].name} <ArrowLeftRight size={12} /></button></div>
-          </div>
-          <div className="min-w-36 flex-1 sm:max-w-56"><p className="flex justify-between"><span className="flex items-center gap-1"><Zap size={13} className="text-yellow-300" /> Stamina</span><strong className="tabular-nums text-white">{Math.floor(stamina)}/{STAMINA.max}</strong></p><div className="mt-1 h-2.5 overflow-hidden rounded-full bg-slate-800"><div className="h-full rounded-full bg-gradient-to-r from-amber-400 to-yellow-300" style={{ width: `${(stamina / STAMINA.max) * 100}%` }} /></div></div>
-          <p className="flex items-center gap-1.5 text-sm"><Coins size={16} className="text-amber-300" /> <strong className="tabular-nums text-white">{save.coins}</strong> moedas</p>
-          {save.boost && <p className="rounded-full border border-fuchsia-300/40 bg-fuchsia-300/10 px-3 py-1 font-semibold text-fuchsia-100">{boostText(save.boost)}</p>}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <ol aria-label={`${badges} de ${gyms.length} insígnias de ${regionName}`} className="flex gap-1.5 rounded-2xl border border-white/10 bg-slate-950/60 px-3 py-1.5"><li className="self-center pr-1 font-bold text-white">{regionName}</li>{gyms.map((gym) => <li key={gym.id}><img src={badgeUrl(gym.id)} alt={gym.name} title={`${gym.name}: ${save.badges.includes(gym.id) ? "vencido" : "falta vencer"}`} className={`h-7 w-7 object-contain ${save.badges.includes(gym.id) ? "drop-shadow-[0_0_5px_rgba(253,224,71,.7)]" : "opacity-25 grayscale"}`} /></li>)}</ol>
-          <div className="flex items-center gap-2 text-sm text-slate-200 xl:ml-auto">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {next && <img src={leaderUrl(next.id)} alt="" className="h-12 w-12 object-contain [image-rendering:pixelated]" />}
-            <p>{!save.team.length ? "Comece montando seu time na aba Mochila, baú e time." : next ? <>Próximo líder: <strong className="text-white">{next.name}</strong><br /><span className="text-xs">em <PlaceLink id={next.place} onLocate={locate} />{zone && `, libera ${zone.name}`}</span></> : <>Rumo a <PlaceLink id={goal} onLocate={locate} /></>}</p>
-          </div>
+      <TopBar save={save} mascots={mascots} now={now} name={name} trainer={trainer} variant={variant} onLeave={onLeave} onLocate={locate} onTab={setTab}>
+        <div role="tablist" aria-label="Partes do modo" className="mt-3 flex gap-1 overflow-x-auto [scrollbar-width:none] rounded-2xl bg-slate-950/60 p-1">
+          {([["map", "Mapa", MapIcon], ["goals", "Objetivos", ListChecks], ["badges", "Insígnias", Award], ["book", "Livro", BookOpen], ["bag", `Mochila e time (${bagCount(save)})`, Backpack]] as const).map(([id, label, Icon]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold max-sm:px-1.5 max-sm:text-xs ${tab === id ? "bg-cyan-300 text-slate-950" : "text-slate-300 hover:bg-white/5"}`}><Icon size={16} className="max-sm:hidden" /> {label}</button>)}
         </div>
-        <div role="tablist" aria-label="Partes do modo" className="mt-3 flex gap-1 overflow-x-auto rounded-2xl bg-slate-950/60 p-1">
-          {([["map", "Mapa", MapIcon], ["goals", "Objetivos", ListChecks], ["book", "Livro", BookOpen], ["bag", `Mochila, baú e time (${bagCount(save)})`, Backpack]] as const).map(([id, label, Icon]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold max-sm:px-1.5 max-sm:text-xs ${tab === id ? "bg-cyan-300 text-slate-950" : "text-slate-300 hover:bg-white/5"}`}><Icon size={16} className="max-sm:hidden" /> {label}</button>)}
-        </div>
-      </header>
+      </TopBar>
 
       {tab === "goals" && <Objectives save={save} team={teamOf(save, mascots)} now={now} onLocate={locate} onBook={() => setTab("book")} />}
+      {tab === "badges" && <BadgesPanel save={save} onLocate={locate} />}
       {tab === "book" && <AdventureBook save={save} now={now} onLocate={locate} />}
       {tab === "bag" && <BagPanel game={game} mascots={mascots} owned={owned} rule={VARIANTS[variant].text} onLocate={locate} />}
-      {tab === "map" && <section aria-label="Região do mapa" className={`${CARD} flex flex-wrap items-center gap-x-4 gap-y-2 text-xs leading-5 text-slate-300`}>
-        <div role="group" aria-label="Olhar o mapa de" className="flex gap-1.5">{REGION_IDS.map((id) => <button key={id} type="button" aria-pressed={viewed === id} onClick={() => look(id)} className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold ${viewed === id ? "border-cyan-200 bg-cyan-300 text-slate-950" : "border-slate-700 text-slate-200 hover:border-cyan-300/60"}`}>{id === region && <MapPin size={14} aria-label="Você está em" />}{REGIONS[id].name}</button>)}</div>
-        {viewed === region ? <p>Você está em {regionName}. Toque em outra região para só olhar o mapa dela.</p> : <div className="min-w-0 flex-1 basis-64">
-          <p>Você está só olhando {REGIONS[viewed].name}. {via === viewed ? "Para ir até lá" : `O caminho passa por ${REGIONS[via].name}. Para sair daqui`}: {ways.map(({ port, from }, i) => <span key={port.name}>{i > 0 && (i === ways.length - 1 ? " ou " : ", ")}{port.name}, em <PlaceLink id={from} onLocate={locate} /></span>)}.</p>
+      {tab === "map" && <section aria-label="Região do mapa" className={`${CARD} flex flex-wrap items-center gap-x-4 gap-y-2 !p-2.5 text-xs leading-5 text-slate-300`}>
+        <div role="group" aria-label="Olhar o mapa de" className="flex flex-wrap gap-1.5">{REGION_IDS.map((id) => { const open = reached(save, id), on = (sealed ?? viewed) === id; return <button key={id} type="button" aria-pressed={on} title={open ? undefined : `Você ainda não chegou a ${REGIONS[id].name}`} onClick={() => (open ? look(id) : setSealed(sealed === id ? null : id))} className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold ${on ? (open ? "border-cyan-200 bg-cyan-300 text-slate-950" : "border-amber-200 bg-amber-300 text-slate-950") : open ? "border-slate-700 text-slate-200 hover:border-cyan-300/60" : "border-dashed border-slate-700 text-slate-400 hover:border-amber-300/60"}`}>{id === region && <MapPin size={14} aria-label="Você está em" />}{!open && <Lock size={14} aria-label="Ainda não alcançada" />}{REGIONS[id].name}</button>; })}</div>
+        {abroad === region ? <p>Você está em {regionName}.{REGION_IDS.some((id) => id !== region && reached(save, id)) && " Toque em outra região para só olhar o mapa dela."}{" "}Os ícones amarelos do mapa mostram de onde se parte para outra região.</p> : <div className="min-w-0 flex-1 basis-64">
+          <p>{sealed ? <><strong className="text-white">{REGIONS[sealed].name} ainda é um mistério.</strong> O mapa se abre quando você chegar lá. </> : <>Você está só olhando {REGIONS[abroad].name}. </>}{via === abroad ? "Para ir" : `O caminho passa por ${REGIONS[via].name}. Para sair daqui`}: {ways.map(({ port, from }, i) => <span key={port.name}>{i > 0 && (i === ways.length - 1 ? " ou " : ", ")}{port.name}, em <PlaceLink id={from} onLocate={locate} /></span>)}.</p>
           {wall && <p className="text-amber-200">{wall}</p>}
         </div>}
       </section>}
-      <div className={tab === "map" ? "grid overflow-hidden rounded-3xl border border-cyan-300/20 shadow-2xl shadow-black/40 lg:grid-cols-[minmax(0,1fr)_380px]" : "hidden"}>
-        <MapView key={viewed} region={viewed} onHome={() => look(region)} save={save} now={now} means={means} plan={drawn} selectedId={selectedId} travelers={travelers} me={{ name, trainer, ...spot }} focus={focus} badges={viewed === shown.region ? shown.badges : badgesIn(save, viewed)} challenger={challenger} spotId={spotId} onSpot={openSpot} onPlace={open} onEmpty={clear} onGroup={openGroup}>
+      {tab === "map" && <BoatBoard save={save} region={viewed} badges={badgesIn(save, viewed)} now={now} onFind={(id, spot) => { setFocus({ id, at: Date.now(), mark: true, spot }); showMap(); }} />}
+      <div ref={mapBox} className={tab === "map" ? "grid overflow-hidden rounded-3xl border border-cyan-300/20 shadow-2xl shadow-black/40 lg:grid-cols-[minmax(0,1fr)_380px]" : "hidden"}>
+        <MapView key={viewed} region={viewed} onHome={() => look(region)} save={save} now={now} means={means} plan={drawn} selectedId={selectedId} travelers={travelers} me={{ name, trainer, ...spot }} focus={focus} badges={viewed === shown.region ? shown.badges : badgesIn(save, viewed)} challenger={challenger} spotId={spotId} onSpot={openSpot} onPlace={open} onEmpty={clear} onGroup={openGroup} onLocate={locate}>
           {scene && <RevealScene scene={scene} onDark={() => setShown({ region: scene.region, badges: scene.to })} onEnd={() => setScene(null)} />}
           {banner && !save.trip && viewed === region && (
             <div role="status" className="pointer-events-none absolute left-4 top-4 z-10 rounded-xl border-2 border-white/80 bg-slate-950/90 px-5 py-2"><strong className="block text-lg font-black text-white">{nameOf(banner)}</strong>{INFO[banner]?.motto && <span className="text-xs text-cyan-200">{INFO[banner].motto}</span>}</div>
@@ -209,8 +210,9 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
           <button type="button" className={BUTTON} onClick={game.realTime}>Voltar à hora real</button>
           <button type="button" className={BUTTON} onClick={() => game.replace({ ...save, stamina: { value: STAMINA.max, at: now }, coins: save.coins + 500, bag: { ...save.bag, pokebola: 10, grandebola: 5, ultrabola: 5, masterbola: 1 } })}>Encher stamina, +500 moedas e bolas</button>
           <button type="button" disabled={!next} className={BUTTON} onClick={() => next && game.replace({ ...save, badges: [...save.badges, next.id] })}>Ganhar próxima insígnia</button>
-          <label className="flex items-center gap-2">Ir para <select value={region} onChange={(event) => { const { start } = REGIONS[event.target.value as RegionId]; game.replace({ ...save, at: start, lastCenter: start, trip: null, wild: null }); }} className={FIELD}>{REGION_IDS.map((id) => <option key={id} value={id}>{REGIONS[id].name}</option>)}</select></label>
-          <button type="button" className={BUTTON} onClick={() => { if (window.confirm("Apagar o progresso deste modo na sua conta e começar de novo em Pallet?")) game.restart(); }}>Recomeçar</button>
+          <label className="flex items-center gap-2">Ir para <select value={region} onChange={(event) => { const { start } = REGIONS[event.target.value as RegionId]; game.replace({ ...save, at: start, lastCenter: start, trip: null, wild: null, visited: [...new Set([...save.visited, start])] }); }} className={FIELD}>{REGION_IDS.map((id) => <option key={id} value={id}>{REGIONS[id].name}</option>)}</select></label>
+          <button type="button" className={BUTTON} onClick={welcome}>Ver cena de chegada</button>
+          <button type="button" className={BUTTON} onClick={() => { if (!window.confirm("Apagar o progresso deste modo na sua conta e começar de novo em Pallet?")) return; try { REGION_IDS.forEach((id) => localStorage.removeItem(`mapa-chegada:${variant}:${id}`)); } catch { /* bloqueado */ } game.restart(); }}>Recomeçar</button>
           <AddItems game={game} />
           <span>Treinadores vencidos em {regionName}: {npcs.filter((npc) => save.beaten.includes(npc.id)).length} de {npcs.length}</span>
         </div>

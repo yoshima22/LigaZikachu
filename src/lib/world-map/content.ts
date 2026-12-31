@@ -10,23 +10,32 @@ import type { Gym, Npc, Region } from "./kit";
 export type { Gym, Lock, Npc, Rule } from "./kit";
 
 // ---------- itens
+/*
+ * Preços: a moeda de conta é a vitória contra um desafiante de rota, que paga em média 60.
+ * - Cura: 1 moeda por 1% de vida; bebidas de cidade, 15% menos; time inteiro, 3 por 1%. Reviver: 50 mais a vida que devolve. Um estado, 20; qualquer um, 40.
+ * - Bola: 20 vezes a força elevada a 1,6; as que só valem em certos casos, 50.
+ * - Stamina: 1,2 por ponto. Sossego na estrada: 30 por viagem, com desconto no pacote.
+ * - Efeito de uma vez: 30 se é pequeno, 45 se só protege, 60 se muda a luta ou a busca; o Bilhete premiado vale mais porque devolve até LUCK_MAX.
+ * - Item-chave: parte do que se ganha na área onde ele aparece primeiro (lutas e líder dela). O que abre caminho custa de 9 a 16%; o que dá conforto, de 5 a 32%.
+ * map.test.ts confere essas contas. O painel do admin pode mudar qualquer preço.
+ */
 /** Itens-chave: não ocupam espaço. Uns abrem passagens, outros dão informação ou facilitam a viagem. */
 export const KEYS = {
-  lanterna: { name: "Lanterna", text: "Ilumina cavernas escuras.", price: 150 },
+  lanterna: { name: "Lanterna", text: "Ilumina cavernas escuras.", price: 200 },
   facao: { name: "Facão de trilha", text: "Abre trilhas fechadas pelo mato alto.", price: 150 },
   flauta: { name: "Flauta", text: "Acorda o Snorlax que dorme nas rotas 12 e 16.", price: 250 },
-  cha: { name: "Chá gelado", text: "O que os guardas de Saffron mais querem.", price: 200 },
+  cha: { name: "Chá gelado", text: "O que os guardas de Saffron mais querem.", price: 250 },
   regador: { name: "Regador", text: "Espanta a árvore esquisita da Rota 36.", price: 200 },
-  casaco: { name: "Casaco térmico", text: "Aguenta o frio do Ice Path.", price: 300 },
-  picareta: { name: "Picareta", text: "Quebra as pedras que fecham estradas e túneis.", price: 250 },
-  oculos: { name: "Óculos de areia", text: "Protege os olhos na tempestade do deserto.", price: 200 },
+  casaco: { name: "Casaco térmico", text: "Aguenta o frio do Ice Path.", price: 250 },
+  picareta: { name: "Picareta", text: "Quebra as pedras que fecham estradas e túneis.", price: 350 },
+  oculos: { name: "Óculos de areia", text: "Protege os olhos na tempestade do deserto.", price: 350 },
   detector: { name: "Detector", text: "Mostra o Kecleon invisível que fecha a Rota 120.", price: 250 },
   bicicleta: { name: "Bicicleta", text: "Corta pela metade o tempo das viagens por terra e gasta menos stamina.", price: 450 },
-  prancha: { name: "Prancha de surfe", text: "Atravessa qualquer água a qualquer hora, sem depender de barco.", price: 900 },
-  guia: { name: "Guia dos Portos", text: "Mostra na aba Objetivos os horários de todos os barcos da região, sem precisar ir ao porto.", price: 80 },
-  passe: { name: "Passe marítimo", text: "Os barcos das rotas de mar não cobram mais passagem.", price: 350 },
-  radar: { name: "Radar de mascotes", text: "Aumenta a chance de achar um mascote em cada busca.", price: 300 },
-  mochilao: { name: "Mochila grande", text: "Mais 10 espaços na mochila.", price: 300 },
+  prancha: { name: "Prancha de surfe", text: "Atravessa qualquer água a qualquer hora, sem depender de barco.", price: 950 },
+  guia: { name: "Guia dos Portos", text: "Abre no quadro de barcos a grade do dia inteiro de cada porto, não só a próxima saída.", price: 100 },
+  passe: { name: "Passe marítimo", text: "Os barcos das rotas de mar não cobram mais passagem.", price: 400 },
+  radar: { name: "Radar de mascotes", text: "Aumenta a chance de achar um mascote em cada busca.", price: 450 },
+  mochilao: { name: "Mochila grande", text: "Mais 10 espaços na mochila.", price: 450 },
 } as const;
 export type Key = keyof typeof KEYS;
 
@@ -46,64 +55,64 @@ const boost = (value: Boost): Effect => ({ kind: "boost", boost: value });
 const scent = (type: string) => boost({ kind: "scent", type }), charm = (type: string) => boost({ kind: "charm", type, left: 1 });
 const ALL_ITEMS = {
   pokebola: { name: "Pokébola", text: "A bola básica para capturar.", price: 20, effect: { kind: "ball", power: 1 } },
-  grandebola: { name: "Grande Bola", text: "Captura 1,5 vez melhor que a Pokébola.", price: 45, effect: { kind: "ball", power: 1.5 } },
-  ultrabola: { name: "Ultra Bola", text: "Captura 2 vezes melhor que a Pokébola.", price: 90, effect: { kind: "ball", power: 2 } },
-  redebola: { name: "Bola Rede", text: "Vale 2,5 contra Água e Inseto.", price: 70, effect: { kind: "ball", power: 1, bonus: "water" } },
-  mergulhobola: { name: "Bola Mergulho", text: "Vale 2,5 em rotas de mar.", price: 70, effect: { kind: "ball", power: 1, bonus: "sea" } },
-  ninhobola: { name: "Bola Ninho", text: "Quanto menor o nível, melhor: até 3 no nível 1.", price: 70, effect: { kind: "ball", power: 1, bonus: "young" } },
-  timerbola: { name: "Bola Timer", text: "Melhora a cada turno de luta: até 3 depois de 10 turnos.", price: 80, effect: { kind: "ball", power: 1, bonus: "long" } },
+  grandebola: { name: "Grande Bola", text: "Captura 1,5 vez melhor que a Pokébola.", price: 40, effect: { kind: "ball", power: 1.5 } },
+  ultrabola: { name: "Ultra Bola", text: "Captura 2 vezes melhor que a Pokébola.", price: 60, effect: { kind: "ball", power: 2 } },
+  redebola: { name: "Bola Rede", text: "Vale 2,5 contra Água e Inseto.", price: 50, effect: { kind: "ball", power: 1, bonus: "water" } },
+  mergulhobola: { name: "Bola Mergulho", text: "Vale 2,5 em rotas de mar.", price: 50, effect: { kind: "ball", power: 1, bonus: "sea" } },
+  ninhobola: { name: "Bola Ninho", text: "Quanto menor o nível, melhor: até 3 no nível 1.", price: 50, effect: { kind: "ball", power: 1, bonus: "young" } },
+  timerbola: { name: "Bola Timer", text: "Melhora a cada turno de luta: até 3 depois de 10 turnos.", price: 50, effect: { kind: "ball", power: 1, bonus: "long" } },
   masterbola: { name: "Master Bola", text: "Nunca falha. Não se compra: é prêmio do último líder de cada região.", price: 1500, effect: { kind: "ball", power: Infinity } },
-  pocao: { name: "Poção", text: "Recupera 30% da vida de um mascote.", price: 25, effect: { kind: "heal", share: 0.3 } },
-  superpocao: { name: "Super Poção", text: "Recupera 55% da vida de um mascote.", price: 45, effect: { kind: "heal", share: 0.55 } },
-  hiperpocao: { name: "Hiper Poção", text: "Recupera 80% da vida de um mascote.", price: 70, effect: { kind: "heal", share: 0.8 } },
-  pocaomax: { name: "Poção Máxima", text: "Recupera toda a vida de um mascote.", price: 95, effect: { kind: "heal", share: 1 } },
-  restauradora: { name: "Restauradora", text: "Recupera toda a vida e cura o estado de um mascote.", price: 130, effect: { kind: "heal", share: 1, cure: true } },
-  aguafresca: { name: "Água Fresca", text: "Recupera 25% da vida de um mascote.", price: 18, effect: { kind: "heal", share: 0.25 } },
-  limonada: { name: "Limonada", text: "Recupera 60% da vida de um mascote.", price: 45, effect: { kind: "heal", share: 0.6 } },
-  leite: { name: "Leite de Miltank", text: "Recupera 75% da vida de um mascote.", price: 60, effect: { kind: "heal", share: 0.75 } },
-  reviver: { name: "Reviver", text: "Levanta um mascote desmaiado com metade da vida.", price: 90, effect: { kind: "revive", share: 0.5 } },
-  revivermax: { name: "Reviver Máximo", text: "Levanta um mascote desmaiado com a vida cheia.", price: 170, effect: { kind: "revive", share: 1 } },
-  orvalho: { name: "Raiz de orvalho", text: "Recupera 30% da vida do time inteiro.", price: 100, effect: { kind: "healAll", share: 0.3 } },
-  cinza: { name: "Cinza sagrada", text: "Recupera 60% da vida do time inteiro.", price: 190, effect: { kind: "healAll", share: 0.6 } },
+  pocao: { name: "Poção", text: "Recupera 30% da vida de um mascote.", price: 30, effect: { kind: "heal", share: 0.3 } },
+  superpocao: { name: "Super Poção", text: "Recupera 55% da vida de um mascote.", price: 55, effect: { kind: "heal", share: 0.55 } },
+  hiperpocao: { name: "Hiper Poção", text: "Recupera 80% da vida de um mascote.", price: 80, effect: { kind: "heal", share: 0.8 } },
+  pocaomax: { name: "Poção Máxima", text: "Recupera toda a vida de um mascote.", price: 100, effect: { kind: "heal", share: 1 } },
+  restauradora: { name: "Restauradora", text: "Recupera toda a vida e cura o estado de um mascote.", price: 140, effect: { kind: "heal", share: 1, cure: true } },
+  aguafresca: { name: "Água Fresca", text: "Recupera 25% da vida de um mascote.", price: 20, effect: { kind: "heal", share: 0.25 } },
+  limonada: { name: "Limonada", text: "Recupera 60% da vida de um mascote.", price: 50, effect: { kind: "heal", share: 0.6 } },
+  leite: { name: "Leite de Miltank", text: "Recupera 75% da vida de um mascote.", price: 65, effect: { kind: "heal", share: 0.75 } },
+  reviver: { name: "Reviver", text: "Levanta um mascote desmaiado com metade da vida.", price: 100, effect: { kind: "revive", share: 0.5 } },
+  revivermax: { name: "Reviver Máximo", text: "Levanta um mascote desmaiado com a vida cheia.", price: 150, effect: { kind: "revive", share: 1 } },
+  orvalho: { name: "Raiz de orvalho", text: "Recupera 30% da vida do time inteiro.", price: 90, effect: { kind: "healAll", share: 0.3 } },
+  cinza: { name: "Cinza sagrada", text: "Recupera 60% da vida do time inteiro.", price: 180, effect: { kind: "healAll", share: 0.6 } },
   antidoto: cure("Antídoto", "Cura o veneno de um mascote.", "POISON"),
   curaqueimadura: cure("Cura Queimadura", "Cura a queimadura de um mascote.", "BURN"),
   curaparalisia: cure("Cura Paralisia", "Cura a paralisia de um mascote.", "PARALYSIS"),
   despertar: cure("Despertar", "Acorda um mascote.", "SLEEP"),
   descongelante: cure("Descongelante", "Descongela um mascote.", "FREEZE"),
-  curatotal: { name: "Cura Total", text: "Cura qualquer estado alterado de um mascote.", price: 50, effect: { kind: "cure" } },
-  lanche: { name: "Fruta Sitrus", text: "Devolve 25 de stamina.", price: 35, effect: { kind: "stamina", amount: 25 } },
-  marmita: { name: "Marmita do montanhista", text: "Devolve 60 de stamina.", price: 75, effect: { kind: "stamina", amount: 60 } },
-  repelente: { name: "Repelente", text: "Na próxima viagem, nenhum treinador para você.", price: 40, effect: { kind: "repel", trips: 1 } },
-  repelentemax: { name: "Repelente Máximo", text: "Nas próximas 3 viagens, nenhum treinador para você.", price: 100, effect: { kind: "repel", trips: 3 } },
-  mel: { name: "Mel", text: "Sua próxima busca encontra um mascote com certeza.", price: 60, effect: { kind: "lure" } },
+  curatotal: { name: "Cura Total", text: "Cura qualquer estado alterado de um mascote.", price: 40, effect: { kind: "cure" } },
+  lanche: { name: "Fruta Sitrus", text: "Devolve 25 de stamina.", price: 30, effect: { kind: "stamina", amount: 25 } },
+  marmita: { name: "Marmita do montanhista", text: "Devolve 60 de stamina.", price: 70, effect: { kind: "stamina", amount: 60 } },
+  repelente: { name: "Repelente", text: "Na próxima viagem, nenhum treinador para você.", price: 30, effect: { kind: "repel", trips: 1 } },
+  repelentemax: { name: "Repelente Máximo", text: "Nas próximas 3 viagens, nenhum treinador para você.", price: 80, effect: { kind: "repel", trips: 3 } },
+  mel: { name: "Mel", text: "Sua próxima busca encontra um mascote com certeza.", price: 30, effect: { kind: "lure" } },
   corda: { name: "Corda de fuga", text: "Volta na hora ao último ponto com baú. Funciona até no meio da viagem.", price: 60, effect: { kind: "escape" } },
-  apito: { name: "Rádio de carona", text: "Corta pela metade o tempo que falta de uma viagem por terra.", price: 80, effect: { kind: "hurry", share: 0.5 } },
-  ervaamarga: { name: "Erva amarga", text: "Na próxima luta, seu time não sai queimado nem congelado.", price: 60, effect: boost({ kind: "ward", only: ["BURN", "FREEZE"] }) },
+  apito: { name: "Rádio de carona", text: "Corta pela metade o tempo que falta de uma viagem por terra.", price: 60, effect: { kind: "hurry", share: 0.5 } },
+  ervaamarga: { name: "Erva amarga", text: "Na próxima luta, seu time não sai queimado nem congelado.", price: 45, effect: boost({ kind: "ward", only: ["BURN", "FREEZE"] }) },
   // Especialidades: uma por cidade com ginásio.
-  cafe: special("viridian-city", "Café forte de Viridian", 45, "Devolve 40 de stamina.", { kind: "stamina", amount: 40 }),
-  pincel: special("pewter-city", "Pincel de escavação", 60, "Deixa vasculhar de novo o lugar onde você está.", { kind: "rummage" }),
-  gotas: special("cerulean-city", "Colar de gotas", 80, "Seus mascotes de Água entram com 20% mais Força na próxima luta.", charm("water")),
+  cafe: special("viridian-city", "Café forte de Viridian", 40, "Devolve 40 de stamina.", { kind: "stamina", amount: 40 }),
+  pincel: special("pewter-city", "Pincel de escavação", 40, "Deixa vasculhar de novo o lugar onde você está.", { kind: "rummage" }),
+  gotas: special("cerulean-city", "Colar de gotas", 60, "Seus mascotes de Água entram com 20% mais Força na próxima luta.", charm("water")),
   bilhetecais: special("vermilion-city", "Bilhete do cais", 25, "A próxima viagem de barco sai de graça.", boost({ kind: "ticket" })),
-  perfume: special("celadon-city", "Perfume de Celadon", 80, "A próxima busca acha um mascote de Planta, se houver algum solto.", scent("grass")),
-  chaninja: special("fuchsia-city", "Chá ninja", 60, "Na próxima luta, seu time não sai envenenado nem com sono.", boost({ kind: "ward", only: ["POISON", "SLEEP"] })),
-  pendulo: special("saffron-city", "Pêndulo de Saffron", 80, "Seus mascotes Psíquicos entram com 20% mais Força na próxima luta.", charm("psychic")),
-  brasacinnabar: special("cinnabar-island", "Brasa de Cinnabar", 80, "Seus mascotes de Fogo entram com 20% mais Força na próxima luta.", charm("fire")),
-  sinotorre: special("violet-city", "Sino da torre", 80, "A próxima busca acha um mascote Voador, se houver algum solto.", scent("flying")),
-  bugalha: special("azalea-town", "Fruta polida do Kurt", 90, "A próxima bola tem 50% mais chance de segurar.", boost({ kind: "aim" })),
-  loteria: special("goldenrod-city", "Bilhete premiado", 70, `A próxima vitória paga o dobro, até ${LUCK_MAX} moedas a mais.`, boost({ kind: "luck" })),
-  incensotorre: special("ecruteak-city", "Incenso da torre", 80, "A próxima busca acha um mascote Fantasma, se houver algum solto.", scent("ghost")),
-  lentefarol: special("olivine-city", "Lente do farol", 80, "A próxima busca acha um mascote Elétrico, se houver algum solto.", scent("electric")),
-  remedioantigo: special("cianwood-city", "Remédio de 500 anos", 230, "Recupera toda a vida do time inteiro.", { kind: "healAll", share: 1 }),
-  docefuria: special("mahogany-town", "Doce da fúria", 110, "Devolve toda a stamina.", { kind: "stamina", amount: 100 }),
-  presa: special("blackthorn-city", "Presa de Blackthorn", 80, "Seus mascotes Dragão entram com 20% mais Força na próxima luta.", charm("dragon")),
-  granito: special("rustboro-city", "Amuleto de granito", 80, "Seus mascotes de Pedra entram com 20% mais Força na próxima luta.", charm("rock")),
-  faixa: special("dewford-town", "Faixa de Dewford", 80, "Seus mascotes Lutadores entram com 20% mais Força na próxima luta.", charm("fighting")),
-  bateria: special("mauville-city", "Bateria do Wattson", 110, "Corta para um quinto o tempo que falta de uma viagem por terra.", { kind: "hurry", share: 0.2 }),
-  ovofonte: special("lavaridge-town", "Ovo da fonte termal", 200, "Recupera 80% da vida do time inteiro.", { kind: "healAll", share: 0.8 }),
-  lencoseda: special("petalburg-city", "Lenço do Norman", 80, "Seus mascotes Normais entram com 20% mais Força na próxima luta.", charm("normal")),
-  pena: special("fortree-city", "Pena de Fortree", 130, "Nas próximas 5 viagens, nenhum treinador para você.", { kind: "repel", trips: 5 }),
-  poeira: special("mossdeep-city", "Poeira de meteorito", 80, "A próxima busca acha um mascote de Metal, se houver algum solto.", scent("steel")),
-  perola: special("sootopolis-city", "Pérola de Sootopolis", 80, "A próxima busca acha um mascote de Água, se houver algum solto.", scent("water")),
+  perfume: special("celadon-city", "Perfume de Celadon", 60, "A próxima busca acha um mascote de Planta, se houver algum solto.", scent("grass")),
+  chaninja: special("fuchsia-city", "Chá ninja", 45, "Na próxima luta, seu time não sai envenenado nem com sono.", boost({ kind: "ward", only: ["POISON", "SLEEP"] })),
+  pendulo: special("saffron-city", "Pêndulo de Saffron", 60, "Seus mascotes Psíquicos entram com 20% mais Força na próxima luta.", charm("psychic")),
+  brasacinnabar: special("cinnabar-island", "Brasa de Cinnabar", 60, "Seus mascotes de Fogo entram com 20% mais Força na próxima luta.", charm("fire")),
+  sinotorre: special("violet-city", "Sino da torre", 60, "A próxima busca acha um mascote Voador, se houver algum solto.", scent("flying")),
+  bugalha: special("azalea-town", "Fruta polida do Kurt", 60, "A próxima bola tem 50% mais chance de segurar.", boost({ kind: "aim" })),
+  loteria: special("goldenrod-city", "Bilhete premiado", 100, `A próxima vitória paga o dobro, até ${LUCK_MAX} moedas a mais.`, boost({ kind: "luck" })),
+  incensotorre: special("ecruteak-city", "Incenso da torre", 60, "A próxima busca acha um mascote Fantasma, se houver algum solto.", scent("ghost")),
+  lentefarol: special("olivine-city", "Lente do farol", 60, "A próxima busca acha um mascote Elétrico, se houver algum solto.", scent("electric")),
+  remedioantigo: special("cianwood-city", "Remédio de 500 anos", 300, "Recupera toda a vida do time inteiro.", { kind: "healAll", share: 1 }),
+  docefuria: special("mahogany-town", "Doce da fúria", 100, "Devolve toda a stamina.", { kind: "stamina", amount: 100 }),
+  presa: special("blackthorn-city", "Presa de Blackthorn", 60, "Seus mascotes Dragão entram com 20% mais Força na próxima luta.", charm("dragon")),
+  granito: special("rustboro-city", "Amuleto de granito", 60, "Seus mascotes de Pedra entram com 20% mais Força na próxima luta.", charm("rock")),
+  faixa: special("dewford-town", "Faixa de Dewford", 60, "Seus mascotes Lutadores entram com 20% mais Força na próxima luta.", charm("fighting")),
+  bateria: special("mauville-city", "Bateria do Wattson", 80, "Corta para um quinto o tempo que falta de uma viagem por terra.", { kind: "hurry", share: 0.2 }),
+  ovofonte: special("lavaridge-town", "Ovo da fonte termal", 240, "Recupera 80% da vida do time inteiro.", { kind: "healAll", share: 0.8 }),
+  lencoseda: special("petalburg-city", "Lenço do Norman", 60, "Seus mascotes Normais entram com 20% mais Força na próxima luta.", charm("normal")),
+  pena: special("fortree-city", "Pena de Fortree", 110, "Nas próximas 5 viagens, nenhum treinador para você.", { kind: "repel", trips: 5 }),
+  poeira: special("mossdeep-city", "Poeira de meteorito", 60, "A próxima busca acha um mascote de Metal, se houver algum solto.", scent("steel")),
+  perola: special("sootopolis-city", "Pérola de Sootopolis", 60, "A próxima busca acha um mascote de Água, se houver algum solto.", scent("water")),
 } satisfies Record<string, Item>;
 export type ItemId = keyof typeof ALL_ITEMS;
 export const ITEMS: Record<ItemId, Item> = ALL_ITEMS;
@@ -189,14 +198,16 @@ export const BOAT_FARE = 40;
 
 /**
  * Ligações entre regiões, nos dois sentidos. Para usar, o destino precisa estar aberto e fora da névoa.
+ * `at`: onde fica o embarque no mapa, quando não é uma doca.
  * Navio tem hora para sair: `every` minutos separam a saída de uma ponta da saída da outra. `docks`: onde ele encosta, em quadros do mapa, e para que lado sai (1 direita).
  */
-export type Port = { ends: [string, string]; name: string; text: string; coins: number; minutes: number; ship?: { every: number; docks: Record<string, [x: number, y: number, out: 1 | -1]> } };
+export type Port = { ends: [string, string]; name: string; text: string; coins: number; minutes: number; by: "ship" | "train" | "trail"; at?: Record<string, [x: number, y: number]>; ship?: { every: number; docks: Record<string, [x: number, y: number, out: 1 | -1]> } };
+export const embarkAt = (port: Port, place: string): [number, number] => { const [x, y] = port.at?.[place] ?? port.ship!.docks[place]; return [x, y]; };
 export const PORTS: Port[] = [
-  { ends: ["viridian-city", "new-bark-town"], name: "Portão da Liga", text: "A trilha a pé entre Kanto e Johto.", coins: 0, minutes: 45 },
-  { ends: ["saffron-city", "goldenrod-city"], name: "Trem Magnético", text: "O jeito mais rápido de ir de Saffron a Goldenrod.", coins: 80, minutes: 10 },
-  { ends: ["vermilion-city", "olivine-city"], name: "Navio S.S. Aqua", text: "Liga os portos de Vermilion e Olivine.", coins: 60, minutes: 25, ship: { every: 30, docks: { "vermilion-city": [289, 248, -1], "olivine-city": [132, 242, 1] } } },
-  { ends: ["olivine-city", "littleroot-town"], name: "Navio para Hoenn", text: "Cruza o mar entre Olivine e Hoenn. O último trecho é de caminhão de mudança.", coins: 100, minutes: 60, ship: { every: 90, docks: { "olivine-city": [116, 242, -1] } } },
+  { ends: ["viridian-city", "new-bark-town"], name: "Portão da Liga", text: "A trilha a pé entre Kanto e Johto.", coins: 0, minutes: 45, by: "trail", at: { "viridian-city": [69, 206], "new-bark-town": [467, 311] } },
+  { ends: ["saffron-city", "goldenrod-city"], name: "Trem Magnético", text: "O jeito mais rápido de ir de Saffron a Goldenrod.", coins: 80, minutes: 10, by: "train", at: { "saffron-city": [299, 149], "goldenrod-city": [172, 280] } },
+  { ends: ["vermilion-city", "olivine-city"], name: "Navio S.S. Aqua", text: "Liga os portos de Vermilion e Olivine.", coins: 60, minutes: 25, by: "ship", ship: { every: 30, docks: { "vermilion-city": [289, 248, -1], "olivine-city": [132, 242, 1] } } },
+  { ends: ["olivine-city", "littleroot-town"], name: "Navio para Hoenn", text: "Cruza o mar entre Olivine e Hoenn. O último trecho é de caminhão de mudança.", coins: 100, minutes: 60, by: "ship", at: { "littleroot-town": [141, 298] }, ship: { every: 90, docks: { "olivine-city": [116, 242, -1] } } },
 ];
 
 // ---------- stamina e viagem

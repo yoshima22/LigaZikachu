@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PORTS, art, type RegionId } from "@/lib/world-map/content";
 import { COURSES, MAPS, isRevealed, isUnder, regionOf, type Point, type RegionMap } from "@/lib/world-map/map";
+import { SPOTS } from "@/lib/world-map/spots";
 
 const TILE = 16, FRAMES = 8, STEP = 220; // ms por quadro, perto do ritmo dos jogos
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -79,6 +80,7 @@ function distances(width: number, height: number, marked: Point[]) {
 function territory(map: RegionMap, badges: number) {
   const open: Point[] = [], closed: Point[] = [];
   for (const node of map.nodes) (isRevealed(node.id, badges) ? open : closed).push([node.x, node.y]);
+  for (const spot of SPOTS) if (MAPS[regionOf(spot.place)] === map) (isRevealed(spot.place, badges) ? open : closed).push([spot.x, spot.y]); // prédios e pessoas são parte do local
   for (const edge of map.edges) {
     const a = isRevealed(edge.a, badges), b = isRevealed(edge.b, badges);
     if (a === b) edge.path.slice(1).forEach((to, i) => { const from = edge.path[i], size = Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])); if (!isUnder(from, to)) for (let k = 0; k <= size; k++) (a ? open : closed).push([from[0] + ((to[0] - from[0]) * k) / (size || 1), from[1] + ((to[1] - from[1]) * k) / (size || 1)]); });
@@ -126,8 +128,8 @@ function paint(seen: Uint8Array, width: number, base: Uint8ClampedArray, top: Ui
   }
 }
 
-/** Mar de nuvens sobre o que ainda não foi revelado. A mesma imagem vale para qualquer zoom; a camada de cima balança devagar. Com `slow` (ms), quando `badges` aumenta a parte liberada se desfaz aos poucos, da borda já aberta para dentro; o resto não se mexe. */
-export function Clouds({ map, badges, slow = 0 }: { map: RegionMap; badges: number; slow?: number }) {
+/** Mar de nuvens sobre o que ainda não foi revelado. A mesma imagem vale para qualquer zoom; a camada de cima balança devagar. Com `slow` (ms), quando `badges` aumenta a parte liberada se desfaz aos poucos, da borda já aberta para dentro; o resto não se mexe. `badges` -1 cobre tudo; `origin` é o local em volta do qual o mapa se abre na chegada. */
+export function Clouds({ map, badges, slow = 0, origin }: { map: RegionMap; badges: number; slow?: number; origin?: string }) {
   const low = useRef<HTMLCanvasElement>(null), high = useRef<HTMLCanvasElement>(null), last = useRef<{ badges: number; seen: Uint8Array } | null>(null);
   const width = map.width * CLOUD, height = map.height * CLOUD;
   useEffect(() => {
@@ -139,7 +141,7 @@ export function Clouds({ map, badges, slow = 0 }: { map: RegionMap; badges: numb
     if (!slow || !old || badges <= old.badges || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { paint(goal, width, base.data, top.data, null); return show(); }
     paint(old.seen, width, base.data, top.data, null);
     // Só os pontos que mudam (e o chão que recebe a sombra deles) são refeitos a cada quadro.
-    const from = old.seen, seen = from.slice(), changed = (at: number) => goal[at] !== from[at], [far] = territory(map, old.badges);
+    const from = old.seen, seen = from.slice(), changed = (at: number) => goal[at] !== from[at], door = origin && map.nodes.find((node) => node.id === origin), far = door ? distances(map.width, map.height, [[door.x, door.y]]) : territory(map, old.badges)[0];
     const spots = Uint32Array.from(seen.keys()).filter((at) => changed(at) || (at % width >= 5 && at >= width * 8 && changed(at - width * 8 - 5)));
     const wait = Float32Array.from(spots, (at) => far[Math.floor(at / width / CLOUD) * map.width + Math.floor((at % width) / CLOUD)]), most = wait.reduce((a, b) => Math.max(a, b), 1);
     let frame = 0, start = 0;
@@ -152,7 +154,7 @@ export function Clouds({ map, badges, slow = 0 }: { map: RegionMap; badges: numb
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [map, badges, slow, width, height]);
+  }, [map, badges, slow, origin, width, height]);
   return <><canvas ref={low} width={width} height={height} aria-hidden className="absolute inset-0 h-full w-full" /><canvas ref={high} width={width} height={height} aria-hidden className="cloud-sway absolute inset-0 h-full w-full" /></>;
 }
 

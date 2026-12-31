@@ -399,5 +399,25 @@ for (let i = 0; i < 60; i++) {
 assert(poisoned > 0, "o veneno de Koga precisa ficar depois da luta");
 assert.equal(positionAt([[0, 0], [10, 0]], 0.5).x, 5);
 assert.equal(positionAt([[0, 0], [0, -4]], 0.5).direction, 3);
+// ---------- economia (as regras estão escritas em content.ts, junto dos preços)
+const near = (price: number, fair: number, what: string) => assert(Math.abs(price - fair) <= Math.max(6, fair * 0.1), `${what}: custa ${price}, a conta dá ${fair.toFixed(0)}`);
+for (const [id, { effect, price }] of Object.entries(ITEMS)) {
+  if (effect.kind === "heal") near(price, effect.share * 100 * (["aguafresca", "limonada", "leite"].includes(id) ? 0.85 : 1) + (effect.cure ? 40 : 0), id);
+  if (effect.kind === "healAll") near(price, effect.share * 300, id);
+  if (effect.kind === "revive") near(price, 50 + effect.share * 100, id);
+  if (effect.kind === "ball" && effect.power !== Infinity) near(price, effect.bonus ? 50 : 20 * effect.power ** 1.6, id);
+  if (effect.kind === "stamina") near(price, effect.amount * 1.2 * (ITEMS[id as ItemId].city ? 0.85 : 1), id);
+}
+const lacking = Object.entries(PLACES).flatMap(([place, { market }]) => (market ? ["ball", "heal", "stamina"].filter((kind) => !market.some((id) => ITEMS[id].effect.kind === kind && ITEMS[id].price <= 100)).map((kind) => `${place}: ${kind}`) : []));
+assert.deepEqual(lacking, [], "mercado sem o básico");
+/** O que se ganha numa área: as lutas dela e o líder que a encerra. */
+const income = (region: RegionId, stage: number) => { const { zones, gyms } = REGIONS[region], stageOf = (place: string) => zones.find((zone) => zone.places.includes(place))?.badges ?? 0; return NPCS.filter((npc) => regionOf(npc.place) === region && stageOf(npc.place) === stage).reduce((sum, npc) => sum + npc.coins, 0) + (gyms[stage]?.coins ?? 0); };
+const roads = new Set(Object.values(LOCKS).filter((lock) => lock.key && !lock.boat).map((lock) => lock.key));
+for (const key of Object.keys(KEYS) as Key[]) {
+  const [region, place] = REGION_IDS.flatMap((id) => Object.entries(REGIONS[id].places).filter(([, item]) => item.keys?.includes(key)).map(([name]) => [id, name] as const))[0], stage = REGIONS[region].zones.find((zone) => zone.places.includes(place))?.badges ?? 0, share = KEYS[key].price / income(region, stage);
+  const [least, most] = roads.has(key) && key !== "prancha" ? [0.09, 0.16] : [0.05, 0.32];
+  assert(share >= least && share <= most, `${key}: custa ${(share * 100).toFixed(0)}% do que se ganha na área`);
+}
+assert(PORTS.every((port) => port.ends.every((id) => port.at?.[id] ?? port.ship?.docks[id])), "ligação sem lugar de embarque");
 assert(Object.values(ITEMS).every((item) => item.price > 0));
 console.log(`ok: ${MAP.nodes.length} pontos, ${NPC_BY_ID.size} treinadores; vencendo tudo, a Liga de Kanto fica a ${days.toFixed(1)} dias de viagem (${save.coins} moedas no fim das três regiões, ${((now - clock) / 86_400_000).toFixed(1)} dias)`);

@@ -1,9 +1,9 @@
 "use client";
 
 import { Fragment, type ReactNode } from "react";
-import { Anchor, ArrowLeft, PawPrint, Compass, ChevronRight, Coins, HeartPulse, Info, MapPinned, Search, ShoppingBag, Swords, Trophy, Users } from "lucide-react";
+import { Anchor, ArrowLeft, PawPrint, Compass, ChevronRight, Coins, HeartPulse, Info, Lock as LockIcon, MapPinned, Search, ShoppingBag, Swords, Trophy, Users } from "lucide-react";
 import { worldModeAsset } from "@/world-data/assets";
-import { BOAT_DAY, HUNT, ITEMS, KEYS, NPC_BY_ID, PLACES, REGIONS, MATERIALS, SEARCH, iconUrl, materialIcon, soldAt, specialtyOf, type ItemId, type Key, type Lock, type Npc } from "@/lib/world-map/content";
+import { BOAT_DAY, HUNT, ITEMS, KEYS, NPC_BY_ID, PLACES, REGIONS, MATERIALS, SEARCH, iconUrl, materialIcon, specialtyOf, type ItemId, type Key, type Npc } from "@/lib/world-map/content";
 import { badgesIn, fareOf, gymAt, huntChance, isCity, looseAt, npcsAt, portsAt, prizeOf, regionNow, routeTo, searchReadyIn, staminaAt, teamOf, type Mascot } from "@/lib/world-map/game";
 import { COURSES, MAPS, NODES, regionOf, isRevealed, levelsAt, nameOf, portLeaves, portTimes, sailingsAt } from "@/lib/world-map/map";
 import { elementsAt } from "@/lib/world-map/life";
@@ -15,11 +15,11 @@ import { findsAt, merchantHere, signOf, soldOut, whoIs } from "@/lib/world-map/s
 import { Talk, findIcon } from "./talk";
 import type { Spot } from "@/lib/world-map/kit";
 import { INFO, SPOT_BY_ID, leaderUrl, lookUrl, spotsIn, trainerSpot } from "@/lib/world-map/spots";
+import { LockWays } from "./lock-card";
 import { Rules } from "./objectives";
 import { PlayerList } from "./players";
 import { BUTTON, FIELD, MAIN_BUTTON, PlaceLink, clock, duration, plural } from "./ui";
 
-const needs = (lock: Lock) => [lock.key && KEYS[lock.key].name, lock.types && `um mascote de ${lock.types.map(typeLabel).join(" ou ")} no time`, lock.boat && "moedas para o barco ou a balsa"].filter(Boolean).join(", ou ");
 const prizeText = (npc: Npc) => { const prize = prizeOf(npc); return `${npc.coins} moedas${prize ? ` e ${prize[1]}x ${ITEMS[prize[0]].name}` : ""}`; };
 /** Todos os horários do dia, recolhidos. */
 export function Times({ times, now }: { times: number[]; now: number }) {
@@ -62,7 +62,7 @@ export function PlacePanel({ fast, onFast, game, mascots, selectedId, spotId, on
           {[{ on: false, name: "Passeio", text: "Metade do tempo a pé, menos stamina" }, { on: true, name: "Acelerado", text: "Um terço do tempo a pé, o dobro da stamina do passeio" }].map((pace) => <button key={pace.name} type="button" aria-pressed={fast === pace.on} onClick={() => onFast(pace.on)} className={`rounded-xl border p-2 text-left ${fast === pace.on ? "border-emerald-300 bg-emerald-950/60 text-emerald-50" : "border-slate-700 bg-slate-900/60 hover:border-slate-500"}`}><strong className="block text-white">{pace.name}</strong>{pace.text}</button>)}
         </div>
       )}
-      {route.plan.blocked.map(({ lock }) => <p key={lock.reason} className="mt-2 rounded-lg border border-red-400/30 bg-red-950/40 px-3 py-2 text-red-100">{lock.reason} <strong>Precisa de {needs(lock)}.</strong>{lock.key && <> À venda em <PlaceLink id={soldAt(lock.key, region)} onLocate={onLocate} />.</>}</p>)}
+      {route.plan.blocked.map(({ lock }) => <div key={lock.reason} className="mt-2 space-y-2 rounded-xl border border-red-400/40 bg-red-950/40 p-3"><p className="flex items-center gap-1.5 text-sm font-bold text-red-100"><LockIcon size={14} className="shrink-0" aria-hidden /> {lock.reason}</p><LockWays lock={lock} region={region} save={save} onLocate={onLocate} /></div>)}
       <button type="button" disabled={route.plan.blocked.length > 0 || staminaAt(save, now) < route.stamina} onClick={() => dispatch({ type: "travel", to: selectedId, fast })} className={`${MAIN_BUTTON} mt-3 w-full`}>
         {route.plan.blocked.length ? "Caminho bloqueado" : `${route.turnAt ? "Mudar destino" : "Viajar"}: ${duration(route.minutes)}, ${route.stamina < 0 ? `devolve ${-route.stamina}` : route.stamina} de stamina`}
       </button>
@@ -146,6 +146,10 @@ export function PlacePanel({ fast, onFast, game, mascots, selectedId, spotId, on
       {travel}
       {region !== regionNow(save) && <p className="rounded-lg border border-cyan-300/20 bg-cyan-950/20 px-3 py-2 text-cyan-50">Fica em {REGIONS[region].name}, e você está em {REGIONS[regionNow(save)].name}. Veja acima do mapa como chegar lá.</p>}
 
+      {ports.length > 0 && <div className="rounded-xl border border-amber-300/40 bg-amber-950/20 p-3"><Section icon={<Compass size={14} className="text-amber-300" />} title="Embarque para outra região">{ports.map(({ port, to, closed }) => (
+        <div key={to}><p><strong className="text-slate-100">{port.name}</strong>: {port.text}</p>{port.ship && <><p className="text-emerald-300">Próxima saída às {clock(portLeaves(port, selectedId, now))}, em {duration((portLeaves(port, selectedId, now) - now) / 60_000)}.</p>{informed && <Times times={portTimes(port, selectedId, now)} now={now} />}</>}{closed && <p className="text-amber-200">{closed}</p>}
+          <button type="button" disabled={!here || closed !== null || save.coins < port.coins} onClick={() => dispatch({ type: "cross", to })} className={`${BUTTON} mt-1.5 w-full`}>Ir para {nameOf(to)}, {REGIONS[regionOf(to)].name}: {duration(port.minutes)}{port.coins ? `, ${port.coins} moedas` : ", de graça"}</button></div>
+      ))}</Section></div>}
       {merchant && here && <Section icon={<ShoppingBag size={14} />} title="Mercador viajante"><p className="text-slate-400">Fica nesta cidade até {new Date(merchant.until - 1).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "2-digit" })}.</p>{merchant.items.map(shelf)}</Section>}
       {(gym || list.length > 0 || rivals.length > 0) && (
         <Section icon={<MapPinned size={14} />} title={here ? "O que há aqui" : "O que há lá"}>
@@ -161,22 +165,18 @@ export function PlacePanel({ fast, onFast, game, mascots, selectedId, spotId, on
           <p className="flex flex-wrap items-center gap-1.5">Mais chance aqui: <TypeBadges types={elements} /></p>
           <p>Do nível <strong className="text-white">{levels[0]}</strong> ao <strong className="text-white">{levels[1]}</strong>.</p>
           <button type="button" disabled={!here || (!save.wild && !loose.length)} onClick={onHunt} className={`${here ? MAIN_BUTTON : BUTTON} w-full`}><PawPrint size={15} /> {here && save.wild ? "Voltar ao encontro" : `Procurar mascotes (${HUNT.stamina} de stamina)`}</button>
-          <p className="text-slate-400">{loose.length ? `${plural(loose.length, "mascote seu", "mascotes seus")} desta faixa ${loose.length === 1 ? "está solto" : "estão soltos"}. Chance de achar algum: ${Math.round(huntChance(save, selectedId) * 100)}%${save.lure ? ", pelo mel" : ""}.` : "Nenhum mascote seu desta faixa está solto. Em Mochila, baú e time, cada um mostra onde procurar."}</p>
+          <p className="text-slate-400">{loose.length ? `${plural(loose.length, "mascote seu", "mascotes seus")} desta faixa ${loose.length === 1 ? "está solto" : "estão soltos"}. Chance de achar algum: ${Math.round(huntChance(save, selectedId) * 100)}%${save.lure ? ", pelo mel" : ""}.` : "Nenhum mascote seu desta faixa está solto. Em Mochila e time, cada um mostra onde procurar."}</p>
         </Section>
       )}
       {sailings.length > 0 && <Section icon={<Anchor size={14} />} title="Barcos">
         {sailings.map(({ line, to, next, minutes, times }) => (
           <div key={line.id + to} className="rounded-xl border border-cyan-300/20 bg-cyan-950/20 px-3 py-2">
             <p><strong className="text-slate-100">{line.name}</strong> para <PlaceLink id={to} onLocate={onLocate} />, {duration(Math.round(minutes))} de viagem.</p>
-            {informed ? <><p className="text-emerald-300">Próximo às {clock(next)}, em {duration((next - now) / 60_000)}.</p><Times times={times} now={now} /></> : null}
+            <p className="text-emerald-300">Próximo às {clock(next)}, em {duration((next - now) / 60_000)}.</p>{informed && <Times times={times} now={now} />}
           </div>
         ))}
-        <p className="text-slate-400">{informed ? "" : "Os horários ficam no quadro do porto ou no Guia dos Portos. "}Das {BOAT_DAY[0]}h às {BOAT_DAY[1]}h de Brasília, {fare ? `${fare} moedas` : "de graça com o seu passe"}. Com a Prancha de surfe ou um mascote de Água no time, você atravessa a qualquer hora.</p>
+        <p className="text-slate-400">Horário de Brasília, das {BOAT_DAY[0]}h às {BOAT_DAY[1]}h, {fare ? `${fare} moedas` : "de graça com o seu passe"}. Com a Prancha de surfe ou um mascote de Água no time, você atravessa a qualquer hora.</p>
       </Section>}
-      {ports.length > 0 && <Section icon={<Compass size={14} />} title="Outras regiões">{ports.map(({ port, to, closed }) => (
-        <div key={to}><p><strong className="text-slate-100">{port.name}</strong>: {port.text}</p>{port.ship && (informed ? <><p className="text-emerald-300">Próxima saída às {clock(portLeaves(port, selectedId, now))}, em {duration((portLeaves(port, selectedId, now) - now) / 60_000)}.</p><Times times={portTimes(port, selectedId, now)} now={now} /></> : <p className="text-slate-400">Veja os horários no porto ou no Guia dos Portos.</p>)}{closed && <p className="text-amber-200">{closed}</p>}
-          <button type="button" disabled={!here || closed !== null || save.coins < port.coins} onClick={() => dispatch({ type: "cross", to })} className={`${BUTTON} mt-1.5 w-full`}>Ir para {nameOf(to)}, {REGIONS[regionOf(to)].name}: {duration(port.minutes)}{port.coins ? `, ${port.coins} moedas` : ", de graça"}</button></div>
-      ))}</Section>}
       <Section icon={<Search size={14} />} title="Vasculhar o chão">
         {!isCity(selectedId) && elements.length > 0 && <p className="flex items-center gap-1.5">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={materialIcon(elements[0])} alt="" className="h-6 w-6 [image-rendering:pixelated]" /> Costuma render {MATERIALS[elements[0]]}.</p>}
         <button type="button" disabled={!here || wait > 0} className={`${BUTTON} w-full`} onClick={() => dispatch({ type: "search" })}>{here && wait > 0 ? `De novo em ${duration(Math.ceil(wait))}` : `Procurar itens (${SEARCH.stamina} de stamina)`}</button>

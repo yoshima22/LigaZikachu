@@ -1,17 +1,19 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Crosshair, HeartPulse, Home, Lock as LockIcon, MessageCircle, Minus, Plus, ShoppingBag, Swords, Trophy } from "lucide-react";
+import { Crosshair, HeartPulse, Home, Lock as LockIcon, MessageCircle, Minus, Plus, Footprints, Ship, ShoppingBag, Swords, TrainFront, Trophy } from "lucide-react";
 import { TrainerCanvas } from "@/components/trainer/trainer-canvas";
 import type { Trainer } from "@/lib/trainer-creator/trainer";
-import { art, PLACES, PORTS, REGIONS, type BoatId, type Npc, type RegionId } from "@/lib/world-map/content";
+import { art, LOCKS, PLACES, PORTS, REGIONS, embarkAt, type BoatId, type Npc, type RegionId } from "@/lib/world-map/content";
 import { badgesIn, gymAt, npcsAt, regionNow, type Save } from "@/lib/world-map/game";
 import { SPOTS, leaderUrl, lookUrl, trainerSpot, type Spot } from "@/lib/world-map/spots";
-import { MAPS, NODES, boatsNow, isRevealed, isUnder, nameOf, regionOf, passage, positionAt, shipAt, type Leg, type Means, type Plan, type Point, type RegionMap } from "@/lib/world-map/map";
+import { MAPS, NODES, boatsNow, edgeKey, isRevealed, isUnder, nameOf, regionOf, passage, positionAt, shipAt, type Leg, type Means, type Plan, type Point, type RegionMap } from "@/lib/world-map/map";
 import { homeOf, merchantAt, signOf, whoIs } from "@/lib/world-map/story";
 import { CloudShadows, Clouds, LiveTiles } from "./scenery";
+import type { Mark } from "./boats";
+import { LockCard } from "./lock-card";
 import { spotOf, type Traveler } from "./travelers";
-import { BUTTON, hourAt } from "./ui";
+import { BUTTON, clock, hourAt } from "./ui";
 
 const TILE = 16;
 const MAX_ZOOM = 3;
@@ -61,17 +63,20 @@ function Vessel({ boat, at, tile, direction, faded = 0, moving, label, mine }: {
   );
 }
 
+export type Focus = { id: string; at: number; mark?: boolean; spot?: Mark };
+const PORT_ICON = { ship: Ship, train: TrainFront, trail: Footprints };
 type Props = {
   save: Save; now: number; means: Means; plan: Pick<Plan, "points" | "blocked"> | null; selectedId: string; travelers: Traveler[];
   region: RegionId; onHome: () => void; // `region` pode ser outra, só para olhar; `onHome` volta para a do jogador
   me: { name: string; trainer: Trainer; x: number; y: number; direction: 0 | 1 | 2 | 3; moving: boolean; by?: Leg["by"]; line?: string; aboard: boolean; wet: boolean; under?: boolean }; // `aboard`: dentro de um barco, que é desenhado no lugar
   badges: number; // insígnias que o mapa já mostra; as recém-ganhas esperam a cena das nuvens
   challenger: Npc | null; // quem parou o jogador na estrada
-  focus: { id: string; at: number; mark?: boolean } | null; // `mark` pisca o local; pedido para levar a câmera até um local
+  onLocate: (id: string) => void;
+  focus: Focus | null; // `mark` pisca o local; `spot` é um ponto fora dos locais, como um barco; pedido para levar a câmera até um local
   spotId: string | null; onSpot: (spot: Pick<Spot, "id" | "place">) => void; onPlace: (id: string) => void; onEmpty: () => void; onGroup: (ids: string[]) => void; children?: ReactNode;
 };
 
-export function MapView({ save, region, onHome, now, means: own, plan: route, selectedId, travelers, me, badges, challenger, focus, spotId, onSpot, onPlace, onEmpty, onGroup, children }: Props) {
+export function MapView({ save, region, onHome, now, means: own, plan: route, selectedId, travelers, me, badges, challenger, focus, spotId, onSpot, onPlace, onEmpty, onGroup, onLocate, children }: Props) {
   const frame = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const dragged = useRef(0);
@@ -120,19 +125,19 @@ export function MapView({ save, region, onHome, now, means: own, plan: route, se
     element.addEventListener("wheel", wheel, { passive: false });
     return () => { observer.disconnect(); element.removeEventListener("wheel", wheel); };
   }, []);
-  const [mark, setMark] = useState<string | null>(null);
+  const [mark, setMark] = useState<Focus | null>(null), [gate, setGate] = useState<string | null>(null); // `gate`: cadeado com a ficha aberta
   useEffect(() => {
-    const node = focus && NODES.get(focus.id);
-    if (!node || node.region !== region) return;
+    const node = focus && (focus.spot ?? NODES.get(focus.id));
+    if (!node || regionOf(focus.id) !== region) return;
     // Mede a tela agora: logo depois de trocar de região, o tamanho guardado ainda é zero.
     const { clientWidth: width, clientHeight: height } = frame.current!;
     if (width) latest.current.goTo(node.x, node.y, { width, height });
     if (!focus.mark) return;
-    setMark(focus.id);
+    setMark(focus);
     const timer = window.setTimeout(() => setMark(null), 6000);
     return () => window.clearTimeout(timer);
   }, [focus, region]);
-  const marked = mark ? NODES.get(mark) : undefined;
+  const marked = mark ? mark.spot ?? NODES.get(mark.id) : undefined;
 
   const pointerDown = (event: ReactPointerEvent) => {
     if (!pointers.current.size) dragged.current = 0;
@@ -185,7 +190,7 @@ export function MapView({ save, region, onHome, now, means: own, plan: route, se
     <div
       ref={frame} role="group" aria-label={`Mapa de ${REGIONS[region].name}. Arraste para mover e use a roda ou dois dedos para aproximar.`}
       onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} onPointerLeave={pointerEnd}
-      onClick={(event) => { if (dragged.current <= 6 && !(event.target as Element).closest("button, a")) onEmpty(); }}
+      onClick={(event) => { if (dragged.current <= 6 && !(event.target as Element).closest("button, a")) { setGate(null); onEmpty(); } }}
       className="relative isolate h-[62vh] min-h-[380px] cursor-grab touch-none select-none overflow-clip bg-[#0a1022] active:cursor-grabbing lg:h-[calc(100dvh-190px)] lg:min-h-[560px]"
     >
       <div className="absolute left-0 top-0 origin-top-left" style={{ width: WIDTH, height: HEIGHT, transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
@@ -237,7 +242,8 @@ export function MapView({ save, region, onHome, now, means: own, plan: route, se
       {edges.map((edge) => {
         if (passage(edge.a, edge.b, means)?.by !== null) return null;
         const middle = positionAt(edge.path, 0.5), spot = screen(middle.x, middle.y);
-        return visible(spot) && <span key={`${edge.a}~${edge.b}`} aria-hidden style={spot} className="pointer-events-none absolute grid h-6 w-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-red-300 bg-red-950 text-red-200"><LockIcon size={12} /></span>;
+        const id = edgeKey(edge.a, edge.b);
+        return visible(spot) && <button key={id} type="button" aria-expanded={gate === id} aria-label={`Caminho fechado entre ${nameOf(edge.a)} e ${nameOf(edge.b)}: ver como abrir`} title={`${LOCKS[id].reason} Toque para ver como abrir.`} style={spot} onClick={click(() => setGate(gate === id ? null : id))} className={`absolute z-[5] grid h-8 w-8 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full border-2 bg-red-950 text-red-100 shadow-lg shadow-black/50 hover:scale-110 hover:border-white ${gate === id ? "border-white" : "border-red-300"}`}><LockIcon size={14} /></button>;
       })}
 
       {nodes.map((node) => {
@@ -248,7 +254,7 @@ export function MapView({ save, region, onHome, now, means: own, plan: route, se
           <button key={node.id} type="button" style={spot} aria-pressed={active} aria-label={`${node.name}, ${TYPE_LABEL[node.type]}${gym ? ", líder disponível" : ""}`} onClick={click(() => onPlace(node.id))} className="absolute grid h-9 w-9 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center">
             <span className={`rounded-full border-2 border-slate-950 shadow ${city ? "h-5 w-5" : "h-3.5 w-3.5"} ${active ? "bg-yellow-300 ring-2 ring-yellow-300" : gym ? "bg-emerald-300 ring-2 ring-emerald-300" : city ? "bg-orange-400" : node.type === "special" ? "bg-fuchsia-400" : "bg-white"}`} />
             {(city || active || view.zoom >= 0.45) && (
-              <span className={`pointer-events-none absolute top-8 flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold ${active ? "bg-yellow-300 text-slate-950" : "bg-slate-950/85 text-white"}`}>
+              <span className={`absolute top-8 flex cursor-pointer items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold ${active ? "bg-yellow-300 text-slate-950" : "bg-slate-950/85 text-white"}`}>
                 {sign && <span aria-label={sign === "!" ? "alguém tem um pedido" : "alguém espera algo de você"} className={`grid h-4 w-4 place-items-center rounded-full font-black text-slate-950 ${sign === "!" ? "bg-yellow-300 ring-1 ring-slate-950" : "bg-emerald-300 ring-1 ring-slate-950"}`}>{sign}</span>}{node.name}{gym && <Trophy size={11} />}{view.zoom >= 0.45 && PLACES[node.id]?.market && <ShoppingBag size={11} />}{rivals > 0 && view.zoom >= 0.45 && <><Swords size={11} />{rivals}</>}
               </span>
             )}
@@ -259,7 +265,7 @@ export function MapView({ save, region, onHome, now, means: own, plan: route, se
       {marked && (
         <span aria-hidden style={{ ...screen(marked.x, marked.y), zIndex: 4 }} className="pointer-events-none absolute grid h-16 w-16 -translate-x-1/2 -translate-y-1/2 place-items-center">
           <span className="absolute inset-0 rounded-full border-4 border-cyan-300 motion-safe:animate-ping" /><span className="absolute inset-2 rounded-full border-2 border-cyan-200" />
-          {!isRevealed(marked.id, badges) && <span className="absolute top-full whitespace-nowrap rounded bg-cyan-300 px-2 py-0.5 text-[11px] font-bold text-slate-950">{marked.name}, ainda na névoa</span>}
+          {mark && !mark.spot && !isRevealed(mark.id, badges) && <span className="absolute top-full whitespace-nowrap rounded bg-cyan-300 px-2 py-0.5 text-[11px] font-bold text-slate-950">{marked.name}, ainda na névoa</span>}
         </span>
       )}
 
@@ -278,7 +284,7 @@ export function MapView({ save, region, onHome, now, means: own, plan: route, se
       {boatsNow(region, now).map(({ line, x, y, direction, side, sailing, to, left }) => {
         const at = screen(x, y), own = present && me.line === line.id;
         if (!line.via.every((id) => isRevealed(id, badges)) || !visible(at, 160)) return null;
-        return <Vessel key={line.id} boat={line.boat} at={at} tile={TILE * view.zoom} direction={BOATS[line.boat].frames ? direction : side} moving={sailing} mine={own ? me.name : undefined} label={view.zoom >= 0.35 ? `${line.name}: ${sailing ? "chega" : "sai"} ${sailing ? "a" : "para"} ${nameOf(to)} em ${Math.max(1, Math.ceil(left))} min` : undefined} />;
+        return <Vessel key={line.id} boat={line.boat} at={at} tile={TILE * view.zoom} direction={BOATS[line.boat].frames ? direction : side} moving={sailing} mine={own ? me.name : undefined} label={view.zoom >= 0.35 ? `${line.name}: ${sailing ? "chega" : "sai"} ${sailing ? "a" : "para"} ${nameOf(to)} às ${clock(now + left * 60_000)}` : undefined} />;
       })}
       {PORTS.flatMap((port) => Object.entries(port.ship?.docks ?? {}).map(([place, [x, y, out]]) => {
         const seen = regionOf(place) === region && isRevealed(place, badges) ? shipAt(port, place, now) : null, at = seen && screen(x + seen.away * 14 * out, y + seen.away * 5);
@@ -301,6 +307,25 @@ export function MapView({ save, region, onHome, now, means: own, plan: route, se
           <span className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap rounded bg-emerald-300 px-1.5 text-[10px] font-bold text-slate-950">{me.name}</span>
         </div>
       )}
+
+      {PORTS.flatMap((port) => port.ends.map((from) => {
+        const at = screen(...embarkAt(port, from)), target = regionOf(port.ends.find((id) => id !== from)!), Icon = PORT_ICON[port.by];
+        if (regionOf(from) !== region || !isRevealed(from, badges) || !visible(at)) return null;
+        return (
+          <button key={port.name + from} type="button" style={at} onClick={click(() => onPlace(from))} aria-label={`Embarque para ${REGIONS[target].name}: ${port.name}, em ${nameOf(from)}`} title={`${port.name}: sai de ${nameOf(from)} para ${REGIONS[target].name}`} className={`absolute z-[4] flex -translate-x-1/2 cursor-pointer flex-col items-center gap-0.5 hover:scale-110 ${port.by === "ship" ? "-translate-y-[130%]" : "-translate-y-1/2"}`}>
+            <span className="grid h-9 w-9 place-items-center rounded-xl border-2 border-amber-200 bg-amber-400 text-slate-950 shadow-lg shadow-black/50"><Icon size={19} /></span>
+            {view.zoom >= 0.3 && <span className="whitespace-nowrap rounded bg-amber-300 px-1.5 text-[11px] font-black text-slate-950">Para {REGIONS[target].name}</span>}
+          </button>
+        );
+      }))}
+
+      {(() => {
+        const edge = gate ? edges.find((item) => edgeKey(item.a, item.b) === gate) : undefined, middle = edge && positionAt(edge.path, 0.5), at = middle && screen(middle.x, middle.y);
+        if (!edge || !at || !visible(at) || passage(edge.a, edge.b, means)?.by !== null) return null;
+        // Abre para o lado que tem espaço, sem sair da janela.
+        const left = Math.min(size.width - 296, Math.max(8, at.left - 144)), below = at.top < size.height / 2;
+        return <LockCard lock={LOCKS[gate!]} ends={[edge.a, edge.b]} region={region} save={save} style={{ left, ...(below ? { top: at.top + 24 } : { bottom: size.height - at.top + 24 }) }} onLocate={onLocate} onClose={() => setGate(null)} />;
+      })()}
 
       <div className="absolute right-3 top-3 z-10 flex flex-col gap-2" onPointerDown={(event) => event.stopPropagation()}>
         <button type="button" aria-label="Aproximar" className={BUTTON} onClick={() => zoomBy(1.4)}><Plus size={16} /></button>

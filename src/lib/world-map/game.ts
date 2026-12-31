@@ -61,6 +61,8 @@ export const leagueUnit = (m: Mascot, slot = 1, role = m.role) => toLeagueMascot
 
 // ---------- leituras
 export const regionNow = (save: Pick<Save, "at">) => regionOf(save.at);
+/** O jogador já pisou nesta região? Antes disso o mapa dela fica fechado. */
+export const reached = (save: Pick<Save, "at" | "visited">, region: RegionId) => regionNow(save) === region || save.visited.some((id) => regionOf(id) === region);
 export const badgesIn = (save: Save, region: RegionId = regionNow(save)) => REGIONS[region].gyms.filter((gym) => save.badges.includes(gym.id)).length;
 export const nextGym = (save: Save) => REGIONS[regionNow(save)].gyms.find((gym) => !save.badges.includes(gym.id));
 /** Ligações com outras regiões que saem de um local. `closed` diz o que falta para usar. */
