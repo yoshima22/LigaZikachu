@@ -86,11 +86,9 @@ function territory(map: RegionMap, badges: number) {
   return [distances(map.width, map.height, open), distances(map.width, map.height, closed)];
 }
 
-/** Mar de nuvens sobre o que ainda não foi revelado. A mesma imagem vale para qualquer zoom; a camada de cima balança devagar. `hold`: espera para abrir o que uma insígnia nova revelou. */
-export function Clouds({ map, badges: earned, hold }: { map: RegionMap; badges: number; hold: boolean }) {
-  const low = useRef<HTMLCanvasElement>(null), high = useRef<HTMLCanvasElement>(null), leaving = useRef<HTMLDivElement>(null), before = useRef(earned);
-  const [badges, setBadges] = useState(earned);
-  useEffect(() => { if (!hold) setBadges(earned); }, [hold, earned]);
+/** Mar de nuvens sobre o que ainda não foi revelado. A mesma imagem vale para qualquer zoom; a camada de cima balança devagar. Quando `badges` aumenta, as que saem se afastam. */
+export function Clouds({ map, badges }: { map: RegionMap; badges: number }) {
+  const low = useRef<HTMLCanvasElement>(null), high = useRef<HTMLCanvasElement>(null), leaving = useRef<HTMLDivElement>(null), before = useRef(badges);
   const covered = map.nodes.some((node) => !isRevealed(node.id, badges)), width = map.width * CLOUD, height = map.height * CLOUD;
   useEffect(() => {
     const below = low.current?.getContext("2d", { willReadFrequently: true }), above = high.current?.getContext("2d");
@@ -99,7 +97,8 @@ export function Clouds({ map, badges: earned, hold }: { map: RegionMap; badges: 
     if (badges > before.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) [low.current!, high.current!].forEach((old, i) => {
       const copy = document.createElement("canvas"), side = i ? 1 : -1; copy.width = width; copy.height = height; copy.className = "absolute inset-0 h-full w-full";
       copy.getContext("2d")!.drawImage(old, 0, 0); leaving.current!.append(copy);
-      copy.animate([{ opacity: 1, transform: "none" }, { opacity: 0.85, transform: `translate(${side * 60}px, -20px) scale(1.01)`, offset: 0.35 }, { opacity: 0, transform: `translate(${side * 260}px, -90px) scale(1.05)` }], { duration: 3200, easing: "ease-in-out" }).finished.finally(() => copy.remove());
+      // Cresce mais do que anda, para a borda reta da imagem nunca entrar no mapa.
+      copy.animate([{ opacity: 1, transform: "none" }, { opacity: 0.85, offset: 0.35 }, { opacity: 0, transform: `translate(${side * 6}%, -4%) scale(1.16)` }], { duration: 3200, easing: "ease-in-out" }).finished.finally(() => copy.remove());
     });
     before.current = badges;
     if (!covered) { below.clearRect(0, 0, width, height); above.clearRect(0, 0, width, height); return; }

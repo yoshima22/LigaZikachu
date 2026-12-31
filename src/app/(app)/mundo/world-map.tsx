@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Anchor, ArrowLeftRight, Backpack, BookOpen, Coins, ListChecks, Map as MapIcon, MapPin, Swords, X, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { DEFAULT_TRAINER, type Trainer } from "@/lib/trainer-creator/trainer";
@@ -16,6 +16,7 @@ import { BagPanel, boostText } from "./bag-panel";
 import { BattleDialog } from "./battle-dialog";
 import { AdventureBook } from "./book";
 import { HuntDialog } from "./hunt-dialog";
+import { RevealScene, type Reveal } from "./cutscene";
 import { MapView } from "./map-view";
 import { ModeScreen } from "./mode-screen";
 import { Objectives } from "./objectives";
@@ -84,18 +85,15 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
   // Ao chegar, o nome do local aparece sobre o mapa, como nos jogos.
   useEffect(() => { if (save.trip) return; setBanner(save.at); const timer = window.setTimeout(() => setBanner(null), 3500); return () => window.clearTimeout(timer); }, [save.trip, save.at]);
 
-  // Insígnia nova: fechada a luta, a câmera vai até a área que as nuvens deixam ver.
-  const seen = useRef({ region, badges });
+  // Insígnia nova: fechada a luta, uma cena mostra as nuvens saindo. Até lá o mapa fica como estava.
+  const [shown, setShown] = useState({ region, badges }), [scene, setScene] = useState<Reveal | null>(null);
   useEffect(() => {
-    if (rival) return;
-    const { region: place, badges: had } = seen.current;
-    seen.current = { region, badges };
-    if (place !== region || badges <= had) return;
-    const opened = zones.filter((item) => item.badges > had && item.badges <= badges), here = NODES.get(save.at)!, far = (id: string) => { const node = NODES.get(id)!; return Math.hypot(node.x - here.x, node.y - here.y); };
-    if (!opened.length) return void toast.info("Insígnia ganha. Nenhuma área nova se abre com ela; a próxima abre mais mapa.");
-    setTab("map"); setViewed(region); setFocus({ id: opened.flatMap((item) => item.places).reduce((a, b) => (far(b) < far(a) ? b : a)), at: Date.now(), mark: true });
-    toast.success(`As nuvens se abriram: ${opened.map((item) => item.name).join(", ")}.`);
-  }, [region, badges, rival, zones, save.at]);
+    if (rival || scene || (shown.region === region && shown.badges === badges)) return;
+    const names = shown.region === region ? zones.filter((item) => item.badges > shown.badges && item.badges <= badges).map((item) => item.name) : [];
+    if (names.length) return setScene({ region, from: shown.badges, to: badges, names });
+    if (shown.region === region && badges > shown.badges) toast.info("Insígnia ganha. Ela não abre área nova; a próxima abre mais mapa.");
+    setShown({ region, badges });
+  }, [region, badges, rival, scene, shown, zones]);
 
   const challenger = status?.ambush ?? null, challengerId = challenger?.id;
   useEffect(() => { if (challengerId) toast.warning("Um treinador parou você na estrada!"); }, [challengerId]);
@@ -163,7 +161,7 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
         </div>}
       </section>}
       <div className={tab === "map" ? "grid overflow-hidden rounded-3xl border border-cyan-300/20 shadow-2xl shadow-black/40 lg:grid-cols-[minmax(0,1fr)_380px]" : "hidden"}>
-        <MapView key={viewed} region={viewed} onHome={() => look(region)} save={save} now={now} means={means} plan={drawn} selectedId={selectedId} travelers={travelers} me={{ name, trainer, ...spot }} focus={focus} hold={rival !== null} challenger={challenger} spotId={spotId} onSpot={openSpot} onPlace={open} onEmpty={clear} onGroup={openGroup}>
+        <MapView key={viewed} region={viewed} onHome={() => look(region)} save={save} now={now} means={means} plan={drawn} selectedId={selectedId} travelers={travelers} me={{ name, trainer, ...spot }} focus={focus} badges={viewed === shown.region ? shown.badges : badgesIn(save, viewed)} challenger={challenger} spotId={spotId} onSpot={openSpot} onPlace={open} onEmpty={clear} onGroup={openGroup}>
           {banner && !save.trip && viewed === region && (
             <div role="status" className="pointer-events-none absolute left-4 top-4 z-10 rounded-xl border-2 border-white/80 bg-slate-950/90 px-5 py-2"><strong className="block text-lg font-black text-white">{nameOf(banner)}</strong>{INFO[banner]?.motto && <span className="text-xs text-cyan-200">{INFO[banner].motto}</span>}</div>
           )}
@@ -217,6 +215,7 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
         </div>
       </details>
 
+      {scene && <RevealScene scene={scene} onDark={() => setShown({ region: scene.region, badges: scene.to })} onEnd={() => setScene(null)} />}
       {rival && <BattleDialog key={rival.id} npc={rival} game={game} mascots={mascots} name={name} onClose={() => setRival(null)} />}
       {hunting && <HuntDialog key={hunting.id} game={game} target={hunting} mascots={mascots} trainer={trainer} name={name} onClose={() => setHunting(null)} />}
       {trading && player && <TradeDialog player={player} game={game} onClose={() => setTrading(false)} />}
