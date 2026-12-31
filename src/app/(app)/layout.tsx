@@ -69,7 +69,7 @@ import { BlackFridayInviteGate } from "./_components/black-friday-invite-gate";
 import { SurveyInviteGate } from "./_components/survey-invite-gate";
 import { surveyOpen } from "@/lib/season2-survey";
 import { WelcomeBackGate } from "./_components/welcome-back-gate";
-import { isWelcomeBackPending } from "@/lib/welcome-back-service";
+import { touchPlayerActivity } from "@/lib/welcome-back-service";
 import { bfActive } from "@/lib/black-friday-core";
 import { getOccurrenceNoticesForPlayer } from "@/lib/mascot-occurrences";
 
@@ -191,6 +191,8 @@ export default async function AppLayout({
         birthdayGiftPendingKit: true,
         birthdayGiftReplayKit: true,
         lastAckedNoticeVersion: true,
+        lastActiveAt: true,
+        welcomeBackAt: true,
       },
     }).catch(() => null),
     // Aviso com confirmação: aparece se houver aviso ativo com versão maior que a
@@ -318,8 +320,8 @@ export default async function AppLayout({
 
   const amigoInvite = !isPlatformAdmin && player?.id ? await getAmigoInviteState(player.id).catch(() => null) : null;
 
-  // Volta de jogador ausente: tem prioridade sobre os outros convites neste acesso.
-  const welcomeBack = player?.id ? await isWelcomeBackPending(user.id, player.id).catch(() => false) : false;
+  // Registra a atividade do dia. Volta após 35+ dias tem prioridade sobre os outros convites.
+  const welcomeBack = birthdayPlayer ? Boolean(await touchPlayerActivity(birthdayPlayer)) : false;
 
   const santaOn = player?.id ? await isSantaActive().catch(() => false) : false;
 

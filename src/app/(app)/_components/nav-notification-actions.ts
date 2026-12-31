@@ -2,19 +2,19 @@
 
 import { revalidateTag } from "next/cache";
 import { getSessionUser } from "@/lib/auth/permissions";
-import { getSessionPlayer } from "@/lib/session";
+import { getSessionPlayer, peekSessionPlayer } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { getNavNotificationSnapshot, type NavNotificationSnapshot } from "@/lib/nav-notifications";
 
-async function currentPlayer() {
+async function currentPlayer(find = getSessionPlayer) {
   const user = await getSessionUser();
   if (!user) return null;
-  const player = await getSessionPlayer(user.id);
+  const player = await find(user.id);
   return player ? { playerId: player.id, userId: user.id } : null;
 }
 
 export async function refreshNavNotificationsAction(): Promise<NavNotificationSnapshot | null> {
-  const current = await currentPlayer();
+  const current = await currentPlayer(peekSessionPlayer); // consulta automática
   return current ? getNavNotificationSnapshot(current.playerId) : null;
 }
 

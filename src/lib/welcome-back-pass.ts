@@ -1,11 +1,10 @@
-// Passe "Bem-vindo de Volta": presente para quem ficou mais de 35 dias fora (só dados, sem banco).
+// Passe "Bem-vindo de Volta": presente para quem ficou 35 dias ou mais fora (só dados, sem banco).
 import type { DayReward, DayRewardItem } from "@/app/(app)/passe-apoiador/schedule";
 
 export const WELCOME_BACK_LABEL = "Passe Bem-vindo de Volta";
 export const WELCOME_BACK_IMAGE = "/images/bem-vindo-de-volta.webp";
-export const WELCOME_BACK_SEEN_KEY = "welcome-back-2026-12";
-/** app_settings: lista de playerIds com direito ao passe. Sem a linha, ninguém recebe. */
-export const WELCOME_BACK_ELIGIBLE_KEY = "welcome-back:eligible";
+/** Dias sem atividade (calendário BRT) para ganhar o passe na volta. */
+export const WELCOME_BACK_MIN_DAYS = 35;
 
 const egg = (eggType: string, quantity: number, rarityBonusPct: number): DayRewardItem => ({ type: "EGG", eggType, quantity, rarityBonusPct });
 const zc = (coins: number): DayRewardItem => ({ type: "COINS", coins });

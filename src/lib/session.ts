@@ -10,6 +10,7 @@ import { cache } from "react";
 import { auth } from "@/auth";
 import { getManualSessionUser } from "@/lib/manual-session";
 import { prisma } from "@/lib/prisma";
+import { touchPlayerActivity } from "@/lib/welcome-back-service";
 import type { Role, UserStatus } from "@prisma/client";
 
 export interface AppSession {
@@ -60,11 +61,18 @@ export const getAppSession = cache(resolveAppSession);
  * Uso: `const player = await getSessionPlayer()` em qualquer server component ou action.
  */
 export const getSessionPlayer = cache(async (userId: string) => {
+  const player = await peekSessionPlayer(userId);
+  if (player) await touchPlayerActivity(player);
+  return player;
+});
+
+/** Igual, sem contar como atividade: para consultas automáticas de abas abertas. */
+export const peekSessionPlayer = cache(async (userId: string) => {
   // avatarUrl removido do select: pode ser base64 de até 1,2MB e esta função
   // roda em praticamente toda server action (egress desnecessário).
   return prisma.player.findUnique({
     where: { userId },
-    select: { id: true, displayName: true, ptcglNick: true },
+    select: { id: true, displayName: true, ptcglNick: true, lastActiveAt: true, welcomeBackAt: true },
   }).catch((error) => {
     console.error("[Session] player lookup failed", { userId, error });
     return null;

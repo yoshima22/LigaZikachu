@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { getPendingLeagueTickerEvents, markLeagueTickerEventSeen } from "@/lib/league-ticker";
 import { getSessionUser } from "@/lib/auth/permissions";
-import { getSessionPlayer } from "@/lib/session";
+import { getSessionPlayer, peekSessionPlayer } from "@/lib/session";
 
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ events: [] }, { status: 401 });
-  const player = await getSessionPlayer(user.id);
+  const player = await peekSessionPlayer(user.id); // consulta automática a cada minuto
   if (!player) return NextResponse.json({ events: [] });
   const events = await getPendingLeagueTickerEvents(player.id).catch(() => []);
   return NextResponse.json(

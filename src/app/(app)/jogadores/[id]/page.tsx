@@ -39,6 +39,7 @@ import { getActiveRaidSabotages, getOrderPasswordStampForUser } from "@/lib/raid
 import { getStandbyUntilFromNotes } from "@/lib/account-standby";
 import { ADMIN_LAB_RAINBOW_FEATHER_ID } from "@/lib/admin-lab-feather";
 import { TYPE_LABELS_PT } from "@/lib/mascot-data";
+import { lastActiveLabel } from "@/lib/last-active";
 
 export default async function PlayerDetailPage({
   params
@@ -424,6 +425,7 @@ export default async function PlayerDetailPage({
                 {player.ptcglNick && (
                   <p className="text-sm text-slate-300/80 drop-shadow">@{player.ptcglNick}</p>
                 )}
+                <p className="text-xs text-slate-300/80 drop-shadow">Última atividade: {lastActiveLabel(player.lastActiveAt)}</p>
               </div>
             </div>
 
