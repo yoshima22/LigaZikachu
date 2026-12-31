@@ -141,9 +141,9 @@ assert.throws(() => run(sick, { type: "use", item: "antidoto", mascot: team[1].i
 assert.deepEqual([run(sick, { type: "heal" }).status, run(sick, { type: "heal" }).hp], [{}, {}]);
 
 // trocas
-const offer = { give: { items: { pocao: 1 }, coins: 10 }, get: { items: { corda: 2 }, coins: 0 } } as const;
+const offer = { give: { items: { pocao: 1 }, coins: 90 }, get: { items: { corda: 2 }, coins: 0 } } as const;
 const traded = run({ ...save, bag: { pocao: 2 } }, { type: "trade", ...offer });
-assert.deepEqual([traded.bag, traded.coins], [{ pocao: 1, corda: 2 }, save.coins - 10]);
+assert.deepEqual([traded.bag, traded.coins], [{ pocao: 1, corda: 2 }, save.coins - 90]);
 assert.throws(() => run({ ...save, at: "route-1" }, { type: "trade", ...offer }), /dentro de uma cidade/);
 assert.throws(() => run({ ...save, bag: {} }, { type: "trade", ...offer }), /não tem mais/);
 assert.throws(() => run(save, { type: "trade", give: { items: {}, coins: -5 }, get: { items: {}, coins: 0 } }), /inválida/);

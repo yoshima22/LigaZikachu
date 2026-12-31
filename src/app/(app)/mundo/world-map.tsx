@@ -8,7 +8,8 @@ import { ITEMS, KEYS, MATERIALS, REFUSE_STAMINA, REGIONS, REGION_IDS, STAMINA, i
 import { badgesIn, bagCount, destination, meansOf, prizeOf, nextGym, regionNow, rosterOf, routeTo, staminaAt, teamOf, tripStatus, waysTo, type Mascot } from "@/lib/world-map/game";
 import { COURSES, NODES, isAfloat, isRevealed, nameOf, placeOn, regionOf } from "@/lib/world-map/map";
 import { leaderUrl, badgeUrl, lookUrl, trainerSpot, INFO, SPOT_BY_ID } from "@/lib/world-map/spots";
-import { SAMPLES } from "@/lib/world-map/samples";
+import { VARIANTS, poolOf, type VariantId } from "@/lib/world-map/play";
+import { applyContent, type Overrides } from "@/lib/world-map/edit";
 import { TrainerCanvas } from "@/components/trainer/trainer-canvas";
 import { FINDS, whoIs } from "@/lib/world-map/story";
 import { BagPanel, boostText } from "./bag-panel";
@@ -24,14 +25,15 @@ import { StarterScreen } from "./starter-screen";
 import { TradeDialog } from "./trade-dialog";
 import { useTravelers } from "./travelers";
 import { BUTTON, CARD, FIELD, MAIN_BUTTON, PlaceLink, clock, duration, plural } from "./ui";
-import { VARIANTS, useGame, type Game, type VariantId } from "./use-game";
+import { useGame, type Game } from "./use-game";
 
 const SPEEDS = [[1, "Tempo real"], [60, "1 min = 1 s"], [300, "5 min = 1 s"]] as const;
 
-const CHOICE = "mapa-kanto-modo", FULL_TEAM = 6;
+const CHOICE = "mapa-kanto-modo";
 
 /** Escolhe o modo; cada um monta o próprio jogo do zero, com o progresso guardado à parte. */
-export function WorldMap({ trainer, name, mascots }: { trainer: Trainer | null; name: string; mascots: Mascot[] }) {
+export function WorldMap({ trainer, name, mascots, content }: { trainer: Trainer | null; name: string; mascots: Mascot[]; content: Overrides }) {
+  useState(() => applyContent(content)); // antes de qualquer leitura: textos, preços e chances mudados pelo admin
   const [variant, setVariant] = useState<VariantId | null | undefined>(undefined); // undefined até ler o navegador
   useEffect(() => { let saved: string | null = null; try { saved = localStorage.getItem(CHOICE); } catch { /* bloqueado: pergunta de novo */ } setVariant(saved && saved in VARIANTS ? (saved as VariantId) : null); }, []);
   const choose = (id: VariantId | null) => { try { if (id) localStorage.setItem(CHOICE, id); else localStorage.removeItem(CHOICE); } catch { /* segue só nesta visita */ } setVariant(id); };
@@ -41,9 +43,9 @@ export function WorldMap({ trainer, name, mascots }: { trainer: Trainer | null; 
 }
 
 function Play({ variant, trainer, name, mascots, onLeave }: { variant: VariantId; trainer: Trainer | null; name: string; mascots: Mascot[]; onLeave: () => void }) {
-  // Quem ainda não tem um time inteiro para o modo testa com os mascotes de exemplo.
-  const allowed = useMemo(() => { const own = mascots.filter(VARIANTS[variant].allows); return own.length >= FULL_TEAM ? own : [...own, ...SAMPLES]; }, [mascots, variant]);
-  const game = useGame(allowed, VARIANTS[variant].storage);
+  const allowed = useMemo(() => poolOf(mascots, variant), [mascots, variant]);
+  const game = useGame(allowed, variant);
+  if (game.problem) return <div role="alert" className="space-y-3 py-20 text-center text-sm text-slate-300"><p>{game.problem}</p><button type="button" className={BUTTON} onClick={() => window.location.reload()}>Tentar de novo</button></div>;
   if (!game.save) return <p className="py-20 text-center text-sm text-slate-400">Abrindo o mapa…</p>;
   if (game.save.starter === null) return <div className="space-y-3"><button type="button" className={BUTTON} onClick={onLeave}>Trocar de modo</button><StarterScreen onChoose={(index) => game.dispatch({ type: "starter", index })} /></div>;
   return <Loaded game={{ ...game, save: game.save }} mascots={allowed} trainer={trainer ?? DEFAULT_TRAINER} name={name} variant={variant} onLeave={onLeave} />;
@@ -63,7 +65,7 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
   const [playerId, setPlayer] = useState<string | null>(null), [trading, setTrading] = useState(false);
   const [rival, setRival] = useState<Npc | null>(null);
   const [hunting, setHunting] = useState<Mascot | null>(null); // guarda o mascote: a janela ainda mostra o fim depois que o encontro acaba
-  const hunt = () => { const id = dispatch({ type: "track" })?.save.wild?.id; if (id) setHunting(owned.find((mascot) => mascot.id === id) ?? null); };
+  const hunt = async () => { const id = (await dispatch({ type: "track" }))?.save.wild?.id; if (id) setHunting(owned.find((mascot) => mascot.id === id) ?? null); };
   const [focus, setFocus] = useState<{ id: string; at: number; mark?: boolean } | null>(null);
   const badges = badgesIn(save), status = save.trip && tripStatus(save.trip, now);
   const selectedId = regionOf(selected) === viewed && isRevealed(selected, badgesIn(save, viewed)) ? selected : viewed === region ? save.at : REGIONS[viewed].start;
@@ -114,7 +116,7 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
   const people = group.flatMap((id) => travelers.find((item) => item.id === id) ?? []);
 
   return (
-    <div className="space-y-3">
+    <div aria-busy={game.busy} className={`space-y-3 ${game.busy ? "[&_button]:cursor-progress" : ""}`}>
       <header className="rounded-3xl border border-cyan-300/20 bg-[radial-gradient(circle_at_0%_0%,rgba(34,211,238,.16),transparent_40%),linear-gradient(120deg,#0a1428,#0b1020)] p-3 text-xs text-slate-300 sm:px-5">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <div className="flex items-center gap-3">
@@ -196,7 +198,7 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
           <button type="button" className={BUTTON} onClick={() => game.replace({ ...save, stamina: { value: STAMINA.max, at: now }, coins: save.coins + 500, bag: { ...save.bag, pokebola: 10, grandebola: 5, ultrabola: 5, masterbola: 1 } })}>Encher stamina, +500 moedas e bolas</button>
           <button type="button" disabled={!next} className={BUTTON} onClick={() => next && game.replace({ ...save, badges: [...save.badges, next.id] })}>Ganhar próxima insígnia</button>
           <label className="flex items-center gap-2">Ir para <select value={region} onChange={(event) => { const { start } = REGIONS[event.target.value as RegionId]; game.replace({ ...save, at: start, lastCenter: start, trip: null, wild: null }); }} className={FIELD}>{REGION_IDS.map((id) => <option key={id} value={id}>{REGIONS[id].name}</option>)}</select></label>
-          <button type="button" className={BUTTON} onClick={() => { if (window.confirm("Apagar o progresso deste navegador e começar de novo em Pallet?")) game.restart(); }}>Recomeçar</button>
+          <button type="button" className={BUTTON} onClick={() => { if (window.confirm("Apagar o progresso deste modo na sua conta e começar de novo em Pallet?")) game.restart(); }}>Recomeçar</button>
           <AddItems game={game} />
           <span>Treinadores vencidos em {regionName}: {npcs.filter((npc) => save.beaten.includes(npc.id)).length} de {npcs.length}</span>
         </div>

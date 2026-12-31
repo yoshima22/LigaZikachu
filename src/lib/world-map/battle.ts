@@ -4,7 +4,7 @@ import { STATUS_INFO, type StatusKind } from "@/lib/abilities/status";
 import { COMBAT_ROLE_LABELS, getCombatRoleLabel, type CombatRole } from "@/lib/combat-roles";
 import { getPokemonName, PERSONALITY_LABEL, TYPE_ADVANTAGE, TYPE_LABELS_PT } from "@/lib/mascot-data";
 import { CHARM, type Npc, type Rule } from "./content";
-import { leagueUnit, type Mascot } from "./game";
+import { leagueUnit, type Mascot, type Save } from "./game";
 
 // Força do adversário em relação à média de quem o jogador colocou na luta.
 const TIERS = { easy: { stats: 0.76, level: -1 }, hard: { stats: 0.86, level: 0 }, leader: { stats: 0.9, level: 0 } };
@@ -83,6 +83,13 @@ export function makeQuiz(random: () => number = Math.random): Quiz {
   const wrong = Object.keys(TYPE_ADVANTAGE).filter((item) => !TYPE_ADVANTAGE[type].includes(item)).map((item) => [random(), item] as const).sort((a, b) => a[0] - b[0]).slice(0, 3).map(([, item]) => item);
   const answer = Math.floor(random() * 4);
   return { question: `Contra qual destes tipos o tipo ${typeLabel(type)} leva vantagem?`, options: [...wrong.slice(0, answer), right, ...wrong.slice(answer)].map(typeLabel), answer };
+}
+
+/** A charada de um treinador depende só dele e de quantas lutas o jogador já fez: fechar e abrir não troca a pergunta, e o servidor chega à mesma. */
+export function quizFor(npc: Npc, save: Pick<Save, "fights">): Quiz | null {
+  if (!npc.rules?.some((rule) => rule.kind === "quiz")) return null;
+  let seed = [...`${npc.id}:${save.fights}`].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) >>> 0, 7);
+  return makeQuiz(() => { seed = (seed + 0x6d2b79f5) >>> 0; let t = Math.imul(seed ^ (seed >>> 15), seed | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; });
 }
 
 /** Luta com o motor da liga, habilidades incluídas. `quizMissed` aplica a pena da charada; `charm` é o elemento reforçado por um amuleto. */

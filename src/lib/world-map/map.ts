@@ -1,7 +1,7 @@
 import hoenn from "@/world-data/hoenn/map.json";
 import johto from "@/world-data/johto/map.json";
 import kanto from "@/world-data/kanto/map.json";
-import { BOAT_DAY, EFFORT, HUNT_LEVELS, KEYS, LINES, LOCKS, REGIONS, REGION_IDS, SPEED, STAMINA, type Key, type Line, type Lock, type Port, type RegionId } from "./content";
+import { BOAT_DAY, EFFORT, HUNT, HUNT_LEVELS, KEYS, LINES, LOCKS, REGIONS, REGION_IDS, SEARCH, SEARCH_DROPS, SPEED, STAMINA, type ItemId, type Key, type Line, type Lock, type Port, type RegionId } from "./content";
 
 export type Point = [x: number, y: number]; // em quadros de 16px
 export type MapNode = { id: string; name: string; type: "city" | "route" | "special"; x: number; y: number };
@@ -17,9 +17,12 @@ export const regionOf = (id: string): RegionId => NODES.get(id)?.region ?? "kant
 export const nameOf = (id: string) => NODES.get(id)?.name ?? id;
 
 const zoneOf = new Map(Object.values(REGIONS).flatMap((region) => region.zones).flatMap((zone) => zone.places.map((id) => [id, zone.badges] as const)));
-/** `badges`: quantas insígnias da região do local. */
+/** O que se acha em cada local. `chance` de achar um mascote e `coins` de achar moedas em vez de item, de 0 a 1; `drops` é o peso de cada item. O painel do admin muda estes valores (edit.ts). */
+export type Tuning = { min: number; max: number; chance: number; coins: number; drops: Partial<Record<ItemId, number>> };
+export const TUNING: Record<string, Tuning> = Object.fromEntries([...NODES.keys()].map((id) => { const [min, max] = HUNT_LEVELS[zoneOf.get(id) ?? 0]; return [id, { min, max, chance: HUNT.chance, coins: SEARCH.coins, drops: SEARCH_DROPS }]; }));
 /** Níveis que aparecem nas buscas de um local. */
-export const levelsAt = (id: string) => HUNT_LEVELS[zoneOf.get(id) ?? 0];
+export const levelsAt = (id: string): [min: number, max: number] => [TUNING[id].min, Math.max(TUNING[id].min, TUNING[id].max)];
+/** `badges`: quantas insígnias da região do local. */
 export const isRevealed = (id: string, badges: number) => badges >= (zoneOf.get(id) ?? 0);
 
 export const edgeKey = (a: string, b: string) => [a, b].sort().join("~");

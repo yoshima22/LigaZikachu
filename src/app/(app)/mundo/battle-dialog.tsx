@@ -7,7 +7,7 @@ import { TypeBadges } from "@/components/mascot/type-badges";
 import { resolveAbilitySlug } from "@/lib/abilities";
 import { GYMS, type Npc } from "@/lib/world-map/content";
 import { hpOf, teamOf, type Mascot } from "@/lib/world-map/game";
-import { ROLES, fight, lineupProblem, makeQuiz, type Fight } from "@/lib/world-map/battle";
+import { ROLES, lineupProblem, quizFor, type Fight } from "@/lib/world-map/battle";
 import { getPokemonName, getPokemonTypes, getSpriteUrl } from "@/lib/mascot-data";
 import { leaderUrl, lookUrl, trainerSpot } from "@/lib/world-map/spots";
 import { MascotCard, Sprite } from "./mascot-card";
@@ -15,13 +15,8 @@ import { Rules } from "./objectives";
 import type { Game } from "./use-game";
 import { BUTTON, FIELD, MAIN_BUTTON, plural } from "./ui";
 
-// A charada fica guardada até a luta acontecer: fechar e abrir de novo não troca a pergunta nem a resposta.
-const quizzes = new Map<string, { quiz: ReturnType<typeof makeQuiz>; answer: number | null }>();
-function quizFor(npc: Npc) {
-  if (!npc.rules?.some((rule) => rule.kind === "quiz")) return null;
-  if (!quizzes.has(npc.id)) quizzes.set(npc.id, { quiz: makeQuiz(), answer: null });
-  return quizzes.get(npc.id)!;
-}
+// Fechar e abrir de novo não deixa trocar a resposta. ponytail: recarregar a página deixa; guardar no servidor se virar abuso.
+const answers = new Map<string, number>();
 
 /** Neste modo a arena animada é o padrão; quem escolheu o clássico no perfil continua com ele. */
 const replayStyle = () => { try { return localStorage.getItem("zc:replayStyle") === "classic" ? "classic" : "modern"; } catch { return "modern"; } };
@@ -30,8 +25,8 @@ export function BattleDialog({ npc, game, mascots, name, onClose }: { npc: Npc; 
   const { save, dispatch } = game, dialog = useRef<HTMLDialogElement>(null);
   const team = teamOf(save, mascots).map((mascot) => ({ ...mascot, hp: hpOf(save, mascot.id), status: save.status[mascot.id], role: save.roles[mascot.id] ?? mascot.role }));
   const [ids, setIds] = useState<string[]>([]);
-  const [asked] = useState(() => quizFor(npc)), quiz = asked?.quiz ?? null;
-  const [answer, setAnswer] = useState(asked?.answer ?? null);
+  const [quiz] = useState(() => quizFor(npc, save)), asked = `${npc.id}:${save.fights}`;
+  const [answer, setAnswer] = useState(answers.get(asked) ?? null);
   const [result, setResult] = useState<(Fight & { note?: string }) | null>(null), [watching, setWatching] = useState(false);
   const picks = ids.flatMap((id) => team.find((mascot) => mascot.id === id) ?? []);
   const problem = team.length ? lineupProblem(npc, picks) ?? (quiz && answer === null ? "Responda à charada." : null) : "Você está sem time. Monte um em qualquer ponto com baú.";
@@ -41,13 +36,11 @@ export function BattleDialog({ npc, game, mascots, name, onClose }: { npc: Npc; 
   // O replay da liga abre fora do diálogo, que cobriria tudo; por isso o diálogo fecha e volta.
   useEffect(() => { if (!watching) dialog.current?.showModal(); }, [watching]);
 
-  const start = () => {
-    const outcome = fight(npc, picks, quiz !== null && answer !== quiz.answer, save.boost?.kind === "charm" ? save.boost.type : null);
-    // O resultado já vale daqui; o replay só mostra o que aconteceu.
-    const applied = dispatch({ type: "battle", npc: npc.id, won: outcome.won, completed: outcome.completed, hp: outcome.hp, status: outcome.status }, true);
-    if (!applied) return;
-    quizzes.delete(npc.id);
-    setResult({ ...outcome, note: applied.note });
+  const start = async () => {
+    // Quem luta é o servidor, e o resultado já vale; o replay só mostra o que aconteceu.
+    const outcome = await dispatch({ type: "fight", npc: npc.id, picks: ids, answer }, true);
+    if (!outcome?.fight) return;
+    setResult({ ...outcome.fight, note: outcome.note });
     setWatching(true);
   };
 
@@ -72,7 +65,7 @@ export function BattleDialog({ npc, game, mascots, name, onClose }: { npc: Npc; 
           <>
             <div className="flex flex-wrap gap-4">{npc.team.map((id, i) => <div key={i} className="text-center text-xs"><Sprite mascot={{ sprite: getSpriteUrl(id) }} className="mx-auto h-16 w-16" /><strong className="block text-slate-100">{getPokemonName(id)}</strong><span className="flex justify-center gap-1"><TypeBadges types={getPokemonTypes(id)} /></span><AbilityStateChip slug={resolveAbilitySlug({ pokemonId: id })} /></div>)}</div>
             {npc.rules && <div className="rounded-lg border border-amber-300/40 bg-amber-950/30 px-3 py-2"><h3 className="font-semibold text-amber-100">Regras desta luta</h3><Rules rules={npc.rules} team={team} /></div>}
-            {quiz && <fieldset className="rounded-lg border border-slate-700 p-3"><legend className="px-1 font-semibold text-white">{quiz.question}</legend><div className="grid grid-cols-2 gap-2">{quiz.options.map((option, i) => <button key={option} type="button" disabled={answer !== null} onClick={() => { setAnswer(i); quizzes.set(npc.id, { quiz, answer: i }); }} className={`${BUTTON} ${answer !== null && i === quiz.answer ? "!border-emerald-300 !opacity-100" : answer === i ? "!border-red-400" : ""}`}>{option}</button>)}</div>{answer !== null && <p className="mt-2 text-xs">{answer === quiz.answer ? "Certo! Nenhuma penalidade." : "Errado. Seu time começa com menos vida."}</p>}</fieldset>}
+            {quiz && <fieldset className="rounded-lg border border-slate-700 p-3"><legend className="px-1 font-semibold text-white">{quiz.question}</legend><div className="grid grid-cols-2 gap-2">{quiz.options.map((option, i) => <button key={option} type="button" disabled={answer !== null} onClick={() => { setAnswer(i); answers.set(asked, i); }} className={`${BUTTON} ${answer !== null && i === quiz.answer ? "!border-emerald-300 !opacity-100" : answer === i ? "!border-red-400" : ""}`}>{option}</button>)}</div>{answer !== null && <p className="mt-2 text-xs">{answer === quiz.answer ? "Certo! Nenhuma penalidade." : "Errado. Seu time começa com menos vida."}</p>}</fieldset>}
             <div>
               <h3 className="font-semibold text-white">Quem vai lutar? Até {plural(npc.team.length, "mascote", "mascotes")}.</h3>
               {npc.team.length > 1 && <p className="text-xs text-slate-400">Se você levar menos, o outro lado também leva menos.</p>}
@@ -86,7 +79,7 @@ export function BattleDialog({ npc, game, mascots, name, onClose }: { npc: Npc; 
             </div>
             <div className="sticky bottom-0 -mx-5 -mb-5 space-y-2 border-t border-slate-800 bg-slate-950 px-5 py-4">
               {problem && <p role="status" className="text-amber-200">{problem}</p>}
-              <div className="flex gap-2"><button type="button" disabled={Boolean(problem)} onClick={start} className={`${MAIN_BUTTON} flex-1`}>Lutar</button><button type="button" className={BUTTON} onClick={() => dialog.current?.close()}>Agora não</button></div>
+              <div className="flex gap-2"><button type="button" disabled={Boolean(problem) || game.busy} onClick={start} className={`${MAIN_BUTTON} flex-1`}>{game.busy ? "Lutando…" : "Lutar"}</button><button type="button" className={BUTTON} onClick={() => dialog.current?.close()}>Agora não</button></div>
             </div>
           </>
         )}

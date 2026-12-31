@@ -68,7 +68,7 @@ export function BagPanel({ game, mascots, owned, rule, onLocate }: { onLocate: (
           <li key={id} className="rounded-xl bg-slate-950/70 p-3">
             <div className="flex items-center gap-2"><Icon id={id} /><span className="min-w-0 flex-1"><strong className="text-sm text-slate-100">{ITEMS[id].name} <span className="text-amber-200">x{amount}</span></strong><br />{ITEMS[id].text}</span>
               <span className="flex shrink-0 gap-1.5"><button type="button" className={BUTTON} aria-expanded={target === id} onClick={() => use(id)}>Usar</button>{center && <button type="button" className={BUTTON} onClick={() => dispatch({ type: "store", item: id })}>Guardar</button>}</span></div>
-            {target === id && <div className="mt-2 flex flex-wrap gap-1.5">{team.map((mascot) => <button key={mascot.id} type="button" className={BUTTON} onClick={() => { if (dispatch({ type: "use", item: id, mascot: mascot.id })) setTarget(null); }}>{mascot.name} ({Math.ceil(hpOf(save, mascot.id) * 100)}%{save.status[mascot.id] && `, ${STATUS_INFO[save.status[mascot.id]].label}`})</button>)}</div>}
+            {target === id && <div className="mt-2 flex flex-wrap gap-1.5">{team.map((mascot) => <button key={mascot.id} type="button" className={BUTTON} onClick={async () => { if (await dispatch({ type: "use", item: id, mascot: mascot.id })) setTarget(null); }}>{mascot.name} ({Math.ceil(hpOf(save, mascot.id) * 100)}%{save.status[mascot.id] && `, ${STATUS_INFO[save.status[mascot.id]].label}`})</button>)}</div>}
           </li>
         ))}
         {!used && <li className="text-slate-400">Mochila vazia. Compre nos mercados ou vasculhe os locais.</li>}

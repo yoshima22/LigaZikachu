@@ -243,6 +243,11 @@ export default async function AdminPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Link href="/admin/mundo">
+              <Button variant="outline" className="border-sky-400/40 text-sky-200 hover:bg-sky-500/10">
+                Painel do World Mode
+              </Button>
+            </Link>
             <Link href="/admin/criador-personagem/pecas">
               <Button variant="outline" className="border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/10">
                 Peças do personagem

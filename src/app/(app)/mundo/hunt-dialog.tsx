@@ -7,7 +7,7 @@ import type { Trainer } from "@/lib/trainer-creator/trainer";
 import { HUNT, ITEMS, iconUrl, isBall, type ItemId } from "@/lib/world-map/content";
 import { throwChance, fleeChance, hpOf, teamOf, type Mascot, type Throw } from "@/lib/world-map/game";
 import { nameOf } from "@/lib/world-map/map";
-import { skirmish, type Skirmish } from "@/lib/world-map/battle";
+import type { Skirmish } from "@/lib/world-map/battle";
 import { BallStage, type Hit } from "./ball-stage";
 import { Sprite, StatusChip } from "./mascot-card";
 import type { Game } from "./use-game";
@@ -33,23 +33,22 @@ export function HuntDialog({ game, target, mascots, trainer, name, onClose }: { 
 
   const team = teamOf(save, mascots).map((mascot) => ({ ...mascot, hp: hpOf(save, mascot.id), status: save.status[mascot.id], role: save.roles[mascot.id] ?? mascot.role }));
   const picks = ids.flatMap((id) => team.find((mascot) => mascot.id === id && mascot.hp > 0) ?? []);
-  const rarity = target.originLabel ?? "Origem desconhecida", busy = shot !== null || fighting || !wild;
+  const rarity = target.originLabel ?? "Origem desconhecida", busy = shot !== null || fighting || !wild || game.busy;
   // Durante a luta, a vida mostrada acompanha os golpes já dados.
   const hit = fighting ? fought!.hits[beat] : null, lifeOf = (id: string, max: number, from: number) => { const last = fought!.hits.slice(0, beat + 1).filter((item) => item.targetId === id && item.targetHpAfter !== undefined).at(-1); return last ? Math.max(0, last.targetHpAfter! / max) : from; };
   const lost = !fighting && !wild && fought !== null && fought.wildHp <= 0;
   const shown = hit ? lifeOf(target.id, fought!.theirs[0].maxHp!, fought!.from) : lost ? 0 : seen.hp;
   const line = fighting ? fought!.mine.map((unit) => ({ mascot: team.find((mascot) => mascot.id === unit.id)!, hp: lifeOf(unit.id, unit.maxHp!, (unit.startHp ?? unit.maxHp!) / unit.maxHp!) })) : picks.map((mascot) => ({ mascot, hp: mascot.hp }));
 
-  const attack = () => {
-    const result = skirmish({ ...target, hp: seen.hp, status: seen.status }, picks, turns);
-    const outcome = dispatch({ type: "skirmish", turns: result.rounds, hp: result.hp, status: result.status, wildHp: result.wildHp, wildStatus: result.wildStatus }, true);
-    if (!outcome) return;
+  const attack = async () => {
+    const outcome = await dispatch({ type: "attack", picks: picks.map((mascot) => mascot.id), turns }, true), result = outcome?.skirmish;
+    if (!result) return;
     if (outcome.defeated) setEnding(`${target.name} foi derrotado. ${target.sample ? "Como é de exemplo, só descansa por um dia." : `Ele ficou ferido na sua conta e só volta a aparecer depois de ${HUNT.restHours} horas e já curado.`}`);
     setNote(`${target.name} está com ${Math.ceil(result.wildHp * 100)}% da vida. Hora da bola?`);
     setFought({ ...result, from: seen.hp, hits: (result.log as Hit[]).filter((item) => item.damage > 0) });
     setBeat(0);
   };
-  const toss = (item: ItemId) => { const outcome = dispatch({ type: "throw", item }, true); if (outcome?.throw) { setShot(outcome.throw); setNote(outcome.note ?? null); if (outcome.throw.result !== "broke") setEnding(outcome.note ?? null); } };
+  const toss = async (item: ItemId) => { const outcome = await dispatch({ type: "throw", item }, true); if (outcome?.throw) { setShot(outcome.throw); setNote(outcome.note ?? null); if (outcome.throw.result !== "broke") setEnding(outcome.note ?? null); } };
 
   if (fought && watching) return (
     <div>
@@ -100,7 +99,7 @@ export function HuntDialog({ game, target, mascots, trainer, name, onClose }: { 
                 <p className="text-xs text-slate-400">Se a bola falhar, há {Math.round(fleeChance(seen, target) * 100)}% de chance de ele fugir. Fugir não machuca: ele volta em outra busca.</p>
               </section>
             </div>
-            <div className="flex flex-wrap gap-2 border-t border-slate-800 pt-3"><button type="button" disabled={busy} className={`${BUTTON} flex-1`} onClick={() => { dispatch({ type: "leaveWild" }); dialog.current?.close(); }}>Deixar ir embora</button><button type="button" disabled={busy} className={`${BUTTON} flex-1`} onClick={() => dialog.current?.close()}>Fechar e usar itens (ele espera em {nameOf(seen.place)})</button></div>
+            <div className="flex flex-wrap gap-2 border-t border-slate-800 pt-3"><button type="button" disabled={busy} className={`${BUTTON} flex-1`} onClick={() => { void dispatch({ type: "leaveWild" }); dialog.current?.close(); }}>Deixar ir embora</button><button type="button" disabled={busy} className={`${BUTTON} flex-1`} onClick={() => dialog.current?.close()}>Fechar e usar itens (ele espera em {nameOf(seen.place)})</button></div>
           </>
         )}
       </div>

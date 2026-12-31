@@ -1,12 +1,12 @@
-// Regras do modo Mapa. Funções puras (estado + ação + hora -> novo estado): hoje rodam no navegador;
-// quando o modo for para o banco, a mesma função decide no servidor.
+// Regras do modo Mapa. Funções puras (estado + ação + hora -> novo estado). Quem decide é o servidor (play.ts e store.ts);
+// o navegador só usa as leituras.
 import { getPokemonName, getPokemonTypes, getSpriteUrl } from "@/lib/mascot-data";
 import { resolveAbilitySlug } from "@/lib/abilities";
 import type { StatusKind } from "@/lib/abilities/status";
 import { toLeagueMascot } from "@/lib/league-combat";
 import { AIM, AMULET, BAG_SIZE, BALL_SIZE, BIG_BAG, BOAT_FARE, CHALLENGE, CRAFTS, GYMS, HUNT, ITEMS, KEYS, LEADER_PRIZES, LUCK_MAX, MATERIALS, NPCS, NPC_BY_ID, ORIGIN_EASE, PLACES, PORTS, QUEST_PAY, REFUSE_STAMINA, REGIONS, REGION_IDS, ROAD_WINS, SEARCH, STAMINA, STAMP_PRIZE, START_BAG, START_COINS, STARTERS, STARTER_LEVEL, isBall, specialtyOf, starterCap, type Boost, type Gym, type ItemId, type Key, type Npc, type Port, type RegionId } from "./content";
 import { elementsAt } from "./life";
-import { MAPS, NODES, effortOf, isRevealed, levelsAt, placeOn, planTrip, portLeaves, regionOf, schedule, type Leg, type Means, type Plan, type Point } from "./map";
+import { MAPS, NODES, TUNING, effortOf, isRevealed, levelsAt, placeOn, planTrip, portLeaves, regionOf, schedule, type Leg, type Means, type Plan, type Point } from "./map";
 import { FIND_BY_ID, PEOPLE, QUEST_BY_ID, areaOf, cluesFrom, findsAt, hasFind, homeOf, merchantHere, payMaterials, questState, soldOut } from "./story";
 
 export type Mascot = {
@@ -33,6 +33,7 @@ export type Save = {
   // Missões e Livro de Aventura (story.ts). `finds`: itens de missão já obtidos; os entregues continuam na lista.
   finds: string[]; clues: string[]; met: string[]; offended: string[]; quests: Record<string, { paid?: boolean; ending?: number }>;
   mats: Record<string, number>; visited: string[]; daily: Record<string, number>; boost: Boost | null;
+  fights: number; // lutas já feitas; muda a charada a cada luta
 };
 export const TEAM_SIZE = 6;
 const MINUTE = 60_000;
@@ -40,7 +41,7 @@ const MINUTE = 60_000;
 export const newSave = (now: number): Save => ({
   version: 1, at: "pallet-town", trip: null, stamina: { value: STAMINA.max, at: now }, coins: START_COINS, badges: [], beaten: [], keys: [],
   bag: { ...START_BAG }, chest: {}, team: [], roles: {}, hp: {}, status: {}, starter: null, repel: 0, lastCenter: "pallet-town", searched: {}, caught: [], wild: null, lure: false, down: {},
-  finds: [], clues: [], met: [], offended: [], quests: {}, mats: {}, visited: ["pallet-town"], daily: {}, boost: null,
+  finds: [], clues: [], met: [], offended: [], quests: {}, mats: {}, visited: ["pallet-town"], daily: {}, boost: null, fights: 0,
 });
 
 export const STARTER_ID = "starter";
@@ -136,7 +137,7 @@ export const searchReadyIn = (save: Save, now: number) => (findsAt(save, save.at
 // ---------- busca e captura
 /** Mascotes do jogador que ainda podem aparecer nas buscas. */
 export const looseOf = (save: Save, owned: Mascot[], now: number) => owned.filter((mascot) => !save.caught.includes(mascot.id) && !mascot.hurt && now - (save.down[mascot.id] ?? -Infinity) >= HUNT.restHours * 60 * MINUTE);
-export const huntChance = (save: Save) => (save.lure || save.boost?.kind === "scent" ? 1 : HUNT.chance + (save.keys.includes("radar") ? HUNT.radar : 0));
+export const huntChance = (save: Save, place = save.at) => (save.lure || save.boost?.kind === "scent" ? 1 : Math.min(1, TUNING[place].chance + (save.keys.includes("radar") ? HUNT.radar : 0)));
 const huntWeight = (mascot: Mascot, place: string) => 1 + elementsAt(place).reduce((sum, type, i) => sum + (mascot.types.includes(type) ? HUNT.types[i] ?? 0 : 0), 0);
 const fits = (mascot: Mascot, place: string) => { const [min, max] = levelsAt(place); return mascot.level >= min && mascot.level <= max; };
 /** Quem pode aparecer num local: só mascotes soltos na faixa de nível dele. */
@@ -192,7 +193,12 @@ export type Throw = { item: ItemId; mascot: Mascot; shakes: number; result: "cau
 /** `defeated`: mascote do jogador derrotado numa tentativa de captura, para a conta marcar como ferido. */
 export type Outcome = { save: Save; note?: string; throw?: Throw; defeated?: Mascot };
 
-const fail = (message: string): never => { throw new Error(message); };
+/** Ação recusada pelas regras: a mensagem é para o jogador. */
+export class Refused extends Error {}
+export const fail = (message: string): never => { throw new Refused(message); };
+/** Quanto vale um lado da troca, em moedas. */
+export const worth = (offer: Offer) => offer.coins + (Object.entries(offer.items) as [ItemId, number][]).reduce((sum, [id, amount]) => sum + ITEMS[id].price * amount, 0);
+export const FAIR = 0.9; // parte do valor pedido que o outro lado aceita receber
 const add = (box: Partial<Record<ItemId, number>>, item: ItemId, amount: number) => {
   const total = (box[item] ?? 0) + amount, next = { ...box };
   if (total > 0) next[item] = total; else delete next[item];
@@ -282,9 +288,9 @@ export function act(save: Save, action: Action, { now, mascots: owned, random = 
       const stamina = spendStamina(save, now, SEARCH.stamina), found: Save = { ...save, stamina, searched: { ...save.searched, [save.at]: now } };
       const [lost] = findsAt(save, save.at, "chao");
       if (lost) return { save: { ...found, finds: [...save.finds, lost.id] }, note: `Você achou: ${lost.name}! Está no Livro de Aventura.` };
-      const items: ItemId[] = ["pokebola", "pokebola", "pokebola", "pocao", "pocao", "aguafresca", "antidoto", "despertar", "lanche", "lanche", "repelente", "corda", "superpocao", "grandebola", "mel", "reviver"], elements = elementsAt(save.at);
+      const spot = TUNING[save.at], items = (Object.entries(spot.drops) as [ItemId, number][]).flatMap(([id, weight]) => Array<ItemId>(weight).fill(id)), elements = elementsAt(save.at);
       let next: Save, note: string;
-      if (random() < 0.4) { const coins = 20 + Math.floor(random() * 31); next = { ...found, coins: save.coins + coins }; note = `Você achou ${coins} moedas`; }
+      if (random() < spot.coins || !items.length) { const coins = 20 + Math.floor(random() * 31); next = { ...found, coins: save.coins + coins }; note = `Você achou ${coins} moedas`; }
       else { const item = items[Math.floor(random() * items.length)]; next = award(found, [item, 1]); note = `Você achou: ${ITEMS[item].name}`; }
       if (!elements.length) return { save: next, note: `${note}.` };
       const roll = random(), element = elements[roll < 0.7 ? 0 : roll < 0.9 ? 1 : 2] ?? elements[0], amount = random() < 0.5 ? 2 : 1;
@@ -422,7 +428,7 @@ export function act(save: Save, action: Action, { now, mascots: owned, random = 
       const npc = NPC_BY_ID.get(action.npc)!, gym = GYMS.some((item) => item.id === npc.id), won = action.won && action.completed, { boost } = save;
       const spent = boost?.kind === "ward" || (boost?.kind === "luck" && won) ? null : boost?.kind === "charm" ? (boost.left > 1 ? { ...boost, left: boost.left - 1 } : null) : boost;
       const status = Object.fromEntries(Object.entries(action.status ?? {}).filter(([, kind]) => !(boost?.kind === "ward" && boost.only.includes(kind)))), coins = npc.coins + (boost?.kind === "luck" ? Math.min(LUCK_MAX, npc.coins) : 0);
-      const next: Save = { ...save, hp: { ...save.hp, ...action.hp }, trip: save.trip && resume(save.trip, now), status: { ...Object.fromEntries(Object.entries(save.status).filter(([id]) => !(id in action.hp))), ...status }, boost: spent };
+      const next: Save = { ...save, hp: { ...save.hp, ...action.hp }, trip: save.trip && resume(save.trip, now), status: { ...Object.fromEntries(Object.entries(save.status).filter(([id]) => !(id in action.hp))), ...status }, boost: spent, fights: save.fights + 1 };
       if (!won) return { save: next, note: action.won ? "Você venceu a luta, mas não cumpriu o desafio." : `Desta vez a vitória foi de ${npc.name}.` };
       const prize = prizeOf(npc), paid = prize ? award(next, prize) : next;
       return { save: { ...paid, coins: save.coins + coins, beaten: gym ? save.beaten : [...save.beaten, npc.id], badges: gym ? [...save.badges, npc.id] : save.badges }, note: `Vitória! +${coins} moedas${prize ? ` e ${prize[1]}x ${ITEMS[prize[0]].name}` : ""}.` };
@@ -489,6 +495,7 @@ export function act(save: Save, action: Action, { now, mascots: owned, random = 
       if (save.trip || !isCity(save.at)) fail("Trocas só podem ser feitas dentro de uma cidade.");
       const { give, get } = action, given = Object.entries(give.items) as [ItemId, number][], got = Object.entries(get.items) as [ItemId, number][];
       if ([give.coins, get.coins, ...given.map(([, n]) => n), ...got.map(([, n]) => n)].some((n) => !Number.isInteger(n) || n < 0)) fail("Oferta inválida.");
+      if (get.items.masterbola || worth(give) < worth(get) * FAIR) fail("O outro lado não aceita esta troca.");
       if (save.coins < give.coins) fail("Moedas insuficientes.");
       if (given.some(([id, n]) => (save.bag[id] ?? 0) < n)) fail("Você não tem mais os itens oferecidos.");
       const bag = [...given.map(([id, n]) => [id, -n] as const), ...got].reduce((box, [id, n]) => add(box, id, n), save.bag), next = { ...save, bag, coins: save.coins - give.coins + get.coins };

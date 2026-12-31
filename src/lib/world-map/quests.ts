@@ -467,5 +467,5 @@ export const QUESTS: Quest[] = [
 ];
 
 export const QUEST_BY_ID = new Map(QUESTS.map((quest) => [quest.id, quest]));
-export const FINDS = QUESTS.flatMap((quest) => quest.finds.map((find) => ({ ...find, quest: quest.id })));
+export const FINDS = QUESTS.flatMap((quest) => quest.finds.map((find) => Object.assign(find, { quest: quest.id }))); // o mesmo objeto da missão: editar um muda o outro
 export const FIND_BY_ID = new Map(FINDS.map((find) => [find.id, find]));

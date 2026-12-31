@@ -161,7 +161,7 @@ export function PlacePanel({ fast, onFast, game, mascots, selectedId, spotId, on
           <p className="flex flex-wrap items-center gap-1.5">Mais chance aqui: <TypeBadges types={elements} /></p>
           <p>Do nível <strong className="text-white">{levels[0]}</strong> ao <strong className="text-white">{levels[1]}</strong>.</p>
           <button type="button" disabled={!here || (!save.wild && !loose.length)} onClick={onHunt} className={`${here ? MAIN_BUTTON : BUTTON} w-full`}><PawPrint size={15} /> {here && save.wild ? "Voltar ao encontro" : `Procurar mascotes (${HUNT.stamina} de stamina)`}</button>
-          <p className="text-slate-400">{loose.length ? `${plural(loose.length, "mascote seu", "mascotes seus")} desta faixa ${loose.length === 1 ? "está solto" : "estão soltos"}. Chance de achar algum: ${Math.round(huntChance(save) * 100)}%${save.lure ? ", pelo mel" : ""}.` : "Nenhum mascote seu desta faixa está solto. Em Mochila, baú e time, cada um mostra onde procurar."}</p>
+          <p className="text-slate-400">{loose.length ? `${plural(loose.length, "mascote seu", "mascotes seus")} desta faixa ${loose.length === 1 ? "está solto" : "estão soltos"}. Chance de achar algum: ${Math.round(huntChance(save, selectedId) * 100)}%${save.lure ? ", pelo mel" : ""}.` : "Nenhum mascote seu desta faixa está solto. Em Mochila, baú e time, cada um mostra onde procurar."}</p>
         </Section>
       )}
       {sailings.length > 0 && <Section icon={<Anchor size={14} />} title="Barcos">

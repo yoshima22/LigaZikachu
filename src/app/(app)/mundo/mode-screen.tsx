@@ -2,7 +2,7 @@
 
 import { CalendarDays, Infinity as InfinityIcon } from "lucide-react";
 import { worldModeAsset } from "@/world-data/assets";
-import { VARIANTS, type VariantId } from "./use-game";
+import { VARIANTS, type VariantId } from "@/lib/world-map/play";
 import { MAIN_BUTTON, plural } from "./ui";
 
 const ICONS = { padrao: CalendarDays, estendido: InfinityIcon };

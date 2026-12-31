@@ -377,6 +377,7 @@ model Player {
   arenaDraftMatchesAsB        ArenaDraftMatch[]              @relation("ArenaDraftPlayerB")
   arenaDraftMatchesWon        ArenaDraftMatch[]              @relation("ArenaDraftWinner")
   worldState                  WorldPlayerState?
+  worldMapSaves               WorldMapSave[]
   worldTravelLogs             WorldTravelLog[]
   worldEncounters             WorldEncounterSession[]
   worldBattles                WorldBattleSession[]
@@ -413,6 +414,20 @@ model WorldPlayerState {
   @@index([currentLocationId])
   @@index([travelEndsAt])
   @@map("world_player_states")
+}
+
+// Progresso do World Mode com mapa. `save` é o tipo Save de lib/world-map/game.ts; só o servidor grava.
+model WorldMapSave {
+  playerId    String
+  variant     String // "padrao" ou "estendido"
+  save        Json
+  clockOffset Float    @default(0) // relógio de teste do admin, em ms
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  player      Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, variant])
+  @@map("world_map_saves")
 }
 
 model WorldTravelLog {

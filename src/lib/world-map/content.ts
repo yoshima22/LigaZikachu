@@ -203,7 +203,8 @@ export const STAMINA = { max: 100, minutesPerPoint: 5, perMinute: 1.5 };
 export const SPEED = { foot: 4, surf: 4, bike: 8, sprint: 12, boat: 10 }; // quadros por minuto; `sprint`: bicicleta no ritmo rápido
 /** Stamina de cada jeito de viajar, comparada com ir a pé pela mesma distância. */
 export const EFFORT: Record<keyof typeof SPEED, number> = { foot: 1, surf: 1, bike: 0.7, sprint: 1.4, boat: 0 };
-export const SEARCH = { stamina: 8, hours: 12 };
+export const SEARCH = { stamina: 8, hours: 12, coins: 0.4 }; // `coins`: chance de achar moedas em vez de item
+export const SEARCH_DROPS: Partial<Record<ItemId, number>> = { pokebola: 3, pocao: 2, aguafresca: 1, antidoto: 1, despertar: 1, lanche: 2, repelente: 1, corda: 1, superpocao: 1, grandebola: 1, mel: 1, reviver: 1 };
 export const REFUSE_STAMINA = 3; // recusar um desafio na estrada
 export const CHALLENGE = { chance: 0.45, most: 3 }; // por trecho do caminho, e no máximo por viagem
 

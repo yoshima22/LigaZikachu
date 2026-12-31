@@ -1,10 +1,10 @@
 # World Mode: Kanto, Johto e Hoenn (em teste, só admin)
 
-Endereço: `/mundo`, só para admin da plataforma (substituiu o World Mode antigo; `/mundo/mapa` redireciona). O progresso fica no navegador. No banco, ele lê o personagem e os mascotes de quem abre, e faz uma única escrita: o mascote derrotado numa tentativa de captura fica ferido na conta (`actions.ts`).
+Endereço: `/mundo`, só para admin da plataforma (substituiu o World Mode antigo; `/mundo/mapa` redireciona). O progresso fica no banco (`world_map_saves`, uma linha por jogador e modo), e o servidor decide tudo: jogadas, lutas, capturas e chances. Quem jogou antes disso tem o progresso do navegador levado para a conta na primeira visita. Fora do modo, a única escrita é marcar como ferido o mascote derrotado numa tentativa de captura (`store.ts`).
 
-Dois modos, com progresso separado (`localStorage`):
+Dois modos, com progresso separado:
 
-| Modo | Quem pode ser capturado | Chave |
+| Modo | Quem pode ser capturado | Chave antiga no navegador |
 | --- | --- | --- |
 | Padrão | Mascotes da Temporada 2 | `mapa-kanto-v1` |
 | Estendido | Mascotes de qualquer temporada | `mapa-kanto-estendido-v1` |
@@ -146,23 +146,36 @@ O mapa de qualquer região pode ser olhado sem sair do lugar, com a mesma névoa
 
 Caminhos: `node scripts/build-world-map.mjs <região> caminhos` revê os traçados que entram na água. Se há volta por terra, troca; se não, marca a parte molhada em `water` no `map.json`. Ligação com `water` precisa de bloqueio com a prancha (o teste confere), e o jogador só aparece surfando dentro dela. Bloqueio com `boat: true` onde nenhuma linha de barco passa vira balseiro.
 
+## Painel do admin
+
+`/admin/mundo`, com botão no Admin, só para admin da plataforma:
+
+- **Jogadores**: mover de lugar, moedas, stamina, insígnias, itens-chave, mochila, baú e materiais. Se o jogador mexer no mesmo campo durante a edição, o painel recusa e pede para recarregar.
+- **Textos, mercado e chances**: descrição, níveis, chances e mercado de cada lugar; falas; missões; itens e preços; regras gerais. O original fica no código e o banco guarda só as diferenças (`app_settings`, chave `mundo-conteudo`), então "Voltar ao original" sempre funciona.
+- **Histórico**: quem mudou, quando, o valor de antes e o de depois (`audit_logs`).
+
+O que não dá para mudar ali: nomes de moradores e líderes, times das lutas, caminhos do mapa e missões novas.
+
 ## Arquivos
 
 - `src/lib/world-map/kanto.ts`, `johto.ts`, `hoenn.ts`: tudo de cada região (líderes, treinadores, lojas, áreas, bloqueios, prédios, moradores, falas, informações).
 - `src/lib/world-map/content.ts`: o que vale para todas (itens, preços, ligações entre regiões, horários, stamina).
 - `src/lib/world-map/kit.ts`: tipos e atalhos para escrever uma região.
-- `src/lib/world-map/game.ts`: regras. `act(save, ação, contexto)` é pura, para rodar no servidor depois.
+- `src/lib/world-map/game.ts`: regras. `act(save, ação, contexto)` é pura.
+- `src/lib/world-map/play.ts`: a jogada como o servidor a aceita. Valida, resolve lutas e capturas e chama `act`. Teste: `npx tsx src/lib/world-map/play.test.ts`.
+- `src/lib/world-map/store.ts`: leitura e gravação no banco, com trava por jogador e modo; também o painel e o histórico.
+- `src/lib/world-map/edit.ts`: lista do que o painel pode mudar. Campo novo no conteúdo aparece no painel com uma linha `add(...)` ali.
 - `src/lib/world-map/battle.ts`: luta, usando o motor da Liga com habilidades e o replay dela. O motor ganhou a opção `startingStatus`, usada só aqui.
 - `src/lib/world-map/map.ts`: mapa, caminhos, horários e posição dos barcos.
 - `src/lib/world-map/life.ts`: treinadores de estrada e elementos de cada lugar, lidos de `src/world-data/<região>/life.json`, gerado por `npx tsx scripts/build-world-trainers.ts`.
 - `src/app/(app)/mundo/hunt-dialog.tsx` e `ball-stage.tsx`: janela da captura, com os golpes e a bola animados na mesma cena.
 - `src/lib/world-map/scene.ts`: escolhe o cenário da captura (imagens em `public/mundo/cenas/`) conforme o lugar (campo, floresta, montanha, praia, deserto, caverna, gelo, lava, interior) e a hora de Brasília.
 - `src/lib/world-map/map.test.ts`: `npx tsx src/lib/world-map/map.test.ts` joga o modo inteiro.
-- `scripts/build-world-map.mjs kanto|johto|hoenn|arte`: gera os mapas (`public/mundo/<região>`, `src/world-data/<região>/map.json`) ou as pessoas, líderes e insígnias. Fontes: Kanto de pret/pokefirered, Hoenn de pret/pokeemerald, Johto de evilchinesefood/PKMN-World (jogo de fãs, sem versão oficial em GBA).
+- `scripts/build-world-map.mjs kanto|johto|hoenn|arte`: gera os mapas (`public/mundo/<região>`, `src/world-data/<região>/map.json`) ou as pessoas, líderes e insígnias. Fontes: Kanto de pret/pokefirered, Hoenn de pret/pokeemerald, Johto de evilchinesefood/PKMN-World (jogo de fãs, sem versão oficial em GBA). Fora da borda original de cada mapa e nos recortes entre eles entram nuvens; nada de terreno inventado.
 
 ## Antes de abrir aos jogadores
 
-- Gravar o progresso no banco e rodar ações e lutas no servidor. Hoje o navegador decide tudo e dá para trapacear.
+- Em `mundo/actions.ts`: ignorar o relógio de teste que o navegador manda (usar 0) e deixar `replaceAction` só para admin.
 - Trocar os treinadores de exemplo por jogadores reais, inclusive na mesa de troca (reserva e confirmação no servidor).
 - Tirar os mascotes de exemplo (`samples.ts`) e as ferramentas de teste.
 - Decidir sobre a arte: mapas, personagens e líderes vêm dos jogos da Nintendo, e o mapa de Johto também é trabalho de fãs. Nada tem licença para uso público.

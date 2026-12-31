@@ -10,11 +10,11 @@ import sharp from "sharp";
 
 const GITHUB = "https://raw.githubusercontent.com/", FIRERED = `${GITHUB}pret/pokefirered/master/`;
 const SLICES = 4;
-const SEA = 1, FOREST = 2, ROCK = 3, SAND = 4, GRASS = 5;
+// `sea`: de onde vem o mar aberto; `onePalette`: as rotas de Johto usam os mesmos desenhos com quatro paletas, e aqui vale a da cidade inicial.
 // `split`: quantos blocos e paletas são do conjunto principal. Posições em quadros, contadas do canto do próprio mapa.
 const REGIONS = {
   kanto: {
-    src: FIRERED, start: "PALLET_TOWN", split: { tiles: 640, palettes: 7 },
+    src: FIRERED, start: "PALLET_TOWN", sea: "ROUTE19", split: { tiles: 640, palettes: 7 },
     outdoor: /^(Route\d+(_North|_South)?|(Pallet|Lavender)Town|(Viridian|Pewter|Cerulean|Vermilion|Celadon|Fuchsia)City|SaffronCity(_Connection)?|CinnabarIsland|IndigoPlateau_Exterior)$/,
     ids: { SAFFRON_CITY_CONNECTION: "saffron-city", INDIGO_PLATEAU_EXTERIOR: "indigo-plateau", ROUTE21_NORTH: "route-21" }, merge: { ROUTE21_SOUTH: "ROUTE21_NORTH" },
     cities: { PALLET_TOWN: "Pallet Town", VIRIDIAN_CITY: "Viridian City", PEWTER_CITY: "Pewter City", CERULEAN_CITY: "Cerulean City", VERMILION_CITY: "Vermilion City", LAVENDER_TOWN: "Lavender Town", CELADON_CITY: "Celadon City", SAFFRON_CITY_CONNECTION: "Saffron City", FUCHSIA_CITY: "Fuchsia City", CINNABAR_ISLAND: "Cinnabar Island", INDIGO_PLATEAU_EXTERIOR: "Indigo Plateau" },
@@ -29,7 +29,7 @@ const REGIONS = {
     tunnels: [["DIGLETTS_CAVE", "ROUTE2"], ["ROUTE10", "ROCK_TUNNEL"], ["ROUTE5", "ROUTE6"], ["ROUTE7", "ROUTE8"]], // os dois últimos contornam Saffron por baixo da terra
   },
   johto: {
-    src: `${GITHUB}evilchinesefood/PKMN-World/master/`, start: "NEW_BARK_TOWN", fill: { [SEA]: "ROUTE40" }, split: { tiles: 640, palettes: 7 },
+    src: `${GITHUB}evilchinesefood/PKMN-World/master/`, start: "NEW_BARK_TOWN", onePalette: true, sea: "ROUTE40", split: { tiles: 640, palettes: 7 },
     outdoor: /^(NewBarkTown|(Cherrygrove|Violet|Goldenrod|Ecruteak|Olivine|Cianwood|Blackthorn)City|AzaleaTown|Mahoganytown|LakeOfRage|MtSilver_Outside|RuinsOfAlph_Outside|OlivineCity_PortOutside|Route(2[6-9]|3\d|4[0-6])(North)?)$/,
     ids: { MAHOGANYTOWN: "mahogany-town", MT_SILVER_OUTSIDE: "mt-silver", RUINS_OF_ALPH_OUTSIDE: "ruins-of-alph" }, merge: { ROUTE26NORTH: "ROUTE26", OLIVINE_CITY_PORT_OUTSIDE: "OLIVINE_CITY" },
     cities: { NEW_BARK_TOWN: "New Bark Town", CHERRYGROVE_CITY: "Cherrygrove City", VIOLET_CITY: "Violet City", AZALEA_TOWN: "Azalea Town", GOLDENROD_CITY: "Goldenrod City", ECRUTEAK_CITY: "Ecruteak City", OLIVINE_CITY: "Olivine City", CIANWOOD_CITY: "Cianwood City", MAHOGANYTOWN: "Mahogany Town", BLACKTHORN_CITY: "Blackthorn City" },
@@ -46,7 +46,7 @@ const REGIONS = {
     tunnels: [["DARK_CAVE", "ROUTE45"], ["UNION_CAVE", "ROUTE33"], ["ROUTE36", "RUINS_OF_ALPH_OUTSIDE"]], // o último é um portão
   },
   hoenn: {
-    src: `${GITHUB}pret/pokeemerald/master/`, start: "LITTLEROOT_TOWN", fill: { [FOREST]: "ROUTE101", [SEA]: "ROUTE105" }, split: { tiles: 512, palettes: 6 },
+    src: `${GITHUB}pret/pokeemerald/master/`, start: "LITTLEROOT_TOWN", sea: "ROUTE105", islands: ["DEWFORD_TOWN"], split: { tiles: 512, palettes: 6 },
     outdoor: /^(Route1[0-3]\d|(Littleroot|Oldale|Dewford|Lavaridge|Fallarbor|Verdanturf|Pacifidlog)Town|(Petalburg|Slateport|Mauville|Rustboro|Fortree|Lilycove|Mossdeep|Sootopolis|EverGrande)City)$/,
     ids: {}, merge: {}, inset: { SOOTOPOLIS_CITY: ["ROUTE126", 10, 10] }, // a cidade fica dentro da cratera da Rota 126
     cities: { LITTLEROOT_TOWN: "Littleroot Town", OLDALE_TOWN: "Oldale Town", PETALBURG_CITY: "Petalburg City", RUSTBORO_CITY: "Rustboro City", DEWFORD_TOWN: "Dewford Town", SLATEPORT_CITY: "Slateport City", MAUVILLE_CITY: "Mauville City", VERDANTURF_TOWN: "Verdanturf Town", FALLARBOR_TOWN: "Fallarbor Town", LAVARIDGE_TOWN: "Lavaridge Town", FORTREE_CITY: "Fortree City", LILYCOVE_CITY: "Lilycove City", MOSSDEEP_CITY: "Mossdeep City", SOOTOPOLIS_CITY: "Sootopolis City", PACIFIDLOG_TOWN: "Pacifidlog Town", EVER_GRANDE_CITY: "Ever Grande City" },
@@ -145,10 +145,10 @@ async function open(src, split) {
 }
 
 // ---------- mapas, encaixados pelas conexões
-const [load, loadFill, groups] = await Promise.all([open(REGION.src, REGION.split), open(FIRERED, REGIONS.kanto.split), json("data/maps/map_groups.json")]);
-const FILL = Object.fromEntries(await Promise.all(["Route1", "Route19"].map(async (name) => [name, await loadFill(name)]))); // mata, mar e praia entre os mapas
+const [load, groups] = await Promise.all([open(REGION.src, REGION.split), json("data/maps/map_groups.json")]);
 const maps = {};
 await Promise.all([...new Set(groups.group_order.flatMap((key) => groups[key]))].filter((name) => REGION.outdoor.test(name)).map(load)).then((list) => { for (const map of list.sort((a, b) => a.id.localeCompare(b.id))) maps[map.id.slice(4)] = map; }); // ordem fixa
+if (REGION.onePalette) for (const map of Object.values(maps)) map.primary = { ...map.primary, palettes: maps[REGION.start].primary.palettes };
 const links = (id) => (maps[id].connections ?? []).map((item) => ({ ...item, map: item.map.slice(4) })).filter((item) => item.map in maps || item.map === "SAFFRON_CITY" || item.map === "SAFFRON_CITY_CONNECTION");
 const INNER = [10, 7]; // canto do Saffron de fora dentro do de dentro (os blocos batem 100% nesse ponto)
 if (WHAT === "kanto") {
@@ -185,93 +185,93 @@ const W = even(Math.max(...Object.values(maps).map((map) => map.x + map.w)) + MA
 
 const owner = new Array(W * H).fill(null), solid = new Uint8Array(W * H).fill(2), water = new Uint8Array(W * H);
 const layers = Object.entries(maps).sort(([a], [b]) => Number(a in (REGION.inset ?? {})) - Number(b in (REGION.inset ?? {})) || Number(a in REGION.cities) - Number(b in REGION.cities) || a.localeCompare(b));
+// Cidade dentro de outro mapa: só a parte oval aparece, para não virar um quadrado no meio do mar.
+const oval = (map, x, y) => Math.abs((x + 0.5) / map.w * 2 - 1) ** 2.4 + Math.abs((y + 0.5) / map.h * 2 - 1) ** 2.4 <= 1;
 for (const [id, map] of layers) for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
+  if (id in (REGION.inset ?? {}) && !oval(map, x, y)) continue;
   const cell = (map.y + y) * W + map.x + x, block = map.blocks[y * map.w + x];
   owner[cell] = id; solid[cell] = (block >> 10) & 3 ? 1 : 0; water[cell] = Number(block >> 12 === 1);
 }
 
-// ---------- preenchimento entre os mapas
-// Trabalha em células de 2x2 quadros (o tamanho de uma árvore). Perto de um mapa vale o tipo da borda dele;
-// longe, o tipo mais próximo com ruído, para as divisas não ficarem retas.
-const CW = W / 2, CH = H / 2, NEAR = 3;
+// ---------- o que fica entre os mapas
+// Nada é inventado: em volta de cada mapa aparece a borda que o próprio jogo repete ali, e dali em diante há nuvens.
+// Onde a borda não continua o desenho do mapa (penhasco, prédio, rio), a nuvem já cobre o corte. O mar aberto segue mar.
+const painted = new Map();
 const colorOf = (map, id) => { // cor média do bloco já montado (a camada de cima cobre a de baixo)
+  const key = `${map.id}:${id}`;
+  if (painted.has(key)) return painted.get(key);
   const { tiles: T, palettes: P } = map.split, set = id < T ? map.primary : map.secondary, shown = [];
   for (let part = 0; part < 8; part++) {
     const entry = set.metatiles[(id < T ? id : id - T) * 8 + part], tile = entry & 1023, palette = entry >> 12;
     const sheet = (tile < T ? map.primary : map.secondary).tiles, index = tile < T ? tile : tile - T, columns = sheet.width / 8;
     for (let i = 0; i < 64; i++) { const color = sheet.pixels[(Math.floor(index / columns) * 8 + (i >> 3)) * sheet.width + (index % columns) * 8 + (i & 7)]; if (color) shown[(part & 3) * 64 + i] = (palette < P ? map.primary : map.secondary).palettes[palette][color]; }
   }
-  return shown.reduce((sum, color) => sum.map((value, k) => value + color[k]), [0, 0, 0]);
+  const color = shown.reduce((sum, item) => sum.map((value, k) => value + item[k] / 256), [0, 0, 0]);
+  painted.set(key, color);
+  return color;
 };
-const isWater = (map, id) => { const [r, g, b] = colorOf(map, id).map((sum) => sum / 256); return b > 150 && b > r + 45 && b > g + 18; };
-const kindOf = (map, id) => { const [r, g] = colorOf(map, id); return isWater(map, id) ? SEA : g > r ? FOREST : ROCK; };
-const seeds = [], biome = new Uint8Array(CW * CH), reach = new Uint16Array(CW * CH).fill(9999), source = new Uint8Array(CW * CH), fringe = new Uint8Array(CW * CH); // `fringe`: o que encosta num mapa
-const isMap = (cx, cy) => cx >= 0 && cy >= 0 && cx < CW && cy < CH && [0, 1, W, W + 1].every((tile) => owner[cy * 2 * W + cx * 2 + tile] !== null);
-for (let cy = 0; cy < CH; cy++) for (let cx = 0; cx < CW; cx++) if (isMap(cx, cy) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !isMap(cx + dx, cy + dy))) {
-  const map = maps[owner[cy * 2 * W + cx * 2]], block = map.blocks[(cy * 2 - map.y) * map.w + cx * 2 - map.x] & 1023;
-  source[cy * CW + cx] = kindOf(map, map.border[0] & 1023); fringe[cy * CW + cx] = kindOf(map, block);
-  reach[cy * CW + cx] = 0; seeds.push(cy * CW + cx);
+const isWater = (map, id) => { const [r, g, b] = colorOf(map, id); return b > 110 && b > r + 45 && b > g + 18; };
+const isTree = ([r, g, b]) => g > r - 8 && b < g * 0.7 && r + g + b < 500;
+const blockAt = (cell) => { const map = maps[owner[cell]]; return [map, map.blocks[(((cell / W) | 0) - map.y) * map.w + (cell % W) - map.x] & 1023]; };
+const borderAt = (map, cell) => map.border[((((cell / W) | 0) - map.y) % 2 + 2) % 2 * 2 + ((cell % W - map.x) % 2 + 2) % 2] & 1023;
+const around = (cell, size = 1) => { const x = cell % W, y = (cell / W) | 0, list = []; for (let v = Math.max(0, y - size); v <= Math.min(H - 1, y + size); v++) for (let u = Math.max(0, x - size); u <= Math.min(W - 1, x + size); u++) if (u !== x || v !== y) list.push(v * W + u); return list; };
+/** Para cada quadro, a semente mais próxima e a distância até ela. */
+function nearest(seeds) {
+  const from = new Int32Array(W * H).fill(-1), far = new Float64Array(W * H).fill(Infinity), line = [...seeds];
+  for (const cell of line) { from[cell] = cell; far[cell] = 0; }
+  for (const cell of line) for (const next of around(cell)) { const seed = from[cell], size = Math.hypot(next % W - seed % W, ((next / W) | 0) - ((seed / W) | 0)); if (size < far[next] - 1e-6) { far[next] = size; from[next] = seed; line.push(next); } }
+  return { from, far };
 }
-// Água na borda só continua para fora se for costa. Rio ou lagoa que encosta na borda acaba ali, sem virar uma poça solta.
-// Mata na borda só continua onde o fundo é mar, para as árvores não acabarem cortadas dentro d'água.
-const COAST = 8, checked = new Set();
-for (const seed of seeds) if (fringe[seed] !== SEA && (fringe[seed] === ROCK || source[seed] !== SEA)) fringe[seed] = source[seed];
-for (const seed of seeds) {
-  if (checked.has(seed)) continue;
-  const kind = fringe[seed], run = [seed]; checked.add(seed);
-  for (const cell of run) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const next = cell + dy * CW + dx; if (reach[next] === 0 && fringe[next] === kind && !checked.has(next)) { checked.add(next); run.push(next); } }
-  for (const cell of run) if (run.length < COAST) fringe[cell] = source[cell]; else if (kind === SEA) source[cell] = SEA;
-}
-for (let i = 0; i < seeds.length; i++) { const cell = seeds[i], x = cell % CW, y = (cell / CW) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy, next = ny * CW + nx; if (nx < 0 || ny < 0 || nx >= CW || ny >= CH || isMap(nx, ny) || reach[next] !== 9999) continue; reach[next] = reach[cell] + 1; source[next] = source[cell]; fringe[next] = fringe[cell]; seeds.push(next); } }
+const all = Array.from({ length: W * H }, (_, cell) => cell), rim = new Set(all.filter((cell) => owner[cell] !== null && around(cell).some((next) => owner[next] === null)));
+/** Junta os quadros vizinhos de um conjunto em grupos. */
+function groupsOf(cells) { const left = new Set(cells), found = []; for (const seed of left) { left.delete(seed); const run = [seed]; for (const cell of run) for (const next of around(cell)) if (left.delete(next)) run.push(next); found.push(run); } return found; }
+const coast = new Set(groupsOf([...rim].filter((cell) => isWater(...blockAt(cell)))).filter((run) => run.length >= 12).flat()); // rio e lagoa não viram mar
+// Ilha, ou trecho curto de terra no meio da costa: em volta é mar, e só o corte ganha umas nuvens.
+const isle = new Set(groupsOf([...rim].filter((cell) => !coast.has(cell))).flatMap((run) => (run.length < 30 && run.some((cell) => around(cell, 2).some((next) => coast.has(next))) ? run : run.filter((cell) => { const [map] = blockAt(cell); return REGION.islands?.includes(owner[cell]) || isWater(map, borderAt(map, cell)); }))));
+const { from: closest, far: away } = nearest(rim), voids = all.filter((cell) => owner[cell] === null), ocean = new Set(voids.filter((cell) => coast.has(closest[cell]) || isle.has(closest[cell])));
+for (const run of groupsOf(ocean)) if (run.length < 400 || !run.some((cell) => coast.has(closest[cell]))) for (const cell of run) ocean.delete(cell);
+/** A borda do jogo continua o desenho deste quadro? */
+const follows = (cell) => { const [map, id] = blockAt(cell), back = borderAt(map, cell), a = colorOf(map, id), b = colorOf(map, back); return id === back || (isTree(a) && isTree(b)); };
+const torn = new Set([...rim].filter((cell) => !coast.has(cell) && !follows(cell)));
+const ragged = nearest(torn).far, land = nearest(voids.filter((cell) => !ocean.has(cell)));
+const offshore = nearest(ocean).far;
+const cover = Float32Array.from(all, (cell) => { // acima de zero há nuvem
+  const mine = owner[cell] !== null, seed = !mine && !ocean.has(cell) ? cell : land.from[cell], start = seed < 0 ? 0 : ragged[closest[seed]] < 3 ? -0.2 : 3.5;
+  const bank = seed < 0 ? -99 : seed === cell ? Math.min(away[cell] - start, offshore[cell] - 2) : -land.far[cell] - (mine ? Math.max(0, start) : 0);
+  return Math.max(bank, mine ? 0.3 - ragged[cell] : 3.4 - ragged[cell]);
+});
 const hash = (x, y, seed) => { let n = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 1274126177); n = Math.imul(n ^ (n >>> 13), 1103515245); return ((n ^ (n >>> 16)) >>> 0) / 4294967295; };
-const noise = (x, y, size, seed) => { const gx = x / size, gy = y / size, x0 = Math.floor(gx), y0 = Math.floor(gy), ease = (t) => t * t * (3 - 2 * t), u = ease(gx - x0), v = ease(gy - y0); return (hash(x0, y0, seed) * (1 - u) + hash(x0 + 1, y0, seed) * u) * (1 - v) + (hash(x0, y0 + 1, seed) * (1 - u) + hash(x0 + 1, y0 + 1, seed) * u) * v; };
-const inside = (value, size) => Math.min(size - 1, Math.max(0, Math.round(value)));
-for (let cy = 0; cy < CH; cy++) for (let cx = 0; cx < CW; cx++) {
-  const cell = cy * CW + cx, bend = Math.min(22, reach[cell] * 1.6);
-  const wave = (seed) => (noise(cx, cy, 17, seed) - 0.5) * 2 + (noise(cx, cy, 7, seed + 5) - 0.5);
-  biome[cell] = reach[cell] <= NEAR ? fringe[cell] : source[inside(cy + wave(2) * bend, CH) * CW + inside(cx + wave(1) * bend, CW)] || source[cell];
-}
-// Tira pontas e ilhotas de uma célula só: cada célula longe dos mapas segue a maioria das vizinhas.
-for (let pass = 0; pass < 6; pass++) { const old = biome.slice(); for (let cy = 0; cy < CH; cy++) for (let cx = 0; cx < CW; cx++) { const cell = cy * CW + cx; if (reach[cell] <= NEAR) continue; const votes = [0, 0, 0, 0]; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) votes[old[inside(cy + dy, CH) * CW + inside(cx + dx, CW)]]++; biome[cell] = votes.indexOf(Math.max(...votes)); } }
-// Praia na costa e uma faixa de grama antes da mata ou da pedra. Sem clareiras: pareciam rotas que não existem.
-const beside = (grid, cx, cy, kind) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (!isMap(cx + dx, cy + dy) && grid[inside(cy + dy, CH) * CW + inside(cx + dx, CW)] === kind) return true; return false; };
-for (const [near, becomes] of [[SEA, SAND], [SAND, GRASS]]) { const old = biome.slice(); for (let cy = 0; cy < CH; cy++) for (let cx = 0; cx < CW; cx++) { const cell = cy * CW + cx; if (!isMap(cx, cy) && (old[cell] === FOREST || old[cell] === ROCK) && beside(old, cx, cy, near)) biome[cell] = becomes; } }
-// Árvore ocupa a célula inteira: onde um mapa cobre parte dela, fica grama no lugar de meia árvore.
-for (let cy = 0; cy < CH; cy++) for (let cx = 0; cx < CW; cx++) if (biome[cy * CW + cx] === FOREST && !isMap(cx, cy) && [0, 1, W, W + 1].some((tile) => owner[cy * 2 * W + cx * 2 + tile] !== null)) biome[cy * CW + cx] = GRASS;
-
-const TREES = FILL.Route1.border.map((block) => block & 1023), DEEP = FILL.Route19.border.map((block) => block & 1023);
-const kindAt = (x, y) => { const cx = inside(x >> 1, CW), cy = inside(y >> 1, CH); return isMap(cx, cy) ? 0 : biome[cy * CW + cx]; };
-// Bordas de um bloco 3x3 do jogo: [canto, topo, canto, lado, meio, lado, canto, base, canto].
-const SHORE = [268, 269, 270, 276, 277, 278, 284, 285, 286], SHORE_INNER = [293, 294, 301, 302];
-const DUNE = [211, 212, 213, 219, 220, 221, 227, 228, 229], DUNE_INNER = [258, 259, 260, 261];
-const CLIFF = [104, 105, 106, 112, 113, 114, 120, 121, 122];
-function patch(x, y, other, set, inner) {
-  const out = (dx, dy) => other.includes(kindAt(x + dx, y + dy));
-  const row = out(0, -1) ? 0 : out(0, 1) ? 2 : 1, column = out(-1, 0) ? 0 : out(1, 0) ? 2 : 1;
-  if (row !== 1 || column !== 1) return set[row * 3 + column];
-  const corner = [[-1, -1], [1, -1], [-1, 1], [1, 1]].findIndex(([dx, dy]) => out(dx, dy));
-  return corner >= 0 && inner ? inner[corner] : null;
-}
-function fillAt(x, y) {
-  const kind = kindAt(x, y), spot = (y & 1) * 2 + (x & 1), chance = hash(x, y, 9);
-  if (kind === SEA) return DEEP[spot];
-  if (kind === FOREST) return spot > 1 && ![0, FOREST].includes(kindAt(x, y + 1)) ? 34 + spot : TREES[spot]; // 36 e 37: tronco
-  if (kind === SAND) return patch(x, y, [SEA], SHORE, SHORE_INNER) ?? patch(x, y, [GRASS, FOREST, ROCK], DUNE, DUNE_INNER) ?? 277;
-  if (kind === ROCK) return patch(x, y, [GRASS, FOREST, SAND, SEA], CLIFF, null) ?? 113;
-  if (spot > 1 && kindAt(x, y + 1) === FOREST && !REGION.fill?.[FOREST]) return 12 + spot; // 14 e 15: ponta da copa sobre a grama
-  return chance > 0.97 ? 4 : [1, 8, 9, 16, 17][Math.floor(chance * 40) % 5];
+const inside = (value, size) => Math.min(size - 1, Math.max(0, value));
+/** Altura dos gomos da nuvem num ponto, de 0 a 1: o mais alto entre os gomos vizinhos. */
+const puff = (x, y, size, seed) => { const gx = Math.floor(x / size), gy = Math.floor(y / size); let top = 0; for (let v = gy - 1; v <= gy + 1; v++) for (let u = gx - 1; u <= gx + 1; u++) top = Math.max(top, 1 - Math.hypot(x / size - u - hash(u, v, seed), y / size - v - hash(u, v, seed + 1)) / (0.75 + hash(u, v, seed + 2) * 0.5)); return top; };
+const soft = (x, y, size, seed) => { const gx = x / size, gy = y / size, x0 = Math.floor(gx), y0 = Math.floor(gy), ease = (t) => t * t * (3 - 2 * t), u = ease(gx - x0), v = ease(gy - y0); return (hash(x0, y0, seed) * (1 - u) + hash(x0 + 1, y0, seed) * u) * (1 - v) + (hash(x0, y0 + 1, seed) * (1 - u) + hash(x0 + 1, y0 + 1, seed) * u) * v; };
+const DOT = 4, CLOUDW = W * 16 / DOT, CLOUDH = H * 16 / DOT, CLOUD = [[192, 208, 230], [200, 215, 234], [208, 222, 239], [226, 235, 247]];
+/** Tom da nuvem em cada ponto de 4 pixels: 0 é céu aberto. */
+const clouds = new Uint8Array(CLOUDW * CLOUDH);
+for (let y = 0; y < CLOUDH && !ONLY_PATHS; y++) for (let x = 0; x < CLOUDW; x++) {
+  const tx = x * DOT / 16, ty = y * DOT / 16, gx = tx - 0.5, gy = ty - 0.5, x0 = Math.floor(gx), y0 = Math.floor(gy), u = gx - x0, v = gy - y0, at = (dx, dy) => cover[inside(y0 + dy, H) * W + inside(x0 + dx, W)];
+  const base = (at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v;
+  if (base < -7) continue;
+  // Perto dos mapas a beirada é recortada por gomos grandes e pequenos; por cima do desenho ela só avança um pouco.
+  const small = puff(tx, ty, 3, 1), big = puff(tx, ty, 8, 11), on = owner[inside(Math.floor(ty), H) * W + inside(Math.floor(tx), W)] !== null;
+  const height = base + (small - 0.5) * 2 + (big - 0.5) * (on ? 3 : 6);
+  if (height > 0) clouds[y * CLOUDW + x] = height < 0.4 ? 2 : height < 1.2 ? 4 : 1 + Math.min(3, Math.floor(1.1 + (soft(tx, ty, 26, 31) + soft(tx, ty, 9, 41) * 0.5) * 1.7)); // beirada clara, miolo com sombras largas
 }
 
-/** Fora de Kanto, a mata e o mar entre os mapas repetem a borda de um mapa da própria região, como o jogo faz. */
-const ownBorder = (x, y) => {
-  const map = maps[REGION.fill?.[kindAt(x, y)]];
-  return map && [map, map.border[(((y - map.y) % 2 + 2) % 2) * 2 + ((x - map.x) % 2 + 2) % 2] & 1023];
-};
-
+// Encosta em volta da cidade: cada bloco da beira copia o da cratera original com os mesmos lados na água.
+const stamps = new Map();
+for (const [id, [host]] of Object.entries(REGION.inset ?? {})) {
+  const city = maps[id], base = maps[host], known = {}, sides = (inner) => [[0, -1], [0, 1], [-1, 0], [1, 0]].map(([dx, dy]) => Number(!inner(dx, dy))).join("");
+  const land = (x, y) => !isWater(base, base.blocks[y * base.w + x] & 1023);
+  for (let y = 32; y < 63; y++) for (let x = 24; x < 62; x++) if (land(x, y)) { const key = sides((dx, dy) => land(x + dx, y + dy)), block = base.blocks[y * base.w + x] & 1023; (known[key] ??= {})[block] = (known[key][block] ?? 0) + 1; }
+  for (let y = 0; y < city.h; y++) for (let x = 0; x < city.w; x++) { if (!oval(city, x, y)) continue; const key = sides((dx, dy) => oval(city, x + dx, y + dy)), best = key !== "0000" && Object.entries(known[key] ?? {}).sort((a, b) => b[1] - a[1])[0]; if (best) stamps.set((city.y + y) * W + city.x + x, [base, Number(best[0])]); }
+}
+const DEEP = maps[REGION.sea];
 const image = Buffer.alloc(W * H * 256 * 3);
 for (let cell = 0; cell < W * H && !ONLY_PATHS; cell++) {
   const px = cell % W, py = (cell / W) | 0, own = maps[owner[cell]];
-  const [map, id] = own ? [own, own.blocks[(py - own.y) * own.w + px - own.x] & 1023] : ownBorder(px, py) ?? [FILL.Route1, fillAt(px, py)];
+  const near = own ?? (ocean.has(cell) || (offshore[cell] < 8 && away[cell] > 5) ? DEEP : maps[owner[closest[cell]]]);
+  const [map, id] = stamps.get(cell) ?? (own ? blockAt(cell) : [near, borderAt(near, cell)]);
   const { tiles: T, palettes: P } = map.split, set = id < T ? map.primary : map.secondary, base = (id < T ? id : id - T) * 8;
   for (let part = 0; part < 8; part++) {
     const entry = set.metatiles[base + part] ?? 0, tile = entry & 1023, palette = entry >> 12;
@@ -283,9 +283,15 @@ for (let cell = 0; cell < W * H && !ONLY_PATHS; cell++) {
       if (!color && part) continue;
       const to = ((py * 16 + ((part >> 1) & 1) * 8 + v) * W * 16 + px * 16 + (part & 1) * 8 + u) * 3;
       if (!color) { image[to] = image[to + 1] = image[to + 2] = 0; continue; }
-      image.set(colors?.[color] ?? [255, 0, 255], to);
+      const ink = colors?.[color] ?? [255, 0, 255];
+      image.set(ink, to);
     }
   }
+}
+for (let y = 0; y < CLOUDH && !ONLY_PATHS; y++) for (let x = 0; x < CLOUDW; x++) {
+  const tone = clouds[y * CLOUDW + x], shadow = !tone && y > 2 && clouds[(y - 3) * CLOUDW + x];
+  if (!tone && !shadow) continue;
+  for (let v = 0; v < DOT; v++) for (let u = 0; u < DOT; u++) { const to = ((y * DOT + v) * W * 16 + x * DOT + u) * 3; for (let k = 0; k < 3; k++) image[to + k] = tone ? CLOUD[tone - 1][k] : image[to + k] * 0.72; }
 }
 
 // ---------- pontos

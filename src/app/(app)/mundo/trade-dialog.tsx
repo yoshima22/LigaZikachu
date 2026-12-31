@@ -3,14 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Coins, Handshake, Lock, LockOpen, Minus, Plus } from "lucide-react";
 import { BALL_SIZE, ITEMS, iconUrl, isBall, type ItemId } from "@/lib/world-map/content";
-import { ballCount, bagCount, bagSize, type Offer } from "@/lib/world-map/game";
+import { ballCount, bagCount, bagSize, worth, FAIR, type Offer } from "@/lib/world-map/game";
 import { nameOf } from "@/lib/world-map/map";
 import type { Traveler } from "./travelers";
 import type { Game } from "./use-game";
 import { BUTTON, FIELD, MAIN_BUTTON } from "./ui";
 
 const entries = (offer: Offer) => Object.entries(offer.items) as [ItemId, number][];
-const worth = (offer: Offer) => offer.coins + entries(offer).reduce((sum, [id, amount]) => sum + ITEMS[id].price * amount, 0);
 const randomOffer = (): Offer => {
   const ids = (Object.keys(ITEMS) as ItemId[]).filter((id) => id !== "masterbola"), items: Offer["items"] = {};
   for (let i = 0; i < 1 + Math.floor(Math.random() * 2); i++) items[ids[Math.floor(Math.random() * ids.length)]] = 1 + Math.floor(Math.random() * 2);
@@ -37,14 +36,14 @@ export function TradeDialog({ player, game, onClose }: { player: Traveler; game:
   // O outro lado é simulado: aceita se receber perto do que oferece.
   useEffect(() => {
     if (!locked || theirLock) return;
-    const timer = window.setTimeout(() => { if (worth(mine) >= worth(theirs) * 0.9) { setTheirLock(true); setWord("Por mim, fechado. Travei a minha oferta."); } else setWord("Ainda acho pouco. Destrave e coloque algo a mais."); }, 1200);
+    const timer = window.setTimeout(() => { if (worth(mine) >= worth(theirs) * FAIR) { setTheirLock(true); setWord("Por mim, fechado. Travei a minha oferta."); } else setWord("Ainda acho pouco. Destrave e coloque algo a mais."); }, 1200);
     return () => window.clearTimeout(timer);
   }, [locked, theirLock, mine, theirs]);
   const latest = useRef({ dispatch, mine, theirs });
   latest.current = { dispatch, mine, theirs };
   useEffect(() => {
     if (!confirmed) return;
-    const timer = window.setTimeout(() => { const { dispatch: send, mine: give, theirs: get } = latest.current; if (send({ type: "trade", give, get })) dialog.current?.close(); else { setConfirmed(false); setLocked(false); setTheirLock(false); } }, 1200);
+    const timer = window.setTimeout(async () => { const { dispatch: send, mine: give, theirs: get } = latest.current; if (await send({ type: "trade", give, get })) dialog.current?.close(); else { setConfirmed(false); setLocked(false); setTheirLock(false); } }, 1200);
     return () => window.clearTimeout(timer);
   }, [confirmed]);
 

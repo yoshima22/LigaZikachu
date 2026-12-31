@@ -49,12 +49,12 @@ function Request({ game, quest, state, onSay }: { game: Game; quest: Quest; stat
       <h3 className="flex items-center gap-1.5 text-sm font-bold text-amber-100"><ScrollText size={15} /> {quest.title} <span className="ml-auto rounded-full border border-amber-300/40 px-2 text-xs font-semibold">{quest.kind}</span></h3>
       <Says>{quest.story}</Says>
       {state === "offer" ? <>
-        <Answer onClick={() => { onSay(null); if (dispatch({ type: "accept", quest: quest.id, paid: false })) onSay("Sem cobrar nada? Não vou esquecer disso."); }}>“Eu ajudo. Não precisa pagar.”</Answer>
-        <Answer onClick={() => { onSay(null); if (dispatch({ type: "accept", quest: quest.id, paid: true })) onSay("Justo. Aqui está o adiantado, conto com você."); }}>“Ajudo por {QUEST_PAY.ahead} moedas adiantadas.”</Answer>
+        <Answer onClick={async () => { onSay(null); if (await dispatch({ type: "accept", quest: quest.id, paid: false })) onSay("Sem cobrar nada? Não vou esquecer disso."); }}>“Eu ajudo. Não precisa pagar.”</Answer>
+        <Answer onClick={async () => { onSay(null); if (await dispatch({ type: "accept", quest: quest.id, paid: true })) onSay("Justo. Aqui está o adiantado, conto com você."); }}>“Ajudo por {QUEST_PAY.ahead} moedas adiantadas.”</Answer>
         <p className="text-slate-400">Quem ajuda sem cobrar recebe metade a mais no fim.</p>
       </> : <>
         <ul className="space-y-1.5">{needsOf(save, quest).map((need) => <li key={need.key} className={`flex items-center gap-2 ${need.have >= need.need ? "text-emerald-200" : ""}`}><Pixel src={needIcon(need)} className={`h-8 w-8 ${need.have >= need.need ? "" : "opacity-50 grayscale"}`} /><span className="min-w-0 flex-1"><strong className="text-slate-100">{need.label}</strong> {need.have}/{need.need}{need.find && need.have < need.need && <><br />{isKnown(save, need.find) ? `${whereText(need.find)}.` : "Pergunte por aí, ou veja no livro quem sabe."}</>}</span></li>)}</ul>
-        {state === "ready" && <><p className="font-semibold text-amber-100">Você trouxe tudo. O que fazer agora? A escolha muda o fim da história e o prêmio.</p>{quest.endings.map((ending, i) => <Answer key={ending.label} onClick={() => { if (dispatch({ type: "deliver", quest: quest.id, ending: i })) onSay(ending.reply); }}>{ending.label}</Answer>)}</>}
+        {state === "ready" && <><p className="font-semibold text-amber-100">Você trouxe tudo. O que fazer agora? A escolha muda o fim da história e o prêmio.</p>{quest.endings.map((ending, i) => <Answer key={ending.label} onClick={async () => { if (await dispatch({ type: "deliver", quest: quest.id, ending: i })) onSay(ending.reply); }}>{ending.label}</Answer>)}</>}
       </>}
     </section>
   );
@@ -67,7 +67,7 @@ function Keeper({ game, find, onSay }: { game: Game; find: Find; onSay: (line: s
     <section className="space-y-2 rounded-2xl border border-amber-300/40 bg-amber-950/20 p-3">
       <h3 className="flex items-center gap-2 text-sm font-bold text-amber-100"><Pixel src={findIcon(find)} /> {find.name}</h3>
       <Says>{angry ? "Você de novo? Agora só pagando." : find.ask}</Says>
-      {[...replies.slice(turn), ...replies.slice(0, turn)].filter((reply) => !angry || typeof reply.cost === "number").map((reply) => <Answer key={reply.label} disabled={typeof reply.cost === "number" && save.coins < reply.cost} onClick={() => { if (dispatch({ type: "ask", find: find.id, reply: reply.index })) onSay(reply.reply); }}><span className="flex-1">{reply.label}</span>{typeof reply.cost === "number" && <span className="flex items-center gap-1 text-xs"><Coins size={13} /> {reply.cost}</span>}</Answer>)}
+      {[...replies.slice(turn), ...replies.slice(0, turn)].filter((reply) => !angry || typeof reply.cost === "number").map((reply) => <Answer key={reply.label} disabled={typeof reply.cost === "number" && save.coins < reply.cost} onClick={async () => { if (await dispatch({ type: "ask", find: find.id, reply: reply.index })) onSay(reply.reply); }}><span className="flex-1">{reply.label}</span>{typeof reply.cost === "number" && <span className="flex items-center gap-1 text-xs"><Coins size={13} /> {reply.cost}</span>}</Answer>)}
     </section>
   );
 }
