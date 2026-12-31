@@ -5,6 +5,7 @@ import { AMULET, BAG_SIZE, BALL_SIZE, BOAT_FARE, CRAFTS, GYMS, ITEMS, KEYS, LINE
 import { act, badgesIn, ballCount, byBoat, catchChance, destination, fleeChance, looseOf, prizeOf, bagCount, gymAt, huntSpots, hpOf, meansOf, rosterOf, routeTo, starterOf, STARTER_ID, newSave, npcsAt, readSave, shiftSave, staminaAt, tripStatus, waysTo, type Action, type Mascot, type Save } from "./game";
 import { COURSES, MAPS, NODES, boatsNow, edgeKey, isRevealed, levelsAt, passage, placeOn, planTrip, portLeaves, portTimes, positionAt, regionOf, sailingsAt, shipAt } from "./map";
 import { LIFE, elementsAt } from "./life";
+import { advise, bestBall, nextStep } from "./capture";
 import { existsSync } from "node:fs";
 import { SAMPLES } from "./samples";
 import { PADS, sceneOf } from "./scene";
@@ -297,6 +298,22 @@ const { visited: _v, finds: _f, quests: _q, ...bare } = { ...newSave(now), at: "
 assert.deepEqual([readSave(JSON.parse(JSON.stringify(bare)), now).visited.sort(), readSave(JSON.parse(JSON.stringify(bare)), now).finds], [["cerulean-city", "pallet-town", "pewter-city"], []]);
 assert.equal(shiftSave({ ...save, daily: { perfume: now } }, 1000).daily.perfume - now, shiftSave({ ...save, searched: { x: now } }, 1000).searched.x - now);
 
+// O barco não troca de desenho sem parar numa diagonal: em duas travessias, no máximo uma dúzia de viradas.
+for (const course of COURSES) {
+  let turns = 0, last = -1;
+  for (let second = 0; second < course.half * 120; second += 2) { const { direction } = boatsNow(course.region, at(10) + second * 1000).find((boat) => boat.line.id === course.id)!; if (direction !== last) turns++; last = direction; }
+  assert(turns <= 24, `${course.name} vira ${turns} vezes em duas travessias`);
+}
+
+// Dicas de captura.
+{
+  const pool = SAMPLES.slice(0, 6), fresh: Save = { ...newSave(now), starter: 0, team: [STARTER_ID], at: "route-1" }, roster = rosterOf(fresh, pool);
+  assert(["here", "go", "higher"].includes(nextStep(fresh, pool, roster, now).kind) && nextStep({ ...fresh, bag: {} }, pool, roster, now).kind === "balls" && nextStep({ ...fresh, hp: { [STARTER_ID]: 0 } }, pool, roster, now).kind === "heal" && nextStep(fresh, [], roster, now).kind === "done");
+  const wild = { id: pool[3].id, place: "route-1", hp: 1, turns: 0, tries: 0 }, tip = advise(fresh, wild, pool[3], [{ ...roster[0], hp: 1 }], 6)!;
+  assert(nextStep({ ...fresh, wild }, pool, roster, now).kind === "wild" && tip.forecast.risk === 0 && tip.forecast.chance > bestBall(fresh, wild, pool[3])!.chance);
+  assert.equal(bestBall({ ...fresh, bag: { pokebola: 1, masterbola: 1 } }, wild, pool[3])!.item, "pokebola");
+}
+
 // Como chegar em outra região: direto, ou pela do meio.
 const homeward = { ...newSave(now), at: "pallet-town" };
 assert.deepEqual([waysTo(homeward, "johto").via, waysTo(homeward, "johto").ways.length, waysTo(homeward, "hoenn").via, waysTo({ ...homeward, at: "littleroot-town" }, "kanto").via], ["johto", 3, "johto", "johto"]);
@@ -338,7 +355,7 @@ const go = (to: string) => {
 const cross = (to: string) => { save = run(save, { type: "cross", to }); now += save.trip!.minutes * 60_000; save = run(save, { type: "settle" }); assert.equal(save.at, to); };
 /** Onde comprar cada item-chave antes de ir atrás de um líder. */
 const SHOPPING: Record<string, [place: string, key: Key]> = { erika: ["cerulean-city", "lanterna"], koga: ["lavender-town", "flauta"], sabrina: ["celadon-city", "cha"], whitney: ["azalea-town", "facao"], morty: ["goldenrod-city", "regador"], clair: ["mahogany-town", "casaco"], flannery: ["mauville-city", "picareta"], tateliza: ["fortree-city", "detector"] };
-const shutPort = { ...save, at: "viridian-city" };
+const shutPort = { ...save, at: "route-22" };
 assert.throws(() => run(shutPort, { type: "cross", to: "new-bark-town" }), /8 líderes de Kanto/);
 const tour = (region: RegionId) => {
   const { gyms, goal, start } = REGIONS[region];
@@ -356,7 +373,7 @@ const tour = (region: RegionId) => {
 };
 tour("kanto");
 days = (now - clock) / 86_400_000;
-go("viridian-city");
+go("route-22");
 const abroad = run(save, { type: "cross", to: "new-bark-town" });
 assert.equal(routeTo(abroad, "pallet-town", SAMPLES, now), null, "não muda de rumo entre regiões");
 assert.equal(tripStatus(abroad.trip!, now).share, 0);

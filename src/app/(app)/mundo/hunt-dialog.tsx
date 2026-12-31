@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LeagueBattleReplayModal, type TurnLog } from "@/app/(app)/combates/liga-semanal/_components/league-battle-replay";
 import { TypeBadges } from "@/components/mascot/type-badges";
 import type { Trainer } from "@/lib/trainer-creator/trainer";
 import { HUNT, ITEMS, iconUrl, isBall, type ItemId } from "@/lib/world-map/content";
 import { throwChance, fleeChance, hpOf, teamOf, type Mascot, type Throw } from "@/lib/world-map/game";
 import { nameOf } from "@/lib/world-map/map";
+import { advise, bestBall, forecast } from "@/lib/world-map/capture";
 import type { Skirmish } from "@/lib/world-map/battle";
+import { Speech } from "./capture-guide";
 import { BallStage, type Hit } from "./ball-stage";
 import { Sprite, StatusChip } from "./mascot-card";
 import type { Game } from "./use-game";
@@ -29,9 +31,14 @@ export function HuntDialog({ game, target, mascots, trainer, name, onClose }: { 
   useEffect(() => { if (!watching) dialog.current?.showModal(); }, [watching]);
   const hits = fought?.hits.length ?? 0, fighting = beat >= 0 && beat < hits;
   useEffect(() => { if (!fighting) return; const timer = window.setTimeout(() => setBeat(beat + 1), BEAT); return () => window.clearTimeout(timer); }, [beat, fighting]);
-  if (!seen) return null;
-
   const team = teamOf(save, mascots).map((mascot) => ({ ...mascot, hp: hpOf(save, mascot.id), status: save.status[mascot.id], role: save.roles[mascot.id] ?? mascot.role }));
+  const chosen = `${ids.join()}|${turns}`, life = team.map((mascot) => `${mascot.id}${mascot.hp}${mascot.status}${mascot.role}`).join(), balls = BALLS.map((item) => save.bag[item] ?? 0).join();
+  // As contas usam o motor de luta: só refaz quando muda o alvo, o time, a escolha ou as bolas.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const advice = useMemo(() => (wild ? advise(save, wild, target, team, HUNT.maxTurns) : null), [wild?.hp, wild?.status, wild?.turns, target.id, life, balls]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const plan = useMemo(() => { const line = ids.flatMap((id) => team.find((mascot) => mascot.id === id && mascot.hp > 0) ?? []); return wild && line.length ? forecast(save, wild, target, line, turns) : null; }, [wild?.hp, wild?.status, wild?.turns, target.id, life, balls, chosen]);
+  if (!seen) return null;
   const picks = ids.flatMap((id) => team.find((mascot) => mascot.id === id && mascot.hp > 0) ?? []);
   const rarity = target.originLabel ?? "Origem desconhecida", busy = shot !== null || fighting || !wild || game.busy;
   // Durante a luta, a vida mostrada acompanha os golpes já dados.
@@ -76,6 +83,13 @@ export function HuntDialog({ game, target, mascots, trainer, name, onClose }: { 
         ) : (
           <>
             {note && !shot && !fighting && <p role="status" className="rounded-xl bg-white/5 px-3 py-2 text-center font-semibold text-white">{note}{fought && beat >= hits && <button type="button" className="ml-2 text-xs text-cyan-200 underline" onClick={() => setWatching(true)}>Ver a luta em detalhe</button>}</p>}
+            {wild && !shot && !fighting && (() => { const ball = bestBall(save, wild, target), names = advice && new Intl.ListFormat("pt-BR").format(advice.picks.map((mascot) => mascot.name)); return (
+              <Speech mascot={advice?.picks[0] ?? team.find((mascot) => mascot.hp > 0)} className="text-xs leading-5">
+                {!ball ? <>Estamos sem bolas. Feche esta janela e compre em um mercado: ele espera em {nameOf(wild.place)}.</>
+                  : advice ? <>{advice.picks.length > 1 ? `${new Intl.ListFormat("pt-BR").format(["Eu", ...advice.picks.slice(1).map((mascot) => mascot.name)])} lutamos` : "Eu luto"} por {plural(advice.turns, "turno", "turnos")} e ele deve ficar com uns {Math.round(advice.forecast.average * 100)}% da vida. A chance da bola vai de {Math.round(ball.chance * 100)}% para cerca de {Math.round(advice.forecast.chance * 100)}%.
+                    <button type="button" aria-label={`Usar a dica: ${names}, ${plural(advice.turns, "turno", "turnos")}`} disabled={busy} className="ml-1.5 font-bold text-white underline underline-offset-2" onClick={() => { setIds(advice.picks.map((mascot) => mascot.id)); setTurns(advice.turns); }}>Usar esta dica</button></>
+                  : <>Lutar mais é arriscado ou quase não ajuda. Jogue a {ITEMS[ball.item].name} agora: {Math.round(ball.chance * 100)}% de chance.</>}
+              </Speech>); })()}
             <div className={`grid gap-4 md:grid-cols-2 ${busy ? "pointer-events-none opacity-50" : ""}`}>
               <section className="space-y-2.5">
                 <h3 className="font-bold text-white">1. Enfraqueça</h3>
@@ -85,6 +99,7 @@ export function HuntDialog({ game, target, mascots, trainer, name, onClose }: { 
                     <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-white/10"><span className={`block h-full ${bar(life)}`} style={{ width: `${life * 100}%` }} /></span>
                   </button></li>); })}</ul>
                 <label className="flex items-center gap-3 text-xs">Turnos de luta <input type="range" min={1} max={HUNT.maxTurns} value={turns} disabled={busy} onChange={(event) => setTurns(Number(event.target.value))} className="flex-1 accent-emerald-300" /><strong className="w-4 text-center text-base text-white">{turns}</strong></label>
+                {plan && <p className="text-xs">Deve sobrar {Math.round(plan.low * 100) === Math.round(plan.high * 100) ? "" : `de ${Math.round(plan.low * 100)}% a `}{Math.round(plan.high * 100)}% da vida dele. {plan.risk > 0 || plan.low < 0.05 ? <strong className="text-rose-300">Risco de derrotar: diminua os turnos.</strong> : <span className="text-emerald-300">Sem risco de derrotar, pela estimativa.</span>}</p>}
                 <button type="button" disabled={busy || !picks.length} onClick={attack} className={`${MAIN_BUTTON} w-full`}>{picks.length ? `Lutar por ${plural(turns, "turno", "turnos")}` : `Escolha até ${HUNT.maxPicks} do seu time`}</button>
                 <p className="text-xs text-amber-200">Cuidado: se a vida chegar a zero, ele é derrotado{target.sample ? " e some por um dia." : " e fica ferido na sua conta, fora deste modo também."}</p>
               </section>

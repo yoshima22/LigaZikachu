@@ -204,8 +204,8 @@ export const BOAT_FARE = 40;
 export type Port = { ends: [string, string]; name: string; text: string; coins: number; minutes: number; by: "ship" | "train" | "trail"; at?: Record<string, [x: number, y: number]>; ship?: { every: number; docks: Record<string, [x: number, y: number, out: 1 | -1]> } };
 export const embarkAt = (port: Port, place: string): [number, number] => { const [x, y] = port.at?.[place] ?? port.ship!.docks[place]; return [x, y]; };
 export const PORTS: Port[] = [
-  { ends: ["viridian-city", "new-bark-town"], name: "Portão da Liga", text: "A trilha a pé entre Kanto e Johto.", coins: 0, minutes: 45, by: "trail", at: { "viridian-city": [69, 206], "new-bark-town": [467, 311] } },
-  { ends: ["saffron-city", "goldenrod-city"], name: "Trem Magnético", text: "O jeito mais rápido de ir de Saffron a Goldenrod.", coins: 80, minutes: 10, by: "train", at: { "saffron-city": [299, 149], "goldenrod-city": [172, 280] } },
+  { ends: ["route-22", "new-bark-town"], name: "Portão da Liga", text: "A trilha a pé entre Kanto e Johto. Passa pelo portão no fim da Rota 22, a oeste de Viridian.", coins: 0, minutes: 45, by: "trail", at: { "route-22": [16, 205], "new-bark-town": [463, 313] } },
+  { ends: ["saffron-city", "goldenrod-city"], name: "Trem Magnético", text: "O jeito mais rápido de ir de Saffron a Goldenrod.", coins: 80, minutes: 10, by: "train", at: { "saffron-city": [280, 137], "goldenrod-city": [172, 280] } },
   { ends: ["vermilion-city", "olivine-city"], name: "Navio S.S. Aqua", text: "Liga os portos de Vermilion e Olivine.", coins: 60, minutes: 25, by: "ship", ship: { every: 30, docks: { "vermilion-city": [289, 248, -1], "olivine-city": [132, 242, 1] } } },
   { ends: ["olivine-city", "littleroot-town"], name: "Navio para Hoenn", text: "Cruza o mar entre Olivine e Hoenn. O último trecho é de caminhão de mudança.", coins: 100, minutes: 60, by: "ship", at: { "littleroot-town": [141, 298] }, ship: { every: 90, docks: { "olivine-city": [116, 242, -1] } } },
 ];

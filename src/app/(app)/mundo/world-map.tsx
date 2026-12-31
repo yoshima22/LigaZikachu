@@ -14,6 +14,7 @@ import { FINDS, whoIs } from "@/lib/world-map/story";
 import { BadgesPanel } from "./badges-panel";
 import { BagPanel } from "./bag-panel";
 import { BattleDialog } from "./battle-dialog";
+import { CaptureGuide } from "./capture-guide";
 import { BoatBoard } from "./boats";
 import { AdventureBook } from "./book";
 import { HuntDialog } from "./hunt-dialog";
@@ -69,6 +70,7 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
   const [rival, setRival] = useState<Npc | null>(null);
   const [hunting, setHunting] = useState<Mascot | null>(null); // guarda o mascote: a janela ainda mostra o fim depois que o encontro acaba
   const hunt = async () => { const id = (await dispatch({ type: "track" }))?.save.wild?.id; if (id) setHunting(owned.find((mascot) => mascot.id === id) ?? null); };
+  const meet = () => { const wild = save.wild && owned.find((mascot) => mascot.id === save.wild!.id); if (wild) setHunting(wild); else if (save.wild) dispatch({ type: "leaveWild" }); else hunt(); };
   const [focus, setFocus] = useState<Focus | null>(null);
   const badges = badgesIn(save), status = save.trip && tripStatus(save.trip, now);
   const selectedId = regionOf(selected) === viewed && isRevealed(selected, badgesIn(save, viewed)) ? selected : viewed === region ? save.at : REGIONS[viewed].start;
@@ -160,6 +162,7 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
           {wall && <p className="text-amber-200">{wall}</p>}
         </div>}
       </section>}
+      {tab === "map" && <CaptureGuide save={save} owned={owned} mascots={mascots} now={now} busy={game.busy} onLocate={locate} onHunt={meet} />}
       {tab === "map" && <BoatBoard save={save} region={viewed} badges={badgesIn(save, viewed)} now={now} testing={game.speed !== 1} onFind={(id, spot) => { setFocus({ id, at: Date.now(), mark: true, spot }); showMap(); }} />}
       <div ref={mapBox} className={tab === "map" ? "grid overflow-hidden rounded-3xl border border-cyan-300/20 shadow-2xl shadow-black/40 lg:grid-cols-[minmax(0,1fr)_380px]" : "hidden"}>
         <MapView key={viewed} region={viewed} onHome={() => look(region)} save={save} now={now} means={means} plan={drawn} selectedId={selectedId} travelers={travelers} me={{ name, trainer, ...spot }} focus={focus} badges={viewed === shown.region ? shown.badges : badgesIn(save, viewed)} challenger={challenger} spotId={spotId} onSpot={openSpot} onPlace={open} onEmpty={clear} onGroup={openGroup} onLocate={locate}>
@@ -199,7 +202,7 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
               <div className="mt-3"><PlayerList players={people} now={now} onOpen={setPlayer} /></div>
               <button type="button" className={`${BUTTON} mt-4 w-full`} onClick={() => setGroup([])}>Voltar para {nameOf(selectedId)}</button>
             </div>
-          ) : <PlacePanel fast={fast} onFast={setFast} game={game} mascots={mascots} selectedId={selectedId} spotId={spotId} onSpot={(id) => { talkTo(id); setSpot(id); const found = id && SPOT_BY_ID.get(id); if (found) setFocus({ id: selectedId, at: Date.now() }); }} route={route} onLocate={locate} onPlayer={setPlayer} travelers={travelers} onSelect={(id) => open(id, true)} onFight={setRival} onHunt={() => { const wild = save.wild && owned.find((mascot) => mascot.id === save.wild!.id); if (wild) setHunting(wild); else if (save.wild) dispatch({ type: "leaveWild" }); else hunt(); }} onBag={() => { setTab("bag"); setSheet(false); }} />}
+          ) : <PlacePanel fast={fast} onFast={setFast} game={game} mascots={mascots} selectedId={selectedId} spotId={spotId} onSpot={(id) => { talkTo(id); setSpot(id); const found = id && SPOT_BY_ID.get(id); if (found) setFocus({ id: selectedId, at: Date.now() }); }} route={route} onLocate={locate} onPlayer={setPlayer} travelers={travelers} onSelect={(id) => open(id, true)} onFight={setRival} onHunt={meet} onBag={() => { setTab("bag"); setSheet(false); }} />}
         </aside>
       </div>
 

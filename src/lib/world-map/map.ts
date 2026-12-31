@@ -89,9 +89,9 @@ export const boatsNow = (region: RegionId, now: number): Boat[] => COURSES.filte
   const { sailing, end, share, left } = shuttleNow(line, now), done = sailing ? (end ? 1 - share : share) : end;
   // Passa em cada parada na hora marcada, seja qual for o tamanho da rota pela água.
   const at = (tiles: number) => { const leg = line.at.findIndex((stop, i) => i > 0 && (tiles <= stop || i === line.lanes.length)) - 1; return positionAt(line.lanes[leg], (tiles - line.at[leg]) / (line.at[leg + 1] - line.at[leg])); };
-  // A proa segue o rumo geral, sem girar a cada curva curta.
-  const tile = done * line.tiles, spot = at(tile), back = at(tile - 6), front = at(tile + 6), sign = end ? -1 : 1, dx = (front.x - back.x) * sign, dy = (front.y - back.y) * sign;
-  return { line, ...spot, direction: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 2 : 1) : dy > 0 ? 0 : 3, side: (line.lanes.at(-1)!.at(-1)![0] > line.lanes[0][0][0]) === (end === 0) ? 2 : 1, sailing, to: line.via[end ? 0 : line.via.length - 1], left };
+  // A proa segue o rumo geral, sem girar a cada curva curta. O desenho de lado tem preferência: numa diagonal exata, os dois lados empatam e o barco ficaria trocando de desenho sem parar.
+  const tile = done * line.tiles, spot = at(tile), back = at(tile - 12), front = at(tile + 12), sign = end ? -1 : 1, dx = (front.x - back.x) * sign, dy = (front.y - back.y) * sign;
+  return { line, ...spot, direction: Math.abs(dx) * 1.7 > Math.abs(dy) ? (dx > 0 ? 2 : 1) : dy > 0 ? 0 : 3, side: (line.lanes.at(-1)!.at(-1)![0] > line.lanes[0][0][0]) === (end === 0) ? 2 : 1, sailing, to: line.via[end ? 0 : line.via.length - 1], left };
 });
 const shipOf = (port: Port): Shuttle | null => port.ship ? { minutes: port.minutes, half: port.ship.every } : null;
 /** Quando sai o próximo navio entre regiões; trem e trilha saem na hora. */
