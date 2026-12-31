@@ -62,19 +62,56 @@ function cloudSheet() {
 }
 const between = (value: number, from: number, to: number) => Math.min(1, Math.max(0, (value - from) / (to - from)));
 
-/** Mar de nuvens sobre o que ainda não foi revelado. A mesma imagem vale para qualquer zoom; a camada de cima balança devagar. */
-export function Clouds({ map, badges }: { map: RegionMap; badges: number }) {
-  const low = useRef<HTMLCanvasElement>(null), high = useRef<HTMLCanvasElement>(null);
+/** Distância de cada quadro do mapa até o ponto marcado mais próximo, em quadros. */
+function distances(width: number, height: number, marked: Point[]) {
+  const far = new Float32Array(width * height).fill(1e6);
+  for (const [x, y] of marked) far[Math.round(y) * width + Math.round(x)] = 0;
+  const near = (x: number, y: number, side: 1 | -1) => {
+    const at = y * width + x, row = y - side, back = x - side, front = x + side, has = row >= 0 && row < height;
+    if (back >= 0 && back < width) far[at] = Math.min(far[at], far[at - side] + 1, has ? far[row * width + back] + 1.4 : 1e6);
+    if (has) far[at] = Math.min(far[at], far[row * width + x] + 1, front >= 0 && front < width ? far[row * width + front] + 1.4 : 1e6);
+  };
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) near(x, y, 1);
+  for (let y = height - 1; y >= 0; y--) for (let x = width - 1; x >= 0; x--) near(x, y, -1);
+  return far;
+}
+/** Por onde passa cada ligação e onde fica cada local, separados entre os já revelados e os que não. */
+function territory(map: RegionMap, badges: number) {
+  const open: Point[] = [], closed: Point[] = [];
+  for (const node of map.nodes) (isRevealed(node.id, badges) ? open : closed).push([node.x, node.y]);
+  for (const edge of map.edges) {
+    const a = isRevealed(edge.a, badges), b = isRevealed(edge.b, badges);
+    if (a === b) edge.path.slice(1).forEach((to, i) => { const from = edge.path[i], size = Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])); if (!isUnder(from, to)) for (let k = 0; k <= size; k++) (a ? open : closed).push([from[0] + ((to[0] - from[0]) * k) / (size || 1), from[1] + ((to[1] - from[1]) * k) / (size || 1)]); });
+  }
+  return [distances(map.width, map.height, open), distances(map.width, map.height, closed)];
+}
+
+/** Mar de nuvens sobre o que ainda não foi revelado. A mesma imagem vale para qualquer zoom; a camada de cima balança devagar. `hold`: espera para abrir o que uma insígnia nova revelou. */
+export function Clouds({ map, badges: earned, hold }: { map: RegionMap; badges: number; hold: boolean }) {
+  const low = useRef<HTMLCanvasElement>(null), high = useRef<HTMLCanvasElement>(null), leaving = useRef<HTMLDivElement>(null), before = useRef(earned);
+  const [badges, setBadges] = useState(earned);
+  useEffect(() => { if (!hold) setBadges(earned); }, [hold, earned]);
   const covered = map.nodes.some((node) => !isRevealed(node.id, badges)), width = map.width * CLOUD, height = map.height * CLOUD;
   useEffect(() => {
     const below = low.current?.getContext("2d", { willReadFrequently: true }), above = high.current?.getContext("2d");
     if (!below || !above) return;
-    // O que está descoberto, em volta dos caminhos: branco no meio e sumindo aos poucos.
+    // As nuvens de antes ficam por cima das novas, se afastam para os lados e somem: só onde abriu se nota.
+    if (badges > before.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) [low.current!, high.current!].forEach((old, i) => {
+      const copy = document.createElement("canvas"), side = i ? 1 : -1; copy.width = width; copy.height = height; copy.className = "absolute inset-0 h-full w-full";
+      copy.getContext("2d")!.drawImage(old, 0, 0); leaving.current!.append(copy);
+      copy.animate([{ opacity: 1, transform: "none" }, { opacity: 0.85, transform: `translate(${side * 60}px, -20px) scale(1.01)`, offset: 0.35 }, { opacity: 0, transform: `translate(${side * 260}px, -90px) scale(1.05)` }], { duration: 3200, easing: "ease-in-out" }).finished.finally(() => copy.remove());
+    });
+    before.current = badges;
+    if (!covered) { below.clearRect(0, 0, width, height); above.clearRect(0, 0, width, height); return; }
+    // O que está descoberto: tudo que fica mais perto de um local revelado do que de um escondido, e sempre uma faixa em volta dos caminhos.
     const mask = document.createElement("canvas"); mask.width = map.width; mask.height = map.height;
-    const open = mask.getContext("2d")!;
+    const open = mask.getContext("2d")!, ground = open.createImageData(map.width, map.height), [mine, theirs] = territory(map, badges);
+    mine.forEach((far, i) => { ground.data[i * 4 + 3] = between(theirs[i] - far, 0, 24) * 255; });
+    open.putImageData(ground, 0, 0);
     open.lineCap = open.lineJoin = "round"; open.globalCompositeOperation = "lighter"; open.strokeStyle = "rgb(255 255 255 / 0.0667)";
     open.beginPath();
     for (const edge of map.edges) if (isRevealed(edge.a, badges) && isRevealed(edge.b, badges)) edge.path.forEach(([x, y], i) => (i && !isUnder(edge.path[i - 1], edge.path[i]) ? open.lineTo(x, y) : open.moveTo(x, y)));
+    for (const { id, x, y } of map.nodes) if (isRevealed(id, badges)) { open.moveTo(x, y); open.lineTo(x, y); }
     // Barcos e portos também ficam descobertos, para nenhum navegar por cima das nuvens.
     const trace = (points: Point[]) => points.forEach(([x, y], i) => (i ? open.lineTo(x, y) : open.moveTo(x, y)));
     for (const line of COURSES) if (MAPS[line.region] === map && line.via.every((id) => isRevealed(id, badges))) line.lanes.forEach(trace);
@@ -99,8 +136,7 @@ export function Clouds({ map, badges }: { map: RegionMap; badges: number }) {
     }
     below.putImageData(base, 0, 0); above.putImageData(top, 0, 0);
   }, [map, badges, covered, width, height]);
-  if (!covered) return null;
-  return <><canvas ref={low} width={width} height={height} aria-hidden className="absolute inset-0 h-full w-full" /><canvas ref={high} width={width} height={height} aria-hidden className="cloud-sway absolute inset-0 h-full w-full" /></>;
+  return <><canvas ref={low} width={width} height={height} aria-hidden className="absolute inset-0 h-full w-full" /><canvas ref={high} width={width} height={height} aria-hidden className="cloud-sway absolute inset-0 h-full w-full" /><div ref={leaving} aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden" /></>;
 }
 
 /** Sombras de nuvens que atravessam o mapa bem devagar. */

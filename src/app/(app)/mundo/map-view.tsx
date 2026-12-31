@@ -65,12 +65,13 @@ type Props = {
   save: Save; now: number; means: Means; plan: Pick<Plan, "points" | "blocked"> | null; selectedId: string; travelers: Traveler[];
   region: RegionId; onHome: () => void; // `region` pode ser outra, só para olhar; `onHome` volta para a do jogador
   me: { name: string; trainer: Trainer; x: number; y: number; direction: 0 | 1 | 2 | 3; moving: boolean; by?: Leg["by"]; line?: string; aboard: boolean; wet: boolean; under?: boolean }; // `aboard`: dentro de um barco, que é desenhado no lugar
+  hold: boolean; // há uma luta aberta por cima do mapa
   challenger: Npc | null; // quem parou o jogador na estrada
   focus: { id: string; at: number; mark?: boolean } | null; // `mark` pisca o local; pedido para levar a câmera até um local
   spotId: string | null; onSpot: (spot: Pick<Spot, "id" | "place">) => void; onPlace: (id: string) => void; onEmpty: () => void; onGroup: (ids: string[]) => void; children?: ReactNode;
 };
 
-export function MapView({ save, region, onHome, now, means: own, plan: route, selectedId, travelers, me, challenger, focus, spotId, onSpot, onPlace, onEmpty, onGroup, children }: Props) {
+export function MapView({ save, region, onHome, now, means: own, plan: route, selectedId, travelers, me, hold, challenger, focus, spotId, onSpot, onPlace, onEmpty, onGroup, children }: Props) {
   const frame = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const dragged = useRef(0);
@@ -197,7 +198,7 @@ export function MapView({ save, region, onHome, now, means: own, plan: route, se
         })}
         {view.zoom >= LIVE_ZOOM && size.width > 0 && <LiveTiles region={region} map={map} {...tilesOn} />}
         <CloudShadows />
-        <Clouds map={map} badges={badges} />
+        <Clouds map={map} badges={badges} hold={hold} />
         <svg aria-hidden viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="absolute inset-0 h-full w-full" fill="none" strokeLinejoin="round" strokeLinecap="round">
           {edges.map((edge) => {
             const locked = passage(edge.a, edge.b, means)?.by === null;
