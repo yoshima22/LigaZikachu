@@ -171,7 +171,9 @@ O que não dá para mudar ali: nomes de moradores e líderes, times das lutas, c
 - `src/app/(app)/mundo/hunt-dialog.tsx` e `ball-stage.tsx`: janela da captura, com os golpes e a bola animados na mesma cena.
 - `src/lib/world-map/scene.ts`: escolhe o cenário da captura (imagens em `public/mundo/cenas/`) conforme o lugar (campo, floresta, montanha, praia, deserto, caverna, gelo, lava, interior) e a hora de Brasília.
 - `src/lib/world-map/map.test.ts`: `npx tsx src/lib/world-map/map.test.ts` joga o modo inteiro.
-- `scripts/build-world-map.mjs kanto|johto|hoenn|arte`: gera os mapas (`public/mundo/<região>`, `src/world-data/<região>/map.json`) ou as pessoas, líderes e insígnias. Fontes: Kanto de pret/pokefirered, Hoenn de pret/pokeemerald, Johto de evilchinesefood/PKMN-World (jogo de fãs, sem versão oficial em GBA). Fora da borda original de cada mapa e nos recortes entre eles entram nuvens; nada de terreno inventado.
+- `scripts/build-world-map.mjs kanto|johto|hoenn|arte`: gera os mapas (`public/mundo/<região>`, `src/world-data/<região>/map.json`) ou as pessoas, líderes e insígnias. Fontes: Kanto de pret/pokefirered, Hoenn de pret/pokeemerald, Johto de evilchinesefood/PKMN-World (jogo de fãs, sem versão oficial em GBA). O espaço entre os mapas originais é preenchido com terreno montado só com peças do próprio jogo, em combinações que ele já usa (mata, serra, mar, lagos), para nada terminar cortado. Também gera `agua.webp` e `agua-mapa.webp` (peças que se mexem) e `lanes.json` (rota de cada barco, só pela água; `beach` em `LINES` diz onde ele encosta).
+- `src/app/(app)/mundo/scenery.tsx`: água e flores animadas, nuvens sobre o que ainda não foi revelado e sombras de nuvem.
+- Imagens de `public/mundo` ficam um ano no navegador. Sempre monte o endereço com `art()` (`content.ts`): ele leva a versão calculada em `next.config.mjs`, que muda quando qualquer imagem muda.
 
 ## Antes de abrir aos jogadores
 

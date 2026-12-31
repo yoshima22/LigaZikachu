@@ -108,7 +108,9 @@ const ALL_ITEMS = {
 export type ItemId = keyof typeof ALL_ITEMS;
 export const ITEMS: Record<ItemId, Item> = ALL_ITEMS;
 export const isBall = (id: ItemId) => ITEMS[id].effect.kind === "ball";
-export const iconUrl = (id: string) => `/mundo/itens/${id}.png`;
+/** Imagem do modo. O navegador guarda imagens por um ano: a versão (next.config.mjs) muda quando alguma delas muda. */
+export const art = (path: string) => `/mundo/${path}?v=${process.env.NEXT_PUBLIC_WORLD_ART ?? ""}`;
+export const iconUrl = (id: string) => art(`itens/${id}.png`);
 export const specialtyOf = (city: string) => (Object.keys(ITEMS) as ItemId[]).find((id) => ITEMS[id].city === city);
 
 // ---------- materiais e oficinas
@@ -164,7 +166,7 @@ export const soldAt = (key: Key, region: RegionId) => { const sells = (places: R
 
 /**
  * Barcos. Cada um vai e volta o dia inteiro pela mesma rota, passando por todas as paradas, então dá para saber onde
- * está a qualquer hora (map.ts). `beach` diz quantos quadros do caminho, em cada ponta, são terra: o barco não sobe na praia.
+ * está a qualquer hora (map.ts). `beach` diz quantos quadros do caminho, em cada ponta, são terra: o gerador do mapa usa isso para achar onde o barco encosta (lanes.json).
  */
 export type BoatId = "seagallop" | "ss-tidal" | "ss-anne" | "briney";
 export type Line = { id: string; region: RegionId; name: string; boat: BoatId; via: string[]; beach: [number, number] };
@@ -193,8 +195,8 @@ export type Port = { ends: [string, string]; name: string; text: string; coins: 
 export const PORTS: Port[] = [
   { ends: ["viridian-city", "new-bark-town"], name: "Portão da Liga", text: "A trilha a pé entre Kanto e Johto.", coins: 0, minutes: 45 },
   { ends: ["saffron-city", "goldenrod-city"], name: "Trem Magnético", text: "O jeito mais rápido de ir de Saffron a Goldenrod.", coins: 80, minutes: 10 },
-  { ends: ["vermilion-city", "olivine-city"], name: "Navio S.S. Aqua", text: "Liga os portos de Vermilion e Olivine.", coins: 60, minutes: 25, ship: { every: 30, docks: { "vermilion-city": [286, 244, -1], "olivine-city": [131, 217, 1] } } },
-  { ends: ["olivine-city", "littleroot-town"], name: "Navio para Hoenn", text: "Cruza o mar entre Olivine e Hoenn. O último trecho é de caminhão de mudança.", coins: 100, minutes: 60, ship: { every: 90, docks: { "olivine-city": [117, 222, -1] } } },
+  { ends: ["vermilion-city", "olivine-city"], name: "Navio S.S. Aqua", text: "Liga os portos de Vermilion e Olivine.", coins: 60, minutes: 25, ship: { every: 30, docks: { "vermilion-city": [289, 248, -1], "olivine-city": [132, 242, 1] } } },
+  { ends: ["olivine-city", "littleroot-town"], name: "Navio para Hoenn", text: "Cruza o mar entre Olivine e Hoenn. O último trecho é de caminhão de mudança.", coins: 100, minutes: 60, ship: { every: 90, docks: { "olivine-city": [116, 242, -1] } } },
 ];
 
 // ---------- stamina e viagem

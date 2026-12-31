@@ -12,9 +12,11 @@ const GITHUB = "https://raw.githubusercontent.com/", FIRERED = `${GITHUB}pret/po
 const SLICES = 4;
 // `sea`: de onde vem o mar aberto; `onePalette`: as rotas de Johto usam os mesmos desenhos com quatro paletas, e aqui vale a da cidade inicial.
 // `split`: quantos blocos e paletas são do conjunto principal. Posições em quadros, contadas do canto do próprio mapa.
+/** O que se mexe: a partir de qual pedaço (8x8) do conjunto, pasta em anim/ e a ordem dos quadros (src/tileset_anims.c de cada projeto). */
+const FRLG_MOVES = [[508, "flower", [0, 1, 2, 3, 4, 3, 2, 1]], [416, "water_current_landwatersedge", [0, 1, 2, 3, 4, 5, 6, 7]], [464, "sandwatersedge", [0, 1, 2, 3, 4, 5, 6, 7]]];
 const REGIONS = {
   kanto: {
-    src: FIRERED, start: "PALLET_TOWN", sea: "ROUTE19", split: { tiles: 640, palettes: 7 },
+    src: FIRERED, moving: ["general", ...FRLG_MOVES], start: "PALLET_TOWN", molds: { rock: [104, 105, 106, 112, 113, 114, 120, 121, 122], sea: [290, 291, 292, 298, 299, 300, 0, 0, 0, 306, 307, 308], pond: [416, 417, 418, 424, 425, 426, 432, 433, 434] }, sea: "ROUTE19", shallow: 299, lake: 425, forest: "ROUTE1", rock: "ROUTE4", wild: { forest: "14 15 20-23 28-31 36-39", grass: "1 8 9 16 17", rock: "113", cliff: "104-109 112 114 115 117 120-125 131-135 139-142 176-179 186 187", shore: "288-292 296-300 304-308", sea: "283 299", deep: "473", shelf: "464-466 472 474 480-482", sand: "268-270 276-278 284-286 293 294 301 302 506-510 514-518 520-522 524-526 528 529 536 537 258-261 211-213 219-221 227-229 475 476 483 484", pond: "416-436" }, split: { tiles: 640, palettes: 7 },
     outdoor: /^(Route\d+(_North|_South)?|(Pallet|Lavender)Town|(Viridian|Pewter|Cerulean|Vermilion|Celadon|Fuchsia)City|SaffronCity(_Connection)?|CinnabarIsland|IndigoPlateau_Exterior)$/,
     ids: { SAFFRON_CITY_CONNECTION: "saffron-city", INDIGO_PLATEAU_EXTERIOR: "indigo-plateau", ROUTE21_NORTH: "route-21" }, merge: { ROUTE21_SOUTH: "ROUTE21_NORTH" },
     cities: { PALLET_TOWN: "Pallet Town", VIRIDIAN_CITY: "Viridian City", PEWTER_CITY: "Pewter City", CERULEAN_CITY: "Cerulean City", VERMILION_CITY: "Vermilion City", LAVENDER_TOWN: "Lavender Town", CELADON_CITY: "Celadon City", SAFFRON_CITY_CONNECTION: "Saffron City", FUCHSIA_CITY: "Fuchsia City", CINNABAR_ISLAND: "Cinnabar Island", INDIGO_PLATEAU_EXTERIOR: "Indigo Plateau" },
@@ -29,7 +31,7 @@ const REGIONS = {
     tunnels: [["DIGLETTS_CAVE", "ROUTE2"], ["ROUTE10", "ROCK_TUNNEL"], ["ROUTE5", "ROUTE6"], ["ROUTE7", "ROUTE8"]], // os dois últimos contornam Saffron por baixo da terra
   },
   johto: {
-    src: `${GITHUB}evilchinesefood/PKMN-World/master/`, start: "NEW_BARK_TOWN", onePalette: true, sea: "ROUTE40", split: { tiles: 640, palettes: 7 },
+    src: `${GITHUB}evilchinesefood/PKMN-World/master/`, moving: ["johto_general", ...FRLG_MOVES], start: "NEW_BARK_TOWN", onePalette: true, molds: { rock: [104, 105, 106, 112, 113, 114, 120, 121, 122], sea: [290, 291, 292, 298, 299, 300, 0, 0, 0, 306, 307, 308], pond: [421, 422, 423, 416, 417, 418, 464, 465, 466] }, drop: ["ROUTE38"], sea: "ROUTE40", shallow: 299, lake: 417, forest: "ROUTE29", rock: "ROUTE45", wild: { forest: "14 15 18-22 26-31 34-41 24 25 48 49 180-182 419 420", grass: "0 1 8-10 16 17 51 95 188 433 434", rock: "113", cliff: "104-109 112 114 115 117 120-125 131-135 139-142 176-179 186 187", shore: "288-292 296-298 300 304-308 43 530 531 545 546 548-550", sea: "283 473 299", deep: "81", sand: "268-270 276-278 284-286 293 294 301 302 258-261 211-213 219-221 227-229 475 476 483 484 513", pond: "416-418 421-423 427 428 435 436 429-432 464-466" }, split: { tiles: 640, palettes: 7 },
     outdoor: /^(NewBarkTown|(Cherrygrove|Violet|Goldenrod|Ecruteak|Olivine|Cianwood|Blackthorn)City|AzaleaTown|Mahoganytown|LakeOfRage|MtSilver_Outside|RuinsOfAlph_Outside|OlivineCity_PortOutside|Route(2[6-9]|3\d|4[0-6])(North)?)$/,
     ids: { MAHOGANYTOWN: "mahogany-town", MT_SILVER_OUTSIDE: "mt-silver", RUINS_OF_ALPH_OUTSIDE: "ruins-of-alph" }, merge: { ROUTE26NORTH: "ROUTE26", OLIVINE_CITY_PORT_OUTSIDE: "OLIVINE_CITY" },
     cities: { NEW_BARK_TOWN: "New Bark Town", CHERRYGROVE_CITY: "Cherrygrove City", VIOLET_CITY: "Violet City", AZALEA_TOWN: "Azalea Town", GOLDENROD_CITY: "Goldenrod City", ECRUTEAK_CITY: "Ecruteak City", OLIVINE_CITY: "Olivine City", CIANWOOD_CITY: "Cianwood City", MAHOGANYTOWN: "Mahogany Town", BLACKTHORN_CITY: "Blackthorn City" },
@@ -46,7 +48,15 @@ const REGIONS = {
     tunnels: [["DARK_CAVE", "ROUTE45"], ["UNION_CAVE", "ROUTE33"], ["ROUTE36", "RUINS_OF_ALPH_OUTSIDE"]], // o último é um portão
   },
   hoenn: {
-    src: `${GITHUB}pret/pokeemerald/master/`, start: "LITTLEROOT_TOWN", sea: "ROUTE105", islands: ["DEWFORD_TOWN"], split: { tiles: 512, palettes: 6 },
+    src: `${GITHUB}pret/pokeemerald/master/`, start: "LITTLEROOT_TOWN",
+    moving: ["general", [508, "flower", [0, 1, 0, 2, 0, 1, 0, 2]], [432, "water", [0, 1, 2, 3, 4, 5, 6, 7]], [464, "sand_water_edge", [0, 1, 2, 3, 4, 5, 6, 0]], [480, "land_water_edge", [0, 1, 2, 3, 0, 1, 2, 3]], [496, "waterfall", [0, 1, 2, 3, 0, 1, 2, 3]]],
+    molds: { rock: [104, 105, 106, 112, 113, 114, 120, 121, 122], cream: [568, 569, 570, 576, 577, 578, 584, 585, 586], sea: [392, 393, 394, 400, 368, 402, 0, 0, 0, 211, 211, 211], pond: [200, 201, 202, 208, 209, 210, 216, 217, 218] },
+    // Montanhas de outra cor: de que mapa vêm as peças e quais são os blocos lisos.
+    hills: { cream: { from: "ROUTE114", flat: [577, 563, 564, 553, 572, 545], also: "552-554 568-589 603 604 611-613 824-828 834 840 841 848 849" } },
+    // Encosta comum que pega a cor da vizinha e volta ao normal em `reach` quadros.
+    tints: { LAVARIDGE_TOWN: { tint: 625, reach: 14 }, ROUTE114: { tint: 577, reach: 2 } },
+    ash: ["FALLARBOR_TOWN", "ROUTE113", "ROUTE114"],
+    sea: "ROUTE105", shallow: 368, lake: 209, forest: "ROUTE101", rock: "ROUTE111", wild: { forest: "14 15 22 23 30 31 38 39 46 47 54 55 198 199 206 29 37 45 53 403 468-471 476-479 484-487 492 493 498-501 508 509 462 463 494-497", grass: "1 2 246", rock: "113 180 190 191 215 219 220 223", cliff: "104-109 112 114-118 120-125 131-135 139-143 147-150 155 156 181-183 213 214 221 222 211 212 227 228 238 239 254 255 262 263 270 271 278 279 136-138", shore: "384 385 392-394 400 402 376 377 408 410 44 60", sea: "409 369", deep: "368", sand: "280-282 288-290 296-298 283-285 291-293 299-301 325 326 389 390 397 398 405-407 413-415 421-423 411 412 419 420 429-431 437 439 445-447 370-374 358 359 375 378-383 386 388 391 399 350 351 366 367", pond: "176-178 184 186 192 194-196 200-204 208-210 216-218" }, islands: ["DEWFORD_TOWN"], split: { tiles: 512, palettes: 6 },
     outdoor: /^(Route1[0-3]\d|(Littleroot|Oldale|Dewford|Lavaridge|Fallarbor|Verdanturf|Pacifidlog)Town|(Petalburg|Slateport|Mauville|Rustboro|Fortree|Lilycove|Mossdeep|Sootopolis|EverGrande)City)$/,
     ids: {}, merge: {}, inset: { SOOTOPOLIS_CITY: ["ROUTE126", 10, 10] }, // a cidade fica dentro da cratera da Rota 126
     cities: { LITTLEROOT_TOWN: "Littleroot Town", OLDALE_TOWN: "Oldale Town", PETALBURG_CITY: "Petalburg City", RUSTBORO_CITY: "Rustboro City", DEWFORD_TOWN: "Dewford Town", SLATEPORT_CITY: "Slateport City", MAUVILLE_CITY: "Mauville City", VERDANTURF_TOWN: "Verdanturf Town", FALLARBOR_TOWN: "Fallarbor Town", LAVARIDGE_TOWN: "Lavaridge Town", FORTREE_CITY: "Fortree City", LILYCOVE_CITY: "Lilycove City", MOSSDEEP_CITY: "Mossdeep City", SOOTOPOLIS_CITY: "Sootopolis City", PACIFIDLOG_TOWN: "Pacifidlog Town", EVER_GRANDE_CITY: "Ever Grande City" },
@@ -140,7 +150,7 @@ async function open(src, split) {
   return async (name) => {
     const map = await json(`data/maps/${name}/map.json`, src), layout = layouts.find((item) => item.id === map.layout);
     const [blocks, border, primary, secondary] = await Promise.all([get(layout.blockdata_filepath, src).then(words), get(layout.border_filepath, src).then(words), tileset(layout.primary_tileset), tileset(layout.secondary_tileset)]);
-    return { ...map, split, w: layout.width, h: layout.height, blocks, border, primary, secondary };
+    return { ...map, split, extra: layout.secondary_tileset, w: layout.width, h: layout.height, blocks, border, primary, secondary };
   };
 }
 
@@ -194,24 +204,30 @@ for (const [id, map] of layers) for (let y = 0; y < map.h; y++) for (let x = 0; 
 }
 
 // ---------- o que fica entre os mapas
-// Nada é inventado: em volta de cada mapa aparece a borda que o próprio jogo repete ali, e dali em diante há nuvens.
-// Onde a borda não continua o desenho do mapa (penhasco, prédio, rio), a nuvem já cobre o corte. O mar aberto segue mar.
+// O vazio é preenchido só com peças de paisagem da própria região, e a regra é uma: dois quadros só ficam lado a lado se algum mapa do jogo os põe juntos assim.
+// Cada lugar começa com a borda que o jogo repete em volta do mapa mais próximo (mata, montanha ou mar). Onde isso não encaixa, `settle` acha as peças de
+// transição (encosta, margem, beira da mata) de menor custo, linha por linha e coluna por coluna.
 const painted = new Map();
-const colorOf = (map, id) => { // cor média do bloco já montado (a camada de cima cobre a de baixo)
+const colorOf = (map, id) => { // cor média do bloco já montado
   const key = `${map.id}:${id}`;
-  if (painted.has(key)) return painted.get(key);
-  const { tiles: T, palettes: P } = map.split, set = id < T ? map.primary : map.secondary, shown = [];
-  for (let part = 0; part < 8; part++) {
-    const entry = set.metatiles[(id < T ? id : id - T) * 8 + part], tile = entry & 1023, palette = entry >> 12;
-    const sheet = (tile < T ? map.primary : map.secondary).tiles, index = tile < T ? tile : tile - T, columns = sheet.width / 8;
-    for (let i = 0; i < 64; i++) { const color = sheet.pixels[(Math.floor(index / columns) * 8 + (i >> 3)) * sheet.width + (index % columns) * 8 + (i & 7)]; if (color) shown[(part & 3) * 64 + i] = (palette < P ? map.primary : map.secondary).palettes[palette][color]; }
-  }
-  const color = shown.reduce((sum, item) => sum.map((value, k) => value + item[k] / 256), [0, 0, 0]);
-  painted.set(key, color);
-  return color;
+  if (!painted.has(key)) { const pixels = drawBlock(map, id), sum = [0, 0, 0]; for (let i = 0; i < 768; i++) sum[i % 3] += pixels[i] / 256; painted.set(key, sum); }
+  return painted.get(key);
 };
+/** Um bloco de 16x16 pronto, em RGB. */
+function drawBlock(map, id, tint) {
+  const { tiles: T, palettes: P } = map.split, set = id < T ? map.primary : map.secondary, base = (id < T ? id : id - T) * 8, out = new Uint8Array(768);
+  for (let part = 0; part < 8; part++) {
+    const entry = set.metatiles[base + part] ?? 0, tile = entry & 1023, palette = entry >> 12, color0 = tint?.[palette] ?? palette;
+    const sheet = (tile < T ? map.primary : map.secondary).tiles, index = tile < T ? tile : tile - T;
+    const colors = (color0 < P ? map.primary : map.secondary).palettes[color0], columns = sheet.width / 8, tx = (index % columns) * 8, ty = Math.floor(index / columns) * 8;
+    for (let v = 0; v < 8; v++) for (let u = 0; u < 8; u++) {
+      const color = sheet.pixels[(ty + (entry & 2048 ? 7 - v : v)) * sheet.width + tx + (entry & 1024 ? 7 - u : u)] ?? 0;
+      if (color) out.set(colors?.[color] ?? [255, 0, 255], ((((part >> 1) & 1) * 8 + v) * 16 + (part & 1) * 8 + u) * 3);
+    }
+  }
+  return out;
+}
 const isWater = (map, id) => { const [r, g, b] = colorOf(map, id); return b > 110 && b > r + 45 && b > g + 18; };
-const isTree = ([r, g, b]) => g > r - 8 && b < g * 0.7 && r + g + b < 500;
 const blockAt = (cell) => { const map = maps[owner[cell]]; return [map, map.blocks[(((cell / W) | 0) - map.y) * map.w + (cell % W) - map.x] & 1023]; };
 const borderAt = (map, cell) => map.border[((((cell / W) | 0) - map.y) % 2 + 2) % 2 * 2 + ((cell % W - map.x) % 2 + 2) % 2] & 1023;
 const around = (cell, size = 1) => { const x = cell % W, y = (cell / W) | 0, list = []; for (let v = Math.max(0, y - size); v <= Math.min(H - 1, y + size); v++) for (let u = Math.max(0, x - size); u <= Math.min(W - 1, x + size); u++) if (u !== x || v !== y) list.push(v * W + u); return list; };
@@ -222,40 +238,190 @@ function nearest(seeds) {
   for (const cell of line) for (const next of around(cell)) { const seed = from[cell], size = Math.hypot(next % W - seed % W, ((next / W) | 0) - ((seed / W) | 0)); if (size < far[next] - 1e-6) { far[next] = size; from[next] = seed; line.push(next); } }
   return { from, far };
 }
+const next = (cell, step) => { const to = cell + step; return to < 0 || to >= W * H || (Math.abs(step) === 1 && ((to / W) | 0) !== ((cell / W) | 0)) ? -1 : to; };
 const all = Array.from({ length: W * H }, (_, cell) => cell), rim = new Set(all.filter((cell) => owner[cell] !== null && around(cell).some((next) => owner[next] === null)));
 /** Junta os quadros vizinhos de um conjunto em grupos. */
 function groupsOf(cells) { const left = new Set(cells), found = []; for (const seed of left) { left.delete(seed); const run = [seed]; for (const cell of run) for (const next of around(cell)) if (left.delete(next)) run.push(next); found.push(run); } return found; }
 const coast = new Set(groupsOf([...rim].filter((cell) => isWater(...blockAt(cell)))).filter((run) => run.length >= 12).flat()); // rio e lagoa não viram mar
-// Ilha, ou trecho curto de terra no meio da costa: em volta é mar, e só o corte ganha umas nuvens.
+// Ilha, ou trecho curto de terra no meio da costa: em volta é mar.
 const isle = new Set(groupsOf([...rim].filter((cell) => !coast.has(cell))).flatMap((run) => (run.length < 30 && run.some((cell) => around(cell, 2).some((next) => coast.has(next))) ? run : run.filter((cell) => { const [map] = blockAt(cell); return REGION.islands?.includes(owner[cell]) || isWater(map, borderAt(map, cell)); }))));
-const { from: closest, far: away } = nearest(rim), voids = all.filter((cell) => owner[cell] === null), ocean = new Set(voids.filter((cell) => coast.has(closest[cell]) || isle.has(closest[cell])));
-for (const run of groupsOf(ocean)) if (run.length < 400 || !run.some((cell) => coast.has(closest[cell]))) for (const cell of run) ocean.delete(cell);
-/** A borda do jogo continua o desenho deste quadro? */
-const follows = (cell) => { const [map, id] = blockAt(cell), back = borderAt(map, cell), a = colorOf(map, id), b = colorOf(map, back); return id === back || (isTree(a) && isTree(b)); };
-const torn = new Set([...rim].filter((cell) => !coast.has(cell) && !follows(cell)));
-const ragged = nearest(torn).far, land = nearest(voids.filter((cell) => !ocean.has(cell)));
-const offshore = nearest(ocean).far;
-const cover = Float32Array.from(all, (cell) => { // acima de zero há nuvem
-  const mine = owner[cell] !== null, seed = !mine && !ocean.has(cell) ? cell : land.from[cell], start = seed < 0 ? 0 : ragged[closest[seed]] < 3 ? -0.2 : 3.5;
-  const bank = seed < 0 ? -99 : seed === cell ? Math.min(away[cell] - start, offshore[cell] - 2) : -land.far[cell] - (mine ? Math.max(0, start) : 0);
-  return Math.max(bank, mine ? 0.3 - ragged[cell] : 3.4 - ragged[cell]);
-});
+const { from: closest, far: away } = nearest(rim), voids = all.filter((cell) => owner[cell] === null);
 const hash = (x, y, seed) => { let n = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 1274126177); n = Math.imul(n ^ (n >>> 13), 1103515245); return ((n ^ (n >>> 16)) >>> 0) / 4294967295; };
-const inside = (value, size) => Math.min(size - 1, Math.max(0, value));
-/** Altura dos gomos da nuvem num ponto, de 0 a 1: o mais alto entre os gomos vizinhos. */
-const puff = (x, y, size, seed) => { const gx = Math.floor(x / size), gy = Math.floor(y / size); let top = 0; for (let v = gy - 1; v <= gy + 1; v++) for (let u = gx - 1; u <= gx + 1; u++) top = Math.max(top, 1 - Math.hypot(x / size - u - hash(u, v, seed), y / size - v - hash(u, v, seed + 1)) / (0.75 + hash(u, v, seed + 2) * 0.5)); return top; };
+/** Ruído suave de 0 a 1, com manchas de `size` quadros. */
 const soft = (x, y, size, seed) => { const gx = x / size, gy = y / size, x0 = Math.floor(gx), y0 = Math.floor(gy), ease = (t) => t * t * (3 - 2 * t), u = ease(gx - x0), v = ease(gy - y0); return (hash(x0, y0, seed) * (1 - u) + hash(x0 + 1, y0, seed) * u) * (1 - v) + (hash(x0, y0 + 1, seed) * (1 - u) + hash(x0 + 1, y0 + 1, seed) * u) * v; };
-const DOT = 4, CLOUDW = W * 16 / DOT, CLOUDH = H * 16 / DOT, CLOUD = [[192, 208, 230], [200, 215, 234], [208, 222, 239], [226, 235, 247]];
-/** Tom da nuvem em cada ponto de 4 pixels: 0 é céu aberto. */
-const clouds = new Uint8Array(CLOUDW * CLOUDH);
-for (let y = 0; y < CLOUDH && !ONLY_PATHS; y++) for (let x = 0; x < CLOUDW; x++) {
-  const tx = x * DOT / 16, ty = y * DOT / 16, gx = tx - 0.5, gy = ty - 0.5, x0 = Math.floor(gx), y0 = Math.floor(gy), u = gx - x0, v = gy - y0, at = (dx, dy) => cover[inside(y0 + dy, H) * W + inside(x0 + dx, W)];
-  const base = (at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v;
-  if (base < -7) continue;
-  // Perto dos mapas a beirada é recortada por gomos grandes e pequenos; por cima do desenho ela só avança um pouco.
-  const small = puff(tx, ty, 3, 1), big = puff(tx, ty, 8, 11), on = owner[inside(Math.floor(ty), H) * W + inside(Math.floor(tx), W)] !== null;
-  const height = base + (small - 0.5) * 2 + (big - 0.5) * (on ? 3 : 6);
-  if (height > 0) clouds[y * CLOUDW + x] = height < 0.4 ? 2 : height < 1.2 ? 4 : 1 + Math.min(3, Math.floor(1.1 + (soft(tx, ty, 26, 31) + soft(tx, ty, 9, 41) * 0.5) * 1.7)); // beirada clara, miolo com sombras largas
+// Longe dos mapas as divisas ondulam, para não virarem uma reta.
+{ const plain = closest.slice(); for (const cell of voids) { const x = cell % W, y = (cell / W) | 0, pull = Math.min(9, away[cell] - 3) * 1.6, to = (v, size) => Math.min(size - 1, Math.max(0, Math.round(v))); if (pull > 0) closest[cell] = plain[to(y + ((soft(x, y, 13, 5) - 0.5) + (soft(x, y, 5, 6) - 0.5) * 0.6) * pull, H) * W + to(x + ((soft(x, y, 13, 7) - 0.5) + (soft(x, y, 5, 8) - 0.5) * 0.6) * pull, W)]; } }
+const ocean = new Set(voids.filter((cell) => coast.has(closest[cell]) || isle.has(closest[cell])));
+for (const run of groupsOf(ocean)) if (run.length < 400 || !run.some((cell) => coast.has(closest[cell]))) for (const cell of run) ocean.delete(cell);
+
+const HOME = maps[REGION.start], DEEP = maps[REGION.sea], SPLIT = REGION.split.tiles, WILD = REGION.wild;
+/** Peças: as de paisagem do conjunto principal e as do conjunto extra de quem tem borda própria (cinzas, terra vermelha). */
+const pieces = [], pieceOf = new Map(), nameOf = (map, id) => (id < SPLIT ? id : `${map.extra}:${id}`);
+const piece = (map, id, kind) => { const name = nameOf(map, id); if (!pieceOf.has(name)) { pieceOf.set(name, pieces.length); pieces.push({ name, map: id < SPLIT ? HOME : map, id, kind, wild: false }); } const index = pieceOf.get(name); if (kind) Object.assign(pieces[index], { kind, wild: true }); return index; };
+for (const [kind, text] of Object.entries(WILD)) for (const part of text.split(" ")) { const [a, b = a] = part.split("-").map(Number); for (let id = a; id <= b; id++) piece(HOME, id, kind); }
+// Montanhas de outra cor.
+const hillOf = new Map(); // bloco liso -> cor da montanha
+for (const [name, { from, flat, also }] of Object.entries(REGION.hills ?? {})) {
+  const map = maps[from], own = `${map.extra}:`;
+  for (const part of also.split(" ")) { const [a, b = a] = part.split("-").map(Number); for (let id = a; id <= b; id++) if (!flat.includes(id)) piece(map, id, "cliff"); }
+  for (const id of flat) { piece(map, id, "rock"); pieces[pieceOf.get(own + id)].hill = name; hillOf.set(pieceOf.get(own + id), name); }
+}
+for (const part of WILD.rock.split(" ")) hillOf.set(pieceOf.get(Number(part)), "rock");
+const moldPiece = (kind, slot) => { const id = REGION.molds[kind]?.[slot], hill = REGION.hills?.[kind]; return !id ? -1 : pieceOf.get(hill ? `${maps[hill.from].extra}:${id}` : id); };
+// Quantas vezes o jogo põe cada par lado a lado (0) ou um sobre o outro (1).
+const together = [new Map(), new Map()], count = (a, b, way, times = 1) => { const key = a * 4096 + b; together[way].set(key, (together[way].get(key) ?? 0) + times); };
+for (const map of Object.values(maps)) {
+  const at = (x, y) => piece(map, map.blocks[y * map.w + x] & 1023);
+  for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) { if (x + 1 < map.w) count(at(x, y), at(x + 1, y), 0); if (y + 1 < map.h) count(at(x, y), at(x, y + 1), 1); }
+  const edge = (x, y) => piece(map, map.border[(y & 1) * 2 + (x & 1)] & 1023);
+  for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) { count(edge(x, y), edge(x + 1, y), 0, 9); count(edge(x, y), edge(x, y + 1), 1, 9); }
+}
+// Borda fora do conjunto principal: entram também as peças que o jogo encosta nela.
+for (const map of Object.values(maps)) for (const block of map.border) if ((block & 1023) >= SPLIT) {
+  const own = piece(map, block & 1023, "own");
+  for (const way of [0, 1]) for (const [key, times] of together[way]) { const a = Math.floor(key / 4096), b = key % 4096, other = a === own ? b : b === own ? a : -1; if (other >= 0 && times > 2 && String(pieces[other].name).includes(":") && !pieces[other].wild) Object.assign(pieces[other], { kind: "side", wild: true }); }
+}
+const wild = pieces.flatMap((item, index) => (item.wild ? [index] : [])), K = wild.length, seat = new Map(wild.map((index, k) => [index, k]));
+const looks = pieces.map(({ map, id, tint }) => drawBlock(map, id, tint));
+// Peças iguais às comuns, só que de outra cor, encaixam como elas.
+const twin = pieces.map((_, index) => index), tinted = {};
+for (const [id, { tint }] of Object.entries(REGION.tints ?? {})) {
+  const map = maps[id], paletteOf = (block) => (block < SPLIT ? map.primary.metatiles[block * 8] : map.secondary.metatiles[(block - SPLIT) * 8]) >> 12, swap = { [paletteOf(113)]: paletteOf(tint) };
+  const common = wild.filter((index) => ["rock", "cliff"].includes(pieces[index].kind) && pieces[index].map === HOME && pieces[index].id < SPLIT);
+  tinted[map.extra] = new Map(common.map((index) => [index, drawBlock(map, pieces[index].id, swap)]));
+  for (const [index, { name }] of pieces.entries()) if (String(name).startsWith(`${map.extra}:`)) {
+    let low = 9, best = name === `${map.extra}:${tint}` ? pieceOf.get(113) : index; // o bloco liso pode variar no salpicado
+    for (const [other, look] of tinted[map.extra]) { let sum = 0; for (let i = 0; i < 768; i++) sum += Math.abs(look[i] - looks[index][i]); if (sum / 768 < low) { low = sum / 768; best = other; } }
+    twin[index] = best;
+    if (best !== index && hillOf.has(best) && !hillOf.has(index)) hillOf.set(index, hillOf.get(best));
+  }
+  if (process.env.DEBUG) console.log(id, "gêmeas:", twin.flatMap((other, index) => other !== index ? [`${pieces[index].id}=${pieces[other].id}`] : []).join(" "));
+}
+const clash = (a, b, way) => { // diferença entre as beiradas que se tocam, de 0 a 1
+  let sum = 0;
+  for (let i = 0; i < 16; i++) { const p = (way ? 240 + i : i * 16 + 15) * 3, q = (way ? i : i * 16) * 3; for (let k = 0; k < 3; k++) sum += Math.abs(looks[a][p + k] - looks[b][q + k]); }
+  return Math.min(1, sum / 48 / 90);
+};
+const memo = [new Map(), new Map()];
+const pairCost = (a, b, way) => { const key = a * 4096 + b, known = memo[way].get(key); if (known !== undefined) return known; const times = Math.max(together[way].get(key) ?? 0, together[way].get(twin[a] * 4096 + twin[b]) ?? 0), gap = times > 2 ? 0 : clash(a, b, way), value = times > 2 ? 0 : times ? 0.5 + gap * 2 : gap < 0.07 ? 0.6 : 3 + gap * 5; memo[way].set(key, value); return value; };
+const table = [0, 1].map((way) => Float32Array.from({ length: K * K }, (_, i) => pairCost(wild[(i / K) | 0], wild[i % K], way)));
+const good = table.map((costs) => wild.map((_, k) => wild.flatMap((_, q) => (costs[q * K + k] < 3 ? [q] : []))));
+
+// O que cada lugar do vazio quer ser.
+const kindOf = (map) => { const index = piece(map, map.border[0] & 1023); return hillOf.get(index) ?? pieces[index].kind; };
+const goal = new Array(W * H).fill(null), grid = new Int32Array(W * H).fill(-1);
+for (const cell of all) if (owner[cell] !== null) grid[cell] = piece(...blockAt(cell));
+{
+  const bulk = (cell) => { const kind = kindOf(maps[owner[closest[cell]]]); return kind === "own" && !REGION.drop?.includes(owner[closest[cell]]) && (!REGION.ash || REGION.ash.includes(owner[closest[cell]]) || pieces[grid[closest[cell]]].kind === "own") && away[cell] < (REGION.ash ? 9 : 5) + soft(cell % W, (cell / W) | 0, 9, 71) * 12 ? owner[closest[cell]] : kind === "forest" || kind === "rock" ? kind : REGION.hills?.[kind] ? (away[cell] < 4 + soft(cell % W, (cell / W) | 0, 7, 72) * 9 ? kind : "rock") : REGION.beyond?.[owner[closest[cell]]] ?? "forest"; };
+  for (const cell of voids) goal[cell] = ocean.has(cell) ? "deep" : bulk(cell);
+  // Rocha e água que chegam à beira do mapa continuam um pouco para fora e só então terminam, com encosta ou margem.
+  const { from: touch, far } = nearest(rim), extend = new Map();
+  for (const cell of rim) { const map = maps[owner[cell]], wet = isWater(...blockAt(cell)), hill = hillOf.get(grid[cell]), kind = pieces[grid[cell]].kind; if (!(owner[cell] in (REGION.inset ?? {})) && (hill || (wet && !coast.has(cell) && !isWater(map, borderAt(map, cell))))) extend.set(cell, hill ?? (kind === "pond" ? "pond" : "sea")); }
+  const grown = new Set();
+  for (const cell of voids) if ((goal[cell] !== "deep" || hillOf.has(grid[touch[cell]])) && extend.has(touch[cell]) && far[cell] < 2.6 + soft(cell % W, (cell / W) | 0, 6, 73) * 6) { goal[cell] = extend.get(touch[cell]); if (far[cell] < 3) grown.add(cell); }
+  for (let round = 0; round < 6; round++) { // tira pontas e ilhotas de um tipo só
+    const before = goal.slice();
+    for (const cell of voids) if (away[cell] > 3 && !grown.has(cell)) { const votes = {}; for (const next of [cell, ...around(cell, 2)]) if (before[next]) votes[before[next]] = (votes[before[next]] ?? 0) + 1; goal[cell] = Object.entries(votes).sort((a, b) => b[1] - a[1])[0][0]; }
+  }
+  // Uma serra separa as cinzas do resto.
+  if (REGION.ash) { const before = goal.slice(); for (const cell of voids) if (REGION.ash.includes(before[cell]) && around(cell, 4).some((other) => before[other] && !REGION.ash.includes(before[other]))) goal[cell] = "rock"; }
+  // Árvore na beira do mapa com mar acima: sobra uma faixa de terra, para a copa não ficar cortada.
+  for (const cell of voids) if (goal[cell] === "deep" && [1, 2].some((n) => { const below = cell + n * W; return below < W * H && owner[below] !== null && rim.has(below) && pieces[grid[below]].kind === "forest"; })) goal[cell] = "grass";
+  // As árvores ocupam 2x2 quadros: as divisas andam no mesmo passo, para nenhuma ficar pela metade.
+  { const before = goal.slice(); for (const cell of voids) { const map = maps[owner[closest[cell]]], x = cell % W, y = (cell / W) | 0, first = (y - (((y - map.y) % 2 + 2) % 2)) * W + x - (((x - map.x) % 2 + 2) % 2); if (away[cell] > 2 && before[first]) goal[cell] = before[first]; } }
+  // Uma faixa de grama entre a copa da primeira fileira de árvores e o que vier acima dela.
+  { const before = goal.slice(); for (const cell of voids) if (before[cell] === "forest" && [W, 2 * W].some((up) => cell >= up && before[cell - up] && before[cell - up] !== "forest")) goal[cell] = "grass"; }
+  // Mar raso junto da terra; clareiras e lagoas no meio da mata.
+  const edge = nearest(voids.filter((cell) => goal[cell] !== "forest")).far, dry = nearest([...voids.filter((cell) => goal[cell] !== "deep"), ...[...rim].filter((cell) => !isWater(...blockAt(cell)) || pieces[grid[cell]].kind === "sea")]).far;
+  for (const cell of voids) {
+    const x = cell % W, y = (cell / W) | 0;
+    if (goal[cell] === "deep") { if (REGION.shallow !== borderAt(DEEP, cell) && dry[cell] < 2.5 + soft(x, y, 7, 21) * 4) goal[cell] = "sea"; continue; }
+    if (goal[cell] !== "forest" || away[cell] < 5 || edge[cell] < 5) continue;
+    const open = soft(x, y, 11, 31) + soft(x, y, 4, 32) * 0.25;
+    if (open > 0.93) goal[cell] = open > 1.03 ? "pond" : "grass";
+  }
+  const group = (cell) => (owner[cell] !== null ? null : REGION.molds[goal[cell]] ? (hillLike(goal[cell]) ? "hill" : "water") : goal[cell] === "deep" ? "water" : "land"), hillLike = (name) => name === "rock" || Boolean(REGION.hills?.[name]);
+  /** Peça do molde conforme os lados em que o terreno termina. */
+  const cut = (cell, kind) => { const mine = group(cell), end = (step) => { const to = next(cell, step); return to >= 0 && group(to) !== null && group(to) !== mine; }, up = end(-W), down = end(W), left = end(-1), right = end(1); return (up ? 0 : down ? 6 : 3) + (left ? 0 : right ? 2 : 1); };
+  const model = { forest: maps[REGION.forest], rock: maps[REGION.rock], deep: DEEP }, plain = { grass: 1, sea: REGION.shallow, pond: REGION.lake };
+  for (const cell of voids) { const near = maps[owner[closest[cell]]], map = kindOf(near) === goal[cell] || owner[closest[cell]] === goal[cell] ? near : model[goal[cell]] ?? maps[goal[cell]]; grid[cell] = plain[goal[cell]] !== undefined ? piece(HOME, plain[goal[cell]]) : moldPiece(goal[cell], 4) >= 0 && goal[cell] !== "rock" ? moldPiece(goal[cell], 4) : piece(map, borderAt(map, cell)); }
+  for (const cell of voids) {
+    const mine = group(cell), above = cell - W;
+    if (REGION.molds[goal[cell]]) { const slot = cut(cell, goal[cell]), index = slot === 4 ? -1 : moldPiece(goal[cell], slot); if (index >= 0) grid[cell] = index; }
+    else if (mine === "land" && above >= 0 && group(above) === "water" && goal[above] !== "pond" && REGION.molds.sea[9]) grid[cell] = moldPiece("sea", 10);
+  }
+}
+const OWN = { deep: { deep: 0, shelf: 0.4, sea: 0.6, shore: 1, sand: 1.3, grass: 2, forest: 3, cliff: 1.6, rock: 3 }, forest: { forest: 0, grass: 0.9, cliff: 1.1, shore: 1.4, rock: 2.2, sand: 1.8, sea: 2.2, pond: 1.6, deep: 3 }, grass: { grass: 0, forest: 0.8, cliff: 1.4, rock: 2.5, pond: 1, shore: 1.5 }, pond: { pond: 0, grass: 0.9, forest: 1.5 }, sea: { sea: 0, deep: 0.9, shelf: 0.5, shore: 0.6, sand: 1.3, grass: 1.6, cliff: 1.4 }, rock: { rock: 0, cliff: 0.7, grass: 1.3, forest: 2, shore: 1.6, sand: 6, sea: 2.4, pond: 1.8, deep: 3 } };
+const wish = {}, want = (cell) => { const name = goal[cell]; return (wish[name] ??= Float32Array.from(wild, (index) => { const { kind, map, hill } = pieces[index], tall = name === "rock" || REGION.hills?.[name], base = OWN[tall ? "rock" : name] ?? OWN.forest; if (tall) return (base[kind] ?? 2.5) + (kind === "rock" && (hill ?? "rock") !== name ? 1.2 : 0); return kind === "own" ? (OWN[name] || map.extra !== maps[name].extra ? 2.5 : 0) : kind === "side" ? (OWN[name] ? 2.6 : 1.4) : (base[kind] ?? 2.5) + (OWN[name] ? 0 : 0.6); })); };
+// Na beirada de um mapa, o que é parede e paisagem também pode ceder, mas custa.
+const bendable = (cell) => owner[cell] !== null && solid[cell] === 1 && !(owner[cell] in (REGION.inset ?? {})) && seat.has(grid[cell]);
+const original = grid.slice();
+const free = new Uint8Array(W * H);
+for (const cell of voids) free[cell] = 1;
+const sides = [[1, 0], [-1, 0], [W, 1], [-W, 1]];
+const costAt = (cell, step, way) => { const to = next(cell, step); return to < 0 ? 0 : step > 0 ? pairCost(grid[cell], grid[to], way) : pairCost(grid[to], grid[cell], way); };
+const broken = () => all.filter((cell) => (owner[cell] === null || rimWide[cell]) && sides.some(([step, way]) => costAt(cell, step, way) >= 3));
+const rimWide = new Uint8Array(W * H);
+for (const cell of all) if (owner[cell] !== null && around(cell, 2).some((other) => owner[other] !== owner[cell])) { rimWide[cell] = 1; if (bendable(cell)) free[cell] = 2; }
+/** Custo de cada peça ao lado de um vizinho parado: `after` diz se a peça vem depois dele. */
+const rows = new Map(), beside = (fixed, way, after) => { const key = fixed * 4 + way * 2 + Number(after); if (!rows.has(key)) rows.set(key, Float32Array.from(wild, (p) => (after ? pairCost(fixed, p, way) : pairCost(p, fixed, way)))); return rows.get(key); };
+const NONE = new Float32Array(K);
+/** Melhor sequência de peças para uma fileira de quadros vizinhos, com o resto parado. */
+function settle(run, step, way) {
+  const cross = step === 1 ? W : 1, side = 1 - way, n = run.length, best = new Float32Array(n * K), back = new Int16Array(n * K);
+  for (let i = 0, floor = 0; i < n; i++) {
+    if (i) { floor = Infinity; for (let q = 0; q < K; q++) floor = Math.min(floor, best[(i - 1) * K + q]); }
+    const cell = run[i], a = next(cell, -cross), b = next(cell, cross), first = i ? -1 : next(cell, -step), last = i === n - 1 ? next(cell, step) : -1, mine = free[cell] === 1 ? want(cell) : null;
+    const A = a < 0 ? NONE : beside(grid[a], side, true), B = b < 0 ? NONE : beside(grid[b], side, false), C = first < 0 ? NONE : beside(grid[first], way, true), D = last < 0 ? NONE : beside(grid[last], way, false);
+    for (let k = 0; k < K; k++) {
+      const p = wild[k];
+      let cost = (mine ? mine[k] : p === original[cell] ? 0 : 1.8) + (p === grid[cell] ? 0 : 0.01) + A[k] + B[k] + C[k] + D[k];
+      if (i) { // primeiro só os pares que o jogo usa; os outros custam 3 ou mais e raramente ganham
+        let low = Infinity, from = 0;
+        for (const q of good[way][k]) { const total = best[(i - 1) * K + q] + table[way][q * K + k]; if (total < low) { low = total; from = q; } }
+        if (low > floor + 3) for (let q = 0; q < K; q++) { const total = best[(i - 1) * K + q] + table[way][q * K + k]; if (total < low) { low = total; from = q; } }
+        cost += low; back[i * K + k] = from;
+      }
+      best[i * K + k] = cost;
+    }
+  }
+  let k = 0;
+  for (let q = 1; q < K; q++) if (best[(n - 1) * K + q] < best[(n - 1) * K + k]) k = q;
+  for (let i = n - 1; i >= 0; i--) { grid[run[i]] = wild[k]; k = back[i * K + k]; }
+}
+const tries = new Uint8Array(W * H);
+if (!ONLY_PATHS) for (let round = 0, bad = broken(), before = Infinity; round < 14 && bad.length && (round < 5 || bad.length < before * 0.995); round++, before = bad.length, bad = broken()) {
+  if (process.env.DEBUG) console.log(WHAT, "rodada", round, "emendas", bad.length, Math.round(performance.now() / 1000) + "s");
+  const busy = new Uint8Array(W * H), reach = 2 + round % 4;
+  for (const cell of bad) if (tries[cell]++ < 5) for (const other of [cell, ...around(cell, reach)]) if (free[other]) busy[other] = 1;
+  for (const [step, way] of round % 2 ? [[W, 1], [1, 0]] : [[1, 0], [W, 1]]) for (let i = 0; i < (step === 1 ? H : W); i++) {
+    let run = [];
+    for (let j = 0; j <= (step === 1 ? W : H); j++) { const cell = step === 1 ? i * W + j : j * W + i, on = j < (step === 1 ? W : H) && busy[cell]; if (on) run.push(cell); else if (run.length) { settle(run, step, way); run = []; } }
+  }
+}
+const left = broken();
+if (process.env.DEBUG) console.log(WHAT, K, "peças; sobraram", left.length);
+// Só a montanha que continua a de outra cor usa as peças dela; no resto valem as comuns, tingidas no desenho.
+for (const cell of all) if (owner[cell] === null ? goal[cell] !== "cream" : grid[cell] !== original[cell]) grid[cell] = twin[grid[cell]];
+// Fiapo de água rasa com mar fundo dos dois lados: vira fundo também.
+{ const kind = (cell) => (cell < 0 ? "" : pieces[grid[cell]].kind); for (const cell of all) if ((owner[cell] === null || rimWide[cell]) && kind(cell) === "sea" && [1, W].some((step) => kind(next(cell, step)) === "deep" && kind(next(cell, -step)) === "deep")) grid[cell] = piece(DEEP, borderAt(DEEP, cell)); }
+// Elevações sobre a montanha: retângulos de encosta em volta de um topo, um degrau acima do outro.
+if (!ONLY_PATHS) {
+  const flat = pieceOf.get(113), taken = new Uint8Array(W * H), fits = (x, y, w, h) => { for (let v = y - 1; v <= y + h; v++) for (let u = x - 1; u <= x + w; u++) if (u < 0 || v < 0 || u >= W || v >= H || grid[v * W + u] !== flat || owner[v * W + u] !== null || taken[v * W + u]) return false; return true; };
+  const raise = (x, y, w, h) => { for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) grid[(y + v) * W + x + u] = pieceOf.get([[107, 108, 109], [115, 113, 117], [123, 124, 125]][v ? v === h - 1 ? 2 : 1 : 0][u ? u === w - 1 ? 2 : 1 : 0]); for (let v = -1; v <= h; v++) for (let u = -1; u <= w; u++) taken[(y + v) * W + x + u] = 1; };
+  for (let i = 0; i < W * H / 12; i++) {
+    const x = Math.floor(hash(i, 1, 51) * W), y = Math.floor(hash(i, 2, 51) * H), size = Math.max(0, 1 - i / (W * H / 24)), w = 4 + Math.floor(hash(i, 3, 51) * (5 + size * 14)), h = 4 + Math.floor(hash(i, 4, 51) * (3 + size * 8));
+    if (soft(x, y, 19, 52) < 0.5 || !fits(x, y, w, h)) continue; // só em algumas serras, as grandes primeiro
+    raise(x, y, w, h);
+    for (let a = x, b = y, c = w, d = h; c > 7 && d > 6;) { // degraus até o topo
+      for (let v = 1; v < d - 1; v++) for (let u = 1; u < c - 1; u++) taken[(b + v) * W + a + u] = 0;
+      const left = 2 + Math.floor(hash(a, b, 53) * (c - 7)), up = 2 + Math.floor(hash(a, b, 54) * (d - 6) * 0.5), wide = Math.max(3, c - left - 2), tall = Math.max(3, d - up - 2);
+      if (!fits(a + left, b + up, wide, tall)) break;
+      raise(a + left, b + up, wide, tall); [a, b, c, d] = [a + left, b + up, wide, tall];
+    }
+  }
+  // Flores nas clareiras.
+  for (const cell of voids) if (pieces[grid[cell]].kind === "grass" && away[cell] > 1 && around(cell).every((other) => pieces[grid[other]].kind === "grass" && owner[other] === null) && soft(cell % W, (cell / W) | 0, 4, 61) > 0.55 && hash(cell, 3, 62) > 0.45) grid[cell] = piece(HOME, 4);
 }
 
 // Encosta em volta da cidade: cada bloco da beira copia o da cratera original com os mesmos lados na água.
@@ -266,32 +432,20 @@ for (const [id, [host]] of Object.entries(REGION.inset ?? {})) {
   for (let y = 32; y < 63; y++) for (let x = 24; x < 62; x++) if (land(x, y)) { const key = sides((dx, dy) => land(x + dx, y + dy)), block = base.blocks[y * base.w + x] & 1023; (known[key] ??= {})[block] = (known[key][block] ?? 0) + 1; }
   for (let y = 0; y < city.h; y++) for (let x = 0; x < city.w; x++) { if (!oval(city, x, y)) continue; const key = sides((dx, dy) => oval(city, x + dx, y + dy)), best = key !== "0000" && Object.entries(known[key] ?? {}).sort((a, b) => b[1] - a[1])[0]; if (best) stamps.set((city.y + y) * W + city.x + x, [base, Number(best[0])]); }
 }
-const DEEP = maps[REGION.sea];
+const drawnBlocks = new Map(), drawn = (map, id) => { const key = `${map.id}:${id}`; if (!drawnBlocks.has(key)) drawnBlocks.set(key, drawBlock(map, id)); return drawnBlocks.get(key); };
+looks.push(...pieces.slice(looks.length).map(({ map, id, tint }) => drawBlock(map, id, tint)));
+const paint = Object.entries(REGION.tints ?? {}).map(([id, { reach }]) => ({ looks: tinted[maps[id].extra], reach, far: nearest(all.filter((cell) => { const { name, kind } = pieces[grid[cell]]; return (owner[cell] !== null || goal[cell] === "cream") && String(name).startsWith(`${maps[id].extra}:`) && (hillOf.has(grid[cell]) || twin[grid[cell]] !== grid[cell] || kind === "cliff"); })).far }));
+/** Peça comum perto de uma encosta de outra cor: mistura as duas conforme a distância. */
+const blush = (cell) => { for (const { looks: other, reach, far } of paint) { const look = other.get(grid[cell]), part = Math.min(1, 1 - (far[cell] - 1.5) / reach); if (look && part > 0) return Buffer.from(look.map((value, i) => Math.round(value * part + looks[grid[cell]][i] * (1 - part)))); } return looks[grid[cell]]; };
 const image = Buffer.alloc(W * H * 256 * 3);
 for (let cell = 0; cell < W * H && !ONLY_PATHS; cell++) {
-  const px = cell % W, py = (cell / W) | 0, own = maps[owner[cell]];
-  const near = own ?? (ocean.has(cell) || (offshore[cell] < 8 && away[cell] > 5) ? DEEP : maps[owner[closest[cell]]]);
-  const [map, id] = stamps.get(cell) ?? (own ? blockAt(cell) : [near, borderAt(near, cell)]);
-  const { tiles: T, palettes: P } = map.split, set = id < T ? map.primary : map.secondary, base = (id < T ? id : id - T) * 8;
-  for (let part = 0; part < 8; part++) {
-    const entry = set.metatiles[base + part] ?? 0, tile = entry & 1023, palette = entry >> 12;
-    const sheet = (tile < T ? map.primary : map.secondary).tiles, index = tile < T ? tile : tile - T;
-    const colors = (palette < P ? map.primary : map.secondary).palettes[palette];
-    const columns = sheet.width / 8, tx = (index % columns) * 8, ty = Math.floor(index / columns) * 8;
-    for (let v = 0; v < 8; v++) for (let u = 0; u < 8; u++) {
-      const color = sheet.pixels[(ty + (entry & 2048 ? 7 - v : v)) * sheet.width + tx + (entry & 1024 ? 7 - u : u)] ?? 0;
-      if (!color && part) continue;
-      const to = ((py * 16 + ((part >> 1) & 1) * 8 + v) * W * 16 + px * 16 + (part & 1) * 8 + u) * 3;
-      if (!color) { image[to] = image[to + 1] = image[to + 2] = 0; continue; }
-      const ink = colors?.[color] ?? [255, 0, 255];
-      image.set(ink, to);
-    }
-  }
+  const pixels = stamps.has(cell) ? drawBlock(...stamps.get(cell)) : owner[cell] !== null && grid[cell] === original[cell] ? drawn(...blockAt(cell)) : blush(cell);
+  for (let v = 0; v < 16; v++) image.set(pixels.subarray(v * 48, v * 48 + 48), ((((cell / W) | 0) * 16 + v) * W * 16 + (cell % W) * 16) * 3);
 }
-for (let y = 0; y < CLOUDH && !ONLY_PATHS; y++) for (let x = 0; x < CLOUDW; x++) {
-  const tone = clouds[y * CLOUDW + x], shadow = !tone && y > 2 && clouds[(y - 3) * CLOUDW + x];
-  if (!tone && !shadow) continue;
-  for (let v = 0; v < DOT; v++) for (let u = 0; u < DOT; u++) { const to = ((y * DOT + v) * W * 16 + x * DOT + u) * 3; for (let k = 0; k < 3; k++) image[to + k] = tone ? CLOUD[tone - 1][k] : image[to + k] * 0.72; }
+
+if (process.env.DEBUG) { // emendas que sobraram, em vermelho
+  const marked = Buffer.from(image); for (const cell of left) for (let i = 0; i < 16; i++) for (const [u, v] of [[i, 0], [i, 15], [0, i], [15, i]]) marked.set([255, 0, 0], ((((cell / W) | 0) * 16 + v) * W * 16 + (cell % W) * 16 + u) * 3);
+  if (process.env.DEBUG_IMAGE) await sharp(marked, { raw: { width: W * 16, height: H * 16, channels: 3 } }).png({ compressionLevel: 3 }).toFile(`${process.env.DEBUG}/m-${WHAT}.png`);
 }
 
 // ---------- pontos
@@ -397,6 +551,58 @@ const [sw, sh] = [(W * 16) / SLICES, (H * 16) / SLICES];
 const files = ONLY_PATHS ? [] : [sharp(image, raw).resize(W * 4, H * 4, { kernel: "lanczos3" }).webp({ quality: 82 }).toFile(`${OUT}/geral.webp`)];
 for (let row = 0; row < SLICES && !ONLY_PATHS; row++) for (let column = 0; column < SLICES; column++)
   files.push(sharp(image, raw).extract({ left: column * sw, top: row * sh, width: sw, height: sh }).webp({ lossless: true }).toFile(`${OUT}/${row}-${column}.webp`));
+if (!ONLY_PATHS) {
+  // Água, margens e flores: `agua.webp` tem uma linha por peça que se mexe (8 quadros) e `agua-mapa.webp` diz, em cada quadro do mapa, qual linha usar (0: nenhuma).
+  const FRAMES = 8, [folder, ...moves] = REGION.moving, sheet = HOME.primary.tiles, still = sheet.pixels.slice();
+  const steps = await Promise.all(moves.map(async ([first, name, order]) => ({ first, order, shots: await Promise.all([...new Set(order)].sort().map(async (i) => pngIndices(await get(`data/tilesets/primary/${folder}/anim/${name}/${i}.png`)))) })));
+  const source = (cell) => stamps.get(cell) ?? (owner[cell] !== null && grid[cell] === original[cell] ? blockAt(cell) : [pieces[grid[cell]].map, pieces[grid[cell]].id]);
+  const places = new Map(), strips = new Map(), index = Buffer.alloc(W * H * 3);
+  for (const cell of all) { const [map, id] = source(cell), key = `${map.id}:${id}`; if (map.primary.tiles === sheet) { if (!places.has(key)) places.set(key, { map, id, cells: [], shots: [] }); places.get(key).cells.push(cell); } }
+  for (let frame = 0; frame < FRAMES; frame++) {
+    for (const { first, order, shots } of steps) { const shot = shots[order[frame]]; for (let i = 0; i < shot.pixels.length; i++) { const x = i % shot.width, y = Math.floor(i / shot.width), tile = first + Math.floor(y / 8) * (shot.width / 8) + (x >> 3), columns = sheet.width / 8; sheet.pixels[(Math.floor(tile / columns) * 8 + y % 8) * sheet.width + (tile % columns) * 8 + x % 8] = shot.pixels[i]; } }
+    for (const place of places.values()) place.shots.push(Buffer.from(drawBlock(place.map, place.id)));
+  }
+  sheet.pixels.set(still);
+  for (const { shots, cells } of places.values()) {
+    if (shots.every((shot) => shot.equals(shots[0]))) continue;
+    const key = Buffer.concat(shots).toString("latin1");
+    if (!strips.has(key)) strips.set(key, { row: strips.size + 1, shots });
+    for (const cell of cells) index.writeUInt16BE(strips.get(key).row, cell * 3);
+  }
+  const atlas = Buffer.alloc(FRAMES * 16 * strips.size * 16 * 3);
+  for (const { row, shots } of strips.values()) shots.forEach((shot, frame) => { for (let v = 0; v < 16; v++) shot.copy(atlas, (((row - 1) * 16 + v) * FRAMES * 16 + frame * 16) * 3, v * 48, v * 48 + 48); });
+  files.push(sharp(atlas, { raw: { width: FRAMES * 16, height: strips.size * 16, channels: 3 } }).webp({ lossless: true }).toFile(`${OUT}/agua.webp`), sharp(index, { raw: { width: W, height: H, channels: 3 } }).webp({ lossless: true }).toFile(`${OUT}/agua-mapa.webp`));
+  if (process.env.DEBUG) console.log(WHAT, strips.size, "peças que se mexem em", all.filter((cell) => index.readUInt16BE(cell * 3)).length, "quadros");
+}
+if (!ONLY_PATHS) await writeFile(`src/world-data/${WHAT}/lanes.json`, JSON.stringify(await lanes()) + "\n");
+/** Rota de cada barco, só pela água, um trecho por parada. O casco inteiro conta, então ele desvia de ilha e pedra e para ao lado da praia. */
+async function lanes() {
+  const HULL = { seagallop: 4, "ss-tidal": 5, briney: 2 }, saved = JSON.parse(await readFile(FILE, "utf8")), found = {};
+  const wet = Uint8Array.from(all, (cell) => Number(isWater(...(stamps.get(cell) ?? (owner[cell] !== null && grid[cell] === original[cell] ? blockAt(cell) : [pieces[grid[cell]].map, pieces[grid[cell]].id])))));
+  for (const [, id, region, boat, via, near, far] of (await readFile("src/lib/world-map/content.ts", "utf8")).matchAll(/id: "(\w+)", region: "(\w+)", name: "[^"]+", boat: "([\w-]+)", via: \[([^\]]+)\], beach: \[(\d+), (\d+)\]/g)) {
+    if (region !== WHAT) continue;
+    const size = HULL[boat], dry = Uint8Array.from(all, (cell) => { let sum = 0; for (let v = 0; v < size; v++) for (let u = 0; u < size; u++) { const x = cell % W - (size >> 1) + u, y = ((cell / W) | 0) - (size >> 1) + v; sum += x < 0 || y < 0 || x >= W || y >= H || !wet[y * W + x] ? 1 : 0; } return sum; });
+    const stops = via.match(/[\w-]+/g), paths = stops.slice(1).map((stop, i) => { const { a, path } = saved.edges.find((item) => [item.a, item.b].includes(stop) && [item.a, item.b].includes(stops[i])); return a === stops[i] ? path : [...path].reverse(); });
+    // Onde o caminho a pé chega à água, contado a partir da ponta.
+    const walk = (points, steps) => { for (let i = 1; i < points.length; i++) { const [[x0, y0], [x1, y1]] = [points[i - 1], points[i]], length = Math.hypot(x1 - x0, y1 - y0); if (steps <= length) return [Math.round(x0 + (x1 - x0) * steps / (length || 1)), Math.round(y0 + (y1 - y0) * steps / (length || 1))]; steps -= length; } return points.at(-1); };
+    const marks = stops.map((_, i) => (i === 0 ? walk(paths.flat(), +near) : i === stops.length - 1 ? walk(paths.flat().reverse(), +far) : paths[i][0]));
+    const anchors = marks.map(([x, y]) => around(y * W + x, 14).concat(y * W + x).reduce((best, cell) => { const cost = Math.hypot(cell % W - x, ((cell / W) | 0) - y) + dry[cell] * 4; return cost < best[0] ? [cost, cell] : best; }, [Infinity, 0])[1]);
+    found[id] = anchors.slice(1).map((goal, i) => {
+      const cost = new Float64Array(W * H).fill(Infinity), from = new Int32Array(W * H).fill(-1), piles = [[anchors[i]]]; // filas por custo (décimos)
+      cost[anchors[i]] = 0;
+      for (let level = 0; level < piles.length; level++) for (const cell of piles[level] ?? []) {
+        if (Math.round(cost[cell] * 10) !== level) continue;
+        if (cell === goal) { piles.length = 0; break; }
+        for (const other of around(cell)) { const step = Math.round((Math.hypot(other % W - cell % W, ((other / W) | 0) - ((cell / W) | 0)) * (1 + dry[other] * 5)) * 10) / 10, total = cost[cell] + step; if (total < cost[other] - 1e-6) { cost[other] = total; from[other] = cell; (piles[Math.round(total * 10)] ??= []).push(other); } }
+      }
+      const line = [goal]; while (from[line[0]] >= 0) line.unshift(from[line[0]]);
+      if (process.env.DEBUG) console.log("rota", id, i, line.length, "quadros,", line.filter((cell) => dry[cell] > size * size * 0.2).length, "raspando em terra");
+      const points = line.map((cell) => [cell % W, (cell / W) | 0]); // só as curvas
+      return points.filter(([x, y], k) => !k || k === points.length - 1 || x - points[k - 1][0] !== points[k + 1][0] - x || y - points[k - 1][1] !== points[k + 1][1] - y);
+    });
+  }
+  return found;
+}
 const sizes = await Promise.all(files);
 const list = Object.values(nodes).map(({ spot: [x, y], ...node }) => ({ ...node, x, y })).sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
 // Canto de cada mapa do jogo, para posicionar prédios e pessoas pelas coordenadas originais.

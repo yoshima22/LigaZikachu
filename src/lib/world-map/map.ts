@@ -1,6 +1,9 @@
 import hoenn from "@/world-data/hoenn/map.json";
 import johto from "@/world-data/johto/map.json";
 import kanto from "@/world-data/kanto/map.json";
+import hoennLanes from "@/world-data/hoenn/lanes.json";
+import johtoLanes from "@/world-data/johto/lanes.json";
+import kantoLanes from "@/world-data/kanto/lanes.json";
 import { BOAT_DAY, EFFORT, HUNT, HUNT_LEVELS, KEYS, LINES, LOCKS, REGIONS, REGION_IDS, SEARCH, SEARCH_DROPS, SPEED, STAMINA, type ItemId, type Key, type Line, type Lock, type Port, type RegionId } from "./content";
 
 export type Point = [x: number, y: number]; // em quadros de 16px
@@ -58,14 +61,17 @@ function shuttleNow(shuttle: Shuttle, now: number): { sailing: boolean; end: 0 |
   return { sailing: false, end: here, share: 0, left: (nextPass(shuttle, here, 0, now) - now) / MINUTE };
 }
 
-export type Course = Line & Shuttle & { points: Point[]; tiles: number; at: number[] }; // `at`: quadros desde a primeira ponta até cada parada
+export type Course = Line & Shuttle & { lanes: Point[][]; tiles: number; at: number[] }; // `at`: quadros desde a primeira ponta até cada parada; `lanes`: por onde o barco navega em cada trecho
+const LANES = { ...kantoLanes, ...johtoLanes, ...hoennLanes } as unknown as Record<string, Point[][]>;
 export const COURSES: Course[] = LINES.map((line) => {
-  const at = [0], points: Point[] = [];
-  for (let i = 1; i < line.via.length; i++) { const edge = edgeOf(line.via[i - 1], line.via[i]); at.push(at[i - 1] + edge.tiles); points.push(...pathFrom(edge, line.via[i - 1])); }
+  const at = [0];
+  for (let i = 1; i < line.via.length; i++) { const edge = edgeOf(line.via[i - 1], line.via[i]); at.push(at[i - 1] + edge.tiles); }
   const tiles = at[at.length - 1], minutes = tiles / SPEED.boat;
-  return { ...line, points, tiles, at, minutes, half: Math.ceil((minutes + 6) / 10) * 10 };
+  return { ...line, lanes: LANES[line.id], tiles, at, minutes, half: Math.ceil((minutes + 6) / 10) * 10 };
 });
 const COURSE = new Map(COURSES.map((course) => [course.id, course]));
+/** Rota pela água entre duas paradas vizinhas de um barco. */
+const laneFrom = ({ via, lanes }: Course, from: string, to: string) => { const [a, b] = [via.indexOf(from), via.indexOf(to)]; return a < b ? lanes[a] : [...lanes[b]].reverse(); };
 const afterOf = (course: Course, stop: number, end: 0 | 1) => (end ? course.tiles - course.at[stop] : course.at[stop]) / SPEED.boat;
 
 /** Quadro de horários de um ponto: cada barco que passa ali, para onde vai, quando e em quanto tempo chega. */
@@ -78,10 +84,11 @@ export type Boat = { line: Course; x: number; y: number; direction: 0 | 1 | 2 | 
 /** Barcos de uma região neste instante. Parado, `to` é o próximo destino e `left` o tempo até sair. */
 export const boatsNow = (region: RegionId, now: number): Boat[] => COURSES.filter((line) => line.region === region).map((line) => {
   const { sailing, end, share, left } = shuttleNow(line, now), done = sailing ? (end ? 1 - share : share) : end;
-  const [near, far] = line.beach, tile = Math.min(line.tiles - far, Math.max(near, done * line.tiles)), at = (tiles: number) => positionAt(line.points, Math.min(1, Math.max(0, tiles / line.tiles)));
+  // Passa em cada parada na hora marcada, seja qual for o tamanho da rota pela água.
+  const at = (tiles: number) => { const leg = line.at.findIndex((stop, i) => i > 0 && (tiles <= stop || i === line.lanes.length)) - 1; return positionAt(line.lanes[leg], (tiles - line.at[leg]) / (line.at[leg + 1] - line.at[leg])); };
   // A proa segue o rumo geral, sem girar a cada curva curta.
-  const spot = at(tile), back = at(tile - 6), front = at(tile + 6), sign = end ? -1 : 1, dx = (front.x - back.x) * sign, dy = (front.y - back.y) * sign;
-  return { line, ...spot, direction: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 2 : 1) : dy > 0 ? 0 : 3, side: (line.points[line.points.length - 1][0] > line.points[0][0]) === (end === 0) ? 2 : 1, sailing, to: line.via[end ? 0 : line.via.length - 1], left };
+  const tile = done * line.tiles, spot = at(tile), back = at(tile - 6), front = at(tile + 6), sign = end ? -1 : 1, dx = (front.x - back.x) * sign, dy = (front.y - back.y) * sign;
+  return { line, ...spot, direction: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 2 : 1) : dy > 0 ? 0 : 3, side: (line.lanes.at(-1)!.at(-1)![0] > line.lanes[0][0][0]) === (end === 0) ? 2 : 1, sailing, to: line.via[end ? 0 : line.via.length - 1], left };
 });
 const shipOf = (port: Port): Shuttle | null => port.ship ? { minutes: port.minutes, half: port.ship.every } : null;
 /** Quando sai o próximo navio entre regiões; trem e trilha saem na hora. */
@@ -160,7 +167,7 @@ function along(from: string, edges: MapEdge[], means: Means): Plan {
   for (let i = 0; i < edges.length;) {
     const ride = rideFrom(ids, i), aboard = ride && gates.slice(i, i + ride.count).some((gate) => gate?.boat) ? ride : null;
     for (const stop = i + (aboard?.count ?? 1); i < stop; i++) legs.push({
-      from: ids[i], to: ids[i + 1], points: pathFrom(edges[i], ids[i]), tiles: edges[i].tiles, start: 0, end: 0,
+      from: ids[i], to: ids[i + 1], points: aboard ? laneFrom(aboard.line, ids[i], ids[i + 1]) : pathFrom(edges[i], ids[i]), tiles: edges[i].tiles, start: 0, end: 0,
       ...(aboard ? { by: "boat", line: aboard.line.id } : { by: edges[i].water ? "surf" : means.keys.includes("bicicleta") ? (means.fast ? "sprint" : "bike") : "foot", ...(edges[i].water && { water: waterFrom(edges[i], ids[i]) }), ...(gates[i]?.boat && { line: RAFT }) }), // ponytail: quem surfa um trecho anda o resto dele a pé, sem bicicleta
     });
   }

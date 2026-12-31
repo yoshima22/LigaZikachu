@@ -1,5 +1,5 @@
 // O que dá para clicar dentro de cada local (prédios e pessoas) e as informações dos locais. O texto fica no arquivo de cada região.
-import { REGIONS, REGION_IDS } from "./content";
+import { art, REGIONS, REGION_IDS } from "./content";
 import type { Region, Spot } from "./kit";
 import { NODES, MAPS, regionOf } from "./map";
 import { RESIDENTS } from "./residents";
@@ -17,7 +17,7 @@ export const trainerSpot = (npcId: string) => {
   const [look, x, y, fromNode] = found, node = NODES.get(place)!, [left, top] = fromNode ? [node.x, node.y] : cornerOf(place);
   return { look, x: left + x, y: top + y };
 };
-export const lookUrl = (look: string) => `/mundo/gente/${look}.png`;
-export const leaderUrl = (id: string) => `/mundo/lideres/${id}.png`;
-export const badgeUrl = (id: string) => `/mundo/insignias/${id}.png`;
+export const lookUrl = (look: string) => art(`gente/${look}.png`);
+export const leaderUrl = (id: string) => art(`lideres/${id}.png`);
+export const badgeUrl = (id: string) => art(`insignias/${id}.png`);
 export const INFO: Region["info"] = Object.assign({}, ...Object.values(REGIONS).map((region) => region.info));

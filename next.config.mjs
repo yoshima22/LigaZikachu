@@ -1,10 +1,18 @@
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+
 // Fuso horário do Brasil — afeta todas as datas server-side (new Date(), toLocaleString, etc.)
 process.env.TZ = "America/Sao_Paulo";
+
+// Versão das imagens do World Mode: muda com o conteúdo, para o navegador nunca misturar imagens antigas e novas.
+const worldArt = createHash("sha1");
+for (const file of readdirSync("public/mundo", { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => `${entry.parentPath}/${entry.name}`.replaceAll("\\", "/")).sort()) worldArt.update(file).update(readFileSync(file));
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   env: {
     TZ: "America/Sao_Paulo",
+    NEXT_PUBLIC_WORLD_ART: worldArt.digest("hex").slice(0, 10),
   },
   poweredByHeader: false,
   async headers() {

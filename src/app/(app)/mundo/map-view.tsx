@@ -4,17 +4,19 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEven
 import { Crosshair, HeartPulse, Home, Lock as LockIcon, MessageCircle, Minus, Plus, ShoppingBag, Swords, Trophy } from "lucide-react";
 import { TrainerCanvas } from "@/components/trainer/trainer-canvas";
 import type { Trainer } from "@/lib/trainer-creator/trainer";
-import { PLACES, PORTS, REGIONS, type BoatId, type Npc, type RegionId } from "@/lib/world-map/content";
+import { art, PLACES, PORTS, REGIONS, type BoatId, type Npc, type RegionId } from "@/lib/world-map/content";
 import { badgesIn, gymAt, npcsAt, regionNow, type Save } from "@/lib/world-map/game";
 import { SPOTS, leaderUrl, lookUrl, trainerSpot, type Spot } from "@/lib/world-map/spots";
 import { MAPS, NODES, boatsNow, isRevealed, nameOf, regionOf, passage, positionAt, shipAt, type Leg, type Means, type Plan, type Point, type RegionMap } from "@/lib/world-map/map";
 import { homeOf, merchantAt, signOf, whoIs } from "@/lib/world-map/story";
+import { CloudShadows, Clouds, LiveTiles } from "./scenery";
 import { spotOf, type Traveler } from "./travelers";
 import { BUTTON, hourAt } from "./ui";
 
 const TILE = 16;
 const MAX_ZOOM = 3;
 const DETAIL_ZOOM = 0.3; // abaixo disso, basta a imagem reduzida
+const LIVE_ZOOM = 0.5; // a partir daqui a água e as flores se mexem
 const TYPE_LABEL = { city: "Cidade", route: "Rota", special: "Local especial" };
 const SPOT_ZOOM = 0.6; // a partir daqui dá para distinguir prédios e pessoas
 const BUILDING = { center: { Icon: HeartPulse, tone: "bg-rose-500", w: 5, h: 4.6 }, market: { Icon: ShoppingBag, tone: "bg-sky-500", w: 5, h: 4.4 }, gym: { Icon: Trophy, tone: "bg-amber-400", w: 6.5, h: 5 }, house: { Icon: Home, tone: "bg-slate-700", w: 5, h: 4.4 } } as const;
@@ -22,31 +24,6 @@ const BUILDING = { center: { Icon: HeartPulse, tone: "bg-rose-500", w: 5, h: 4.6
 const skyAt = (now: number) => { const hour = hourAt(now); return hour >= 19 || hour < 5 ? "bg-indigo-950/40" : hour >= 17 || hour < 7 ? "bg-orange-500/15" : ""; };
 const center = (value: number) => value * TILE + TILE / 2;
 const line = (points: Point[]) => points.map(([x, y]) => `${center(x)},${center(y)}`).join(" ");
-
-/** Névoa sobre o que ainda não foi revelado: uma tela pequena esticada sobre o mapa, com bordas suaves. */
-function Fog({ map, badges }: { map: RegionMap; badges: number }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const context = ref.current?.getContext("2d");
-    if (!context) return;
-    context.globalCompositeOperation = "source-over";
-    context.clearRect(0, 0, map.width, map.height);
-    if (map.nodes.every((node) => isRevealed(node.id, badges))) return;
-    context.fillStyle = "rgb(9 14 30 / 0.97)";
-    context.fillRect(0, 0, map.width, map.height);
-    context.globalCompositeOperation = "destination-out";
-    context.lineCap = context.lineJoin = "round";
-    context.strokeStyle = "rgb(0 0 0 / 0.34)";
-    for (let width = 54; width >= 30; width -= 4) for (const edge of map.edges) {
-      if (edge.tunnel || !isRevealed(edge.a, badges) || !isRevealed(edge.b, badges)) continue;
-      context.lineWidth = width;
-      context.beginPath();
-      edge.path.forEach(([x, y]) => context.lineTo(x, y));
-      context.stroke();
-    }
-  }, [map, badges]);
-  return <canvas ref={ref} width={map.width} height={map.height} aria-hidden className="absolute inset-0 h-full w-full" />;
-}
 
 type Sign = "!" | "?" | "rival" | "talk";
 /** Balão sobre pessoas e prédios: "!" tem um pedido, "?" espera algo de você, espadas para lutar, conversa para o resto. */
@@ -67,16 +44,17 @@ function Person({ look, label, at, tile, size, active, far, sign, onClick }: { l
 }
 
 /** Mascote que leva quem está na água. */
-const Surf = ({ direction }: { direction: 0 | 1 | 2 | 3 }) => <span aria-hidden className="absolute bottom-0 left-1/2 h-1/2 w-1/2 -translate-x-1/2 [image-rendering:pixelated]" style={{ backgroundImage: "url(/mundo/barcos/surf.png)", backgroundSize: "600% 100%", backgroundPosition: `${[0, 4, 4, 2][direction] * 20}% 0`, transform: direction === 2 ? "translateX(-50%) scaleX(-1)" : undefined }} />;
+const Surf = ({ direction }: { direction: 0 | 1 | 2 | 3 }) => <span aria-hidden className="absolute bottom-0 left-1/2 h-1/2 w-1/2 -translate-x-1/2 [image-rendering:pixelated]" style={{ backgroundImage: `url(${art("barcos/surf.png")})`, backgroundSize: "600% 100%", backgroundPosition: `${[0, 4, 4, 2][direction] * 20}% 0`, transform: direction === 2 ? "translateX(-50%) scaleX(-1)" : undefined }} />;
 
 /** Tamanho em quadros e, no barco pequeno, o desenho de cada direção (baixo, esquerda, direita, cima). */
 const BOATS: Record<BoatId, { w: number; h: number; frames?: [number, number, number, number]; count?: number }> = { seagallop: { w: 4, h: 4, frames: [0, 2, 2, 1], count: 3 }, "ss-tidal": { w: 6, h: 6, frames: [0, 2, 2, 1], count: 3 }, "ss-anne": { w: 8, h: 4 }, briney: { w: 2, h: 2, frames: [0, 2, 2, 1], count: 3 } };
 /** Barco no mapa. Os desenhos de lado olham para a esquerda. */
-function Vessel({ boat, at, tile, direction, faded = 0, label, mine }: { boat: BoatId; at: { left: number; top: number }; tile: number; direction: 0 | 1 | 2 | 3; faded?: number; label?: string; mine?: string }) {
+function Vessel({ boat, at, tile, direction, faded = 0, moving, label, mine }: { boat: BoatId; at: { left: number; top: number }; tile: number; direction: 0 | 1 | 2 | 3; faded?: number; moving?: boolean; label?: string; mine?: string }) {
   const { w, h, frames, count = 1 } = BOATS[boat], size = Math.max(tile, 9);
   return (
     <div style={{ ...at, width: w * size, height: h * size, opacity: 1 - faded, zIndex: mine ? 3 : 1 }} className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2">
-      <span aria-hidden className="block h-full w-full drop-shadow-lg [image-rendering:pixelated]" style={{ backgroundImage: `url(/mundo/barcos/${boat}.png)`, backgroundSize: `${count * 100}% 100%`, backgroundPosition: count > 1 ? `${((frames?.[direction] ?? 0) / (count - 1)) * 100}% 0` : undefined, transform: direction === 2 ? "scaleX(-1)" : undefined }} />
+      {moving && <span aria-hidden className="boat-wake absolute left-1/2 top-1/2 h-[38%] w-[95%] origin-left opacity-60" style={{ background: "linear-gradient(90deg, rgb(255 255 255 / 0.85), transparent)", clipPath: "polygon(0 35%, 100% 0, 78% 50%, 100% 100%, 0 65%)", transform: `translateY(-50%) rotate(${[-90, 0, 180, 90][direction]}deg)` }} />}
+      <span aria-hidden className="boat-bob relative block h-full w-full drop-shadow-lg [image-rendering:pixelated]" style={{ backgroundImage: `url(${art(`barcos/${boat}.png`)})`, backgroundSize: `${count * 100}% 100%`, backgroundPosition: count > 1 ? `${((frames?.[direction] ?? 0) / (count - 1)) * 100}% 0` : undefined, transform: direction === 2 ? "scaleX(-1)" : undefined }} />
       {(label || mine) && <span className="absolute bottom-full left-1/2 flex -translate-x-1/2 flex-col items-center gap-0.5 whitespace-nowrap text-[10px] font-bold">{mine && <span className="rounded bg-emerald-300 px-1.5 text-slate-950">{mine}</span>}{label && <span className="rounded bg-cyan-950/90 px-1.5 py-0.5 text-cyan-100">{label}</span>}</span>}
     </div>
   );
@@ -177,6 +155,9 @@ export function MapView({ save, region, onHome, now, means: own, plan: route, se
   const click = (action: () => void) => () => { if (dragged.current <= 6) action(); };
 
   // ---------- o que está na tela
+  // De 8 em 8 quadros, para não refazer a tela da água a cada passo da câmera.
+  const reach = (offset: number, length: number, limit: number) => { const from = Math.max(0, Math.floor(-offset / view.zoom / TILE / 8) * 8); return [from, Math.min(limit - from, Math.ceil(length / view.zoom / TILE / 8) * 8 + 8)]; };
+  const [x, w] = reach(view.x, size.width, map.width), [y, h] = reach(view.y, size.height, map.height), tilesOn = { x, y, w, h };
   const screen = (x: number, y: number) => ({ left: center(x) * view.zoom + view.x, top: center(y) * view.zoom + view.y });
   const visible = ({ left, top }: { left: number; top: number }, margin = 80) => left > -margin && top > -margin && left < size.width + margin && top < size.height + margin;
   const px = (value: number) => value / view.zoom; // traço com a mesma espessura em qualquer zoom
@@ -206,14 +187,16 @@ export function MapView({ save, region, onHome, now, means: own, plan: route, se
     >
       <div className="absolute left-0 top-0 origin-top-left" style={{ width: WIDTH, height: HEIGHT, transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={`/mundo/${region}/geral.webp`} alt="" draggable={false} className="absolute inset-0 h-full w-full max-w-none" />
+        <img src={art(`${region}/geral.webp`)} alt="" draggable={false} className="absolute inset-0 h-full w-full max-w-none" />
         {view.zoom >= DETAIL_ZOOM && Array.from({ length: map.slices ** 2 }, (_, i) => {
           const row = Math.floor(i / map.slices), column = i % map.slices, left = column * slice.width, top = row * slice.height;
           const shown = left * view.zoom + view.x < size.width && (left + slice.width) * view.zoom + view.x > 0 && top * view.zoom + view.y < size.height && (top + slice.height) * view.zoom + view.y > 0;
           // eslint-disable-next-line @next/next/no-img-element
-          return shown && <img key={i} src={`/mundo/${region}/${row}-${column}.webp`} alt="" draggable={false} className={`absolute max-w-none ${view.zoom >= 1 ? "[image-rendering:pixelated]" : ""}`} style={{ left, top, width: slice.width, height: slice.height }} />;
+          return shown && <img key={i} src={art(`${region}/${row}-${column}.webp`)} alt="" draggable={false} className={`absolute max-w-none ${view.zoom >= 1 ? "[image-rendering:pixelated]" : ""}`} style={{ left, top, width: slice.width, height: slice.height }} />;
         })}
-        <Fog map={map} badges={badges} />
+        {view.zoom >= LIVE_ZOOM && size.width > 0 && <LiveTiles region={region} map={map} {...tilesOn} />}
+        <CloudShadows />
+        <Clouds map={map} badges={badges} />
         <svg aria-hidden viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="absolute inset-0 h-full w-full" fill="none" strokeLinejoin="round" strokeLinecap="round">
           {edges.map((edge) => {
             const locked = passage(edge.a, edge.b, means)?.by === null;
@@ -292,11 +275,11 @@ export function MapView({ save, region, onHome, now, means: own, plan: route, se
       {boatsNow(region, now).map(({ line, x, y, direction, side, sailing, to, left }) => {
         const at = screen(x, y), own = present && me.line === line.id;
         if (!line.via.every((id) => isRevealed(id, badges)) || !visible(at, 160)) return null;
-        return <Vessel key={line.id} boat={line.boat} at={at} tile={TILE * view.zoom} direction={BOATS[line.boat].frames ? direction : side} mine={own ? me.name : undefined} label={view.zoom >= 0.35 ? `${line.name}: ${sailing ? "chega" : "sai"} ${sailing ? "a" : "para"} ${nameOf(to)} em ${Math.max(1, Math.ceil(left))} min` : undefined} />;
+        return <Vessel key={line.id} boat={line.boat} at={at} tile={TILE * view.zoom} direction={BOATS[line.boat].frames ? direction : side} moving={sailing} mine={own ? me.name : undefined} label={view.zoom >= 0.35 ? `${line.name}: ${sailing ? "chega" : "sai"} ${sailing ? "a" : "para"} ${nameOf(to)} em ${Math.max(1, Math.ceil(left))} min` : undefined} />;
       })}
       {PORTS.flatMap((port) => Object.entries(port.ship?.docks ?? {}).map(([place, [x, y, out]]) => {
         const seen = regionOf(place) === region && isRevealed(place, badges) ? shipAt(port, place, now) : null, at = seen && screen(x + seen.away * 14 * out, y + seen.away * 5);
-        return seen && at && visible(at, 200) && <Vessel key={port.name + place} boat="ss-anne" at={at} tile={TILE * view.zoom} direction={seen.leaving === (out > 0) ? 2 : 1} faded={seen.away} label={view.zoom >= 0.35 ? port.name : undefined} />;
+        return seen && at && visible(at, 200) && <Vessel key={port.name + place} boat="ss-anne" at={at} tile={TILE * view.zoom} direction={seen.leaving === (out > 0) ? 2 : 1} faded={seen.away} moving={seen.away > 0} label={view.zoom >= 0.35 ? port.name : undefined} />;
       }))}
 
       {present && challenger && visible(mine) && (

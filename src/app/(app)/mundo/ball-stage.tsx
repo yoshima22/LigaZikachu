@@ -5,6 +5,7 @@ import type { TurnLog } from "@/app/(app)/combates/liga-semanal/_components/leag
 import { TrainerCanvas } from "@/components/trainer/trainer-canvas";
 import { TYPE_HEX } from "@/components/replay/replay-canvas";
 import type { Trainer } from "@/lib/trainer-creator/trainer";
+import { art } from "@/lib/world-map/content";
 import type { Throw } from "@/lib/world-map/game";
 import { PADS, lightOf, sceneOf } from "@/lib/world-map/scene";
 
@@ -81,7 +82,7 @@ function Shadow({ className }: { className: string }) {
   return <span aria-hidden className={`absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 rounded-[50%] bg-black/30 ${className}`} />;
 }
 function Ball({ item, open = false }: { item: string; open?: boolean }) {
-  return <span className="block h-11 w-11 drop-shadow-[0_2px_1px_rgba(0,0,0,.35)] [image-rendering:pixelated]" style={{ backgroundImage: `url(/mundo/bolas/${item}.png)`, backgroundSize: "100% 300%", backgroundPosition: `0 ${open ? 50 : 0}%` }} />;
+  return <span className="block h-11 w-11 drop-shadow-[0_2px_1px_rgba(0,0,0,.35)] [image-rendering:pixelated]" style={{ backgroundImage: `url(${art(`bolas/${item}.png`)})`, backgroundSize: "100% 300%", backgroundPosition: `0 ${open ? 50 : 0}%` }} />;
 }
 /** Clarão na cor do golpe e o número. */
 function Impact({ hit, high }: { hit: Hit; high: string }) {
@@ -123,7 +124,7 @@ export function BallStage({ id, sprite, name, place, hour, allies, hit, beat, sh
     <div className="ball-stage relative h-64 overflow-hidden rounded-2xl border border-white/15 shadow-inner sm:h-80" style={{ background: PADS[scene] }}>
       <style>{STYLE}</style>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={`/mundo/cenas/${scene}.webp`} alt="" className="absolute inset-0 h-full w-full object-cover" />
+      <img src={art(`cenas/${scene}.webp`)} alt="" className="absolute inset-0 h-full w-full object-cover" />
       {tint && <span aria-hidden className="absolute inset-0 mix-blend-multiply" style={{ background: tint }} />}
 
       <div className="absolute bottom-[25%] left-[73%]">
