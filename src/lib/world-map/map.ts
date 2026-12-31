@@ -1,7 +1,7 @@
 import hoenn from "@/world-data/hoenn/map.json";
 import johto from "@/world-data/johto/map.json";
 import kanto from "@/world-data/kanto/map.json";
-import { BIKE_STAMINA, BOAT_DAY, KEYS, LINES, LOCKS, REGIONS, REGION_IDS, SPEED, STAMINA, type Key, type Line, type Lock, type Port, type RegionId } from "./content";
+import { BOAT_DAY, EFFORT, HUNT_LEVELS, KEYS, LINES, LOCKS, REGIONS, REGION_IDS, SPEED, STAMINA, type Key, type Line, type Lock, type Port, type RegionId } from "./content";
 
 export type Point = [x: number, y: number]; // em quadros de 16px
 export type MapNode = { id: string; name: string; type: "city" | "route" | "special"; x: number; y: number };
@@ -18,6 +18,8 @@ export const nameOf = (id: string) => NODES.get(id)?.name ?? id;
 
 const zoneOf = new Map(Object.values(REGIONS).flatMap((region) => region.zones).flatMap((zone) => zone.places.map((id) => [id, zone.badges] as const)));
 /** `badges`: quantas insígnias da região do local. */
+/** Níveis que aparecem nas buscas de um local. */
+export const levelsAt = (id: string) => HUNT_LEVELS[zoneOf.get(id) ?? 0];
 export const isRevealed = (id: string, badges: number) => badges >= (zoneOf.get(id) ?? 0);
 
 export const edgeKey = (a: string, b: string) => [a, b].sort().join("~");
@@ -73,8 +75,10 @@ export type Boat = { line: Course; x: number; y: number; direction: 0 | 1 | 2 | 
 /** Barcos de uma região neste instante. Parado, `to` é o próximo destino e `left` o tempo até sair. */
 export const boatsNow = (region: RegionId, now: number): Boat[] => COURSES.filter((line) => line.region === region).map((line) => {
   const { sailing, end, share, left } = shuttleNow(line, now), done = sailing ? (end ? 1 - share : share) : end;
-  const [near, far] = line.beach, spot = positionAt(line.points, Math.min(line.tiles - far, Math.max(near, done * line.tiles)) / line.tiles);
-  return { line, ...spot, direction: end ? ([3, 2, 1, 0] as const)[spot.direction] : spot.direction, side: (line.points[line.points.length - 1][0] > line.points[0][0]) === (end === 0) ? 2 : 1, sailing, to: line.via[end ? 0 : line.via.length - 1], left };
+  const [near, far] = line.beach, tile = Math.min(line.tiles - far, Math.max(near, done * line.tiles)), at = (tiles: number) => positionAt(line.points, Math.min(1, Math.max(0, tiles / line.tiles)));
+  // A proa segue o rumo geral, sem girar a cada curva curta.
+  const spot = at(tile), back = at(tile - 6), front = at(tile + 6), sign = end ? -1 : 1, dx = (front.x - back.x) * sign, dy = (front.y - back.y) * sign;
+  return { line, ...spot, direction: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 2 : 1) : dy > 0 ? 0 : 3, side: (line.points[line.points.length - 1][0] > line.points[0][0]) === (end === 0) ? 2 : 1, sailing, to: line.via[end ? 0 : line.via.length - 1], left };
 });
 const shipOf = (port: Port): Shuttle | null => port.ship ? { minutes: port.minutes, half: port.ship.every } : null;
 /** Quando sai o próximo navio entre regiões; trem e trilha saem na hora. */
@@ -91,7 +95,7 @@ export function shipAt(port: Port, place: string, now: number): { away: number; 
 }
 
 /** O que o jogador tem para atravessar as passagens neste momento. */
-export type Means = { badges: number; keys: Key[]; team: { name: string; types: string[] }[]; boat: boolean; now: number }; // `boat`: pode pagar a passagem
+export type Means = { badges: number; keys: Key[]; team: { name: string; types: string[] }[]; boat: boolean; now: number; fast?: boolean }; // `boat`: pode pagar a passagem; `fast`: pedala no ritmo rápido
 export type Passage = { lock: Lock; by: string | null; boat: boolean };
 export function passage(a: string, b: string, means: Means): Passage | null {
   const lock = LOCKS[edgeKey(a, b)];
@@ -154,7 +158,7 @@ function along(from: string, edges: MapEdge[], means: Means): Plan {
     const ride = rideFrom(ids, i), aboard = ride && gates.slice(i, i + ride.count).some((gate) => gate?.boat) ? ride : null;
     for (const stop = i + (aboard?.count ?? 1); i < stop; i++) legs.push({
       from: ids[i], to: ids[i + 1], points: pathFrom(edges[i], ids[i]), tiles: edges[i].tiles, start: 0, end: 0,
-      ...(aboard ? { by: "boat", line: aboard.line.id } : { by: edges[i].water ? "surf" : means.keys.includes("bicicleta") ? "bike" : "foot", ...(edges[i].water && { water: waterFrom(edges[i], ids[i]) }), ...(gates[i]?.boat && { line: RAFT }) }), // ponytail: quem surfa um trecho anda o resto dele a pé, sem bicicleta
+      ...(aboard ? { by: "boat", line: aboard.line.id } : { by: edges[i].water ? "surf" : means.keys.includes("bicicleta") ? (means.fast ? "sprint" : "bike") : "foot", ...(edges[i].water && { water: waterFrom(edges[i], ids[i]) }), ...(gates[i]?.boat && { line: RAFT }) }), // ponytail: quem surfa um trecho anda o resto dele a pé, sem bicicleta
     });
   }
   const timed = schedule(legs, means.now), passages = gates.filter((gate, i): gate is Passage => gate !== null && gates.findIndex((item) => item?.lock === gate.lock) === i);
@@ -162,7 +166,7 @@ function along(from: string, edges: MapEdge[], means: Means): Plan {
 }
 
 /** Stamina gasta em alguns trechos; de barco não se gasta. */
-export const effortOf = (legs: Leg[]) => Math.round(legs.reduce((sum, leg) => sum + (leg.by === "boat" ? 0 : (leg.tiles / SPEED.foot) * (leg.by === "bike" ? BIKE_STAMINA : 1)), 0) * STAMINA.perMinute);
+export const effortOf = (legs: Leg[]) => Math.round(legs.reduce((sum, leg) => sum + (leg.tiles / SPEED.foot) * EFFORT[leg.by], 0) * STAMINA.perMinute);
 
 /** Põe hora em cada trecho, esperando os barcos. Os que começaram até o minuto `done` ficam como estão. `departure`: quando foi o minuto zero. */
 export function schedule(legs: Leg[], departure: number, done = -1): Leg[] {

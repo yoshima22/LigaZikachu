@@ -6,7 +6,7 @@ import type { StatusKind } from "@/lib/abilities/status";
 import { toLeagueMascot } from "@/lib/league-combat";
 import { AIM, AMULET, BAG_SIZE, BALL_SIZE, BIG_BAG, BOAT_FARE, CHALLENGE, CRAFTS, GYMS, HUNT, ITEMS, KEYS, LEADER_PRIZES, LUCK_MAX, MATERIALS, NPCS, NPC_BY_ID, ORIGIN_EASE, PLACES, PORTS, QUEST_PAY, REFUSE_STAMINA, REGIONS, REGION_IDS, ROAD_WINS, SEARCH, STAMINA, STAMP_PRIZE, START_BAG, START_COINS, STARTERS, STARTER_LEVEL, isBall, specialtyOf, starterCap, type Boost, type Gym, type ItemId, type Key, type Npc, type Port, type RegionId } from "./content";
 import { elementsAt } from "./life";
-import { NODES, effortOf, isRevealed, placeOn, planTrip, portLeaves, regionOf, schedule, type Leg, type Means, type Plan, type Point } from "./map";
+import { MAPS, NODES, effortOf, isRevealed, levelsAt, placeOn, planTrip, portLeaves, regionOf, schedule, type Leg, type Means, type Plan, type Point } from "./map";
 import { FIND_BY_ID, PEOPLE, QUEST_BY_ID, areaOf, cluesFrom, findsAt, hasFind, homeOf, merchantHere, payMaterials, questState, soldOut } from "./story";
 
 export type Mascot = {
@@ -116,9 +116,9 @@ export function canFight(save: Save, npcId: string, now: number): boolean {
  * Caminho até um destino. Quem já está viajando segue até a próxima parada (ou, esperando um barco, sai de onde está) e
  * muda de rumo ali: `stamina` vira a diferença a pagar (negativa devolve), `minutes` o tempo que falta e `kept` quantos trechos da viagem atual ficam.
  */
-export function routeTo(save: Save, to: string, mascots: Mascot[], now: number): { plan: Plan; stamina: number; minutes: number; turnAt: string | null; kept: number } | null {
+export function routeTo(save: Save, to: string, mascots: Mascot[], now: number, fast = false): { plan: Plan; stamina: number; minutes: number; turnAt: string | null; kept: number } | null {
   if (regionOf(to) !== regionNow(save) || (save.trip && regionOf(destination(save.trip)) !== regionNow(save)) || !isRevealed(to, badgesIn(save))) return null;
-  const means = meansOf(save, mascots, now);
+  const means = { ...meansOf(save, mascots, now), fast };
   if (!save.trip) { const plan = planTrip(save.at, to, means); return plan && { plan, stamina: plan.stamina, minutes: plan.minutes, turnAt: null, kept: 0 }; }
   const { trip } = save, { minute } = tripStatus(trip, now), { leg, waiting } = placeOn(trip.legs, minute), index = trip.legs.indexOf(leg);
   const kept = trip.legs.slice(0, waiting ? index : index + 1), turn = waiting ? leg.from : leg.to, from = waiting ? minute : leg.end;
@@ -138,6 +138,11 @@ export const searchReadyIn = (save: Save, now: number) => (findsAt(save, save.at
 export const looseOf = (save: Save, owned: Mascot[], now: number) => owned.filter((mascot) => !save.caught.includes(mascot.id) && !mascot.hurt && now - (save.down[mascot.id] ?? -Infinity) >= HUNT.restHours * 60 * MINUTE);
 export const huntChance = (save: Save) => (save.lure || save.boost?.kind === "scent" ? 1 : HUNT.chance + (save.keys.includes("radar") ? HUNT.radar : 0));
 const huntWeight = (mascot: Mascot, place: string) => 1 + elementsAt(place).reduce((sum, type, i) => sum + (mascot.types.includes(type) ? HUNT.types[i] ?? 0 : 0), 0);
+const fits = (mascot: Mascot, place: string) => { const [min, max] = levelsAt(place); return mascot.level >= min && mascot.level <= max; };
+/** Quem pode aparecer num local: só mascotes soltos na faixa de nível dele. */
+export const looseAt = (save: Save, owned: Mascot[], place: string, now: number) => looseOf(save, owned, now).filter((mascot) => fits(mascot, place));
+/** Melhores locais já abertos da região para achar um mascote, do mais provável ao menos. */
+export const huntSpots = (save: Save, mascot: Mascot) => MAPS[regionNow(save)].nodes.filter(({ id, type }) => type !== "city" && isRevealed(id, badgesIn(save)) && fits(mascot, id)).map(({ id }) => id).sort((a, b) => huntWeight(mascot, b) - huntWeight(mascot, a)).slice(0, 2);
 /** Facilidade de captura pela origem do ovo, de 0 a 1. Sem registro, conta como Raro. */
 export const easeOf = ({ origin }: Mascot) => (origin?.startsWith("EGG_GEN") ? 0.85 : ORIGIN_EASE[origin ?? "RARE"] ?? ORIGIN_EASE.RARE);
 export function ballPower(item: ItemId, wild: Wild, mascot: Mascot): number {
@@ -171,7 +176,7 @@ export function prizeOf(npc: Npc): [ItemId, number] | null {
 
 // ---------- ações
 export type Action =
-  | { type: "travel"; to: string } | { type: "cross"; to: string } | { type: "settle" } | { type: "flee" } | { type: "heal" } | { type: "search" }
+  | { type: "travel"; to: string; fast?: boolean } | { type: "cross"; to: string } | { type: "settle" } | { type: "flee" } | { type: "heal" } | { type: "search" }
   | { type: "buy"; item: ItemId } | { type: "buyKey"; key: Key } | { type: "use"; item: ItemId; mascot?: string }
   | { type: "store"; item: ItemId } | { type: "take"; item: ItemId } | { type: "team"; ids: string[] } | { type: "role"; mascot: string; role: string }
   | { type: "battle"; npc: string; won: boolean; completed: boolean; hp: Record<string, number>; status?: Record<string, StatusKind> }
@@ -244,7 +249,7 @@ export function act(save: Save, action: Action, { now, mascots: owned, random = 
     case "travel": {
       if (save.trip && tripStatus(save.trip, now).ambush) fail("Responda ao desafio primeiro.");
       if (save.wild) fail("Há um mascote na sua frente. Capture ou deixe ir embora primeiro.");
-      const route = routeTo(save, action.to, mascots, now);
+      const route = routeTo(save, action.to, mascots, now, action.fast);
       if (!route) return fail("Não há caminho conhecido até lá.");
       const { plan, kept, stamina } = route;
       if (plan.blocked.length) fail(plan.blocked[0].lock.reason);
@@ -289,8 +294,8 @@ export function act(save: Save, action: Action, { now, mascots: owned, random = 
       if (save.trip) fail("Espere chegar.");
       if (isCity(save.at)) fail("Mascotes só aparecem fora das cidades.");
       if (save.wild) fail("Já há um mascote na sua frente.");
-      const loose = looseOf(save, owned, now);
-      if (!loose.length) fail("Nenhum mascote seu está solto agora.");
+      const loose = looseAt(save, owned, save.at, now);
+      if (!loose.length) fail(`Nenhum mascote seu do nível ${levelsAt(save.at).join(" ao ")} está solto agora.`);
       const next: Save = { ...save, stamina: spendStamina(save, now, HUNT.stamina), lure: false, boost: save.boost?.kind === "scent" ? null : save.boost };
       if (random() >= huntChance(save)) return { save: next, note: "Só rastros desta vez. Procure de novo." };
       const scent = save.boost?.kind === "scent" ? save.boost.type : null, drawn = scent ? loose.filter((item) => item.types.includes(scent)) : [], pool = drawn.length ? drawn : loose;

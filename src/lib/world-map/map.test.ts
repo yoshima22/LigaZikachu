@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { canEnter, fight, lineupProblem, ruleMet, makeQuiz, skirmish, type Fighter } from "./battle";
 import { AMULET, BAG_SIZE, BALL_SIZE, BOAT_FARE, CRAFTS, GYMS, ITEMS, KEYS, LINES, LOCKS, MATERIALS, NPCS, NPC_BY_ID, PLACES, PORTS, QUEST_PAY, REFUSE_STAMINA, REGIONS, REGION_IDS, STAMINA, specialtyOf, type ItemId, type Key, type RegionId } from "./content";
-import { act, badgesIn, ballCount, byBoat, catchChance, destination, fleeChance, looseOf, prizeOf, bagCount, gymAt, hpOf, meansOf, rosterOf, routeTo, starterOf, STARTER_ID, newSave, npcsAt, readSave, shiftSave, staminaAt, tripStatus, waysTo, type Action, type Mascot, type Save } from "./game";
-import { COURSES, MAPS, NODES, boatsNow, edgeKey, isRevealed, passage, placeOn, planTrip, portLeaves, portTimes, positionAt, regionOf, sailingsAt, shipAt } from "./map";
+import { act, badgesIn, ballCount, byBoat, catchChance, destination, fleeChance, looseOf, prizeOf, bagCount, gymAt, huntSpots, hpOf, meansOf, rosterOf, routeTo, starterOf, STARTER_ID, newSave, npcsAt, readSave, shiftSave, staminaAt, tripStatus, waysTo, type Action, type Mascot, type Save } from "./game";
+import { COURSES, MAPS, NODES, boatsNow, edgeKey, isRevealed, levelsAt, passage, placeOn, planTrip, portLeaves, portTimes, positionAt, regionOf, sailingsAt, shipAt } from "./map";
 import { LIFE, elementsAt } from "./life";
 import { existsSync } from "node:fs";
 import { SAMPLES } from "./samples";
@@ -72,6 +72,8 @@ assert(Math.hypot(aboard.x - seen.x, aboard.y - seen.y) < 0.5, "o passageiro and
 assert(planTrip("fuchsia-city", "cinnabar-island", { ...none, keys: ["prancha"] })!.legs.every((leg) => leg.by === "surf"));
 const ride = planTrip("pallet-town", "viridian-city", { ...none, keys: ["bicicleta"] })!, stroll = planTrip("pallet-town", "viridian-city", none)!;
 assert(Math.abs(ride.minutes * 2 - stroll.minutes) < 0.01 && ride.stamina < stroll.stamina, "a bicicleta corta o tempo pela metade");
+const sprint = planTrip("pallet-town", "viridian-city", { ...none, keys: ["bicicleta"], fast: true })!;
+assert(Math.abs(sprint.minutes * 3 - stroll.minutes) < 0.01 && sprint.stamina > stroll.stamina && planTrip("pallet-town", "viridian-city", { ...none, fast: true })!.minutes === stroll.minutes, "acelerar cansa mais e só vale de bicicleta");
 assert.equal(isRevealed("cerulean-city", 0), false);
 assert.equal(planTrip("pallet-town", "cerulean-city", { ...none, badges: 0 }), null, "a névoa esconde Cerulean");
 
@@ -180,6 +182,11 @@ assert.throws(() => run({ ...wood, at: "viridian-city" }, { type: "track" }), /f
 const missed = run(wood, { type: "track" }, () => 0.99);
 assert.deepEqual([missed.wild, staminaAt(missed, now)], [null, 47]);
 assert(run({ ...wood, lure: true }, { type: "track" }, () => 0.99).wild, "o mel garante o encontro");
+const found = Array.from({ length: 40 }, (_, i) => run({ ...wood, lure: true }, { type: "track" }, () => i / 40).wild!.id);
+assert(found.every((id) => SAMPLES.find((mascot) => mascot.id === id)!.level <= 20), "a floresta só tem até o nível 20");
+assert.throws(() => run({ ...wood, at: "route-1", caught: SAMPLES.filter((mascot) => mascot.level <= 20).map((mascot) => mascot.id) }, { type: "track" }), /nível 1 ao 20/);
+for (const region of REGION_IDS) for (let level = 1; level <= 100; level++) assert(MAPS[region].nodes.some(({ id, type }) => type !== "city" && levelsAt(id)[0] <= level && levelsAt(id)[1] >= level), `nível ${level} não aparece em ${region}`);
+assert(SAMPLES.every((mascot) => huntSpots({ ...wood, badges: GYMS.map((gym) => gym.id) }, mascot).length === 2));
 const met = run(wood, { type: "track" }, () => 0);
 assert.throws(() => run(met, { type: "travel", to: "route-2" }), /na sua frente/);
 const target = SAMPLES.find((mascot) => mascot.id === met.wild!.id)!;
@@ -294,8 +301,10 @@ assert.deepEqual([waysTo(homeward, "johto").via, waysTo(homeward, "johto").ways.
 assert(waysTo(homeward, "johto").ways.every((way) => regionOf(way.from) === "kanto" && way.closed?.includes("8 líderes de Kanto")));
 assert(waysTo({ ...homeward, badges: GYMS.map((gym) => gym.id) }, "johto").ways.every((way) => !way.closed));
 
+const seen40 = new Set<number>();
 // A barca olha para o destino: Olivine fica a leste de Cianwood.
-for (let minute = 0; minute < 180; minute++) { const ferry = boatsNow("johto", now + minute * 60_000).find((boat) => boat.line.id === "cianwood")!; assert.equal(ferry.side, ferry.to === "olivine-city" ? 2 : 1); }
+for (let minute = 0; minute < 180; minute++) { const ferry = boatsNow("johto", now + minute * 60_000).find((boat) => boat.line.id === "cianwood")!; assert.equal(ferry.side, ferry.to === "olivine-city" ? 2 : 1); seen40.add(ferry.direction); }
+assert(seen40.has(0) && seen40.has(3), "a barca de Cianwood também navega de frente e de costas");
 
 // progresso salvo
 assert.deepEqual(readSave(JSON.parse(JSON.stringify(save)), now), save);

@@ -1,6 +1,6 @@
 // Gera o mapa de uma região (imagem em fatias + pontos + caminhos) a partir de dados públicos de mapas no formato GBA.
 // Uso: node scripts/build-world-map.mjs kanto|johto|hoenn|arte   ("arte" baixa pessoas, líderes e insígnias)
-// Com "caminhos" depois da região, revê só os caminhos que entram na água (map.json); imagens e o resto ficam como estão.
+// Com "caminhos" depois da região, revê só os caminhos que entram na água (map.json); com "imagens", refaz só as imagens.
 // Fontes: Kanto = pret/pokefirered, Hoenn = pret/pokeemerald, Johto = evilchinesefood/PKMN-World (mapas feitos por fãs).
 // ATENÇÃO: a arte é da Nintendo e dos autores desses projetos, sem licença declarada. Só protótipo interno.
 import { inflateSync } from "node:zlib";
@@ -29,7 +29,7 @@ const REGIONS = {
     tunnels: [["DIGLETTS_CAVE", "ROUTE2"], ["ROUTE10", "ROCK_TUNNEL"], ["ROUTE5", "ROUTE6"], ["ROUTE7", "ROUTE8"]], // os dois últimos contornam Saffron por baixo da terra
   },
   johto: {
-    src: `${GITHUB}evilchinesefood/PKMN-World/master/`, start: "NEW_BARK_TOWN", fill: { [FOREST]: "ROUTE29", [SEA]: "ROUTE40" }, split: { tiles: 640, palettes: 7 },
+    src: `${GITHUB}evilchinesefood/PKMN-World/master/`, start: "NEW_BARK_TOWN", fill: { [SEA]: "ROUTE40" }, split: { tiles: 640, palettes: 7 },
     outdoor: /^(NewBarkTown|(Cherrygrove|Violet|Goldenrod|Ecruteak|Olivine|Cianwood|Blackthorn)City|AzaleaTown|Mahoganytown|LakeOfRage|MtSilver_Outside|RuinsOfAlph_Outside|OlivineCity_PortOutside|Route(2[6-9]|3\d|4[0-6])(North)?)$/,
     ids: { MAHOGANYTOWN: "mahogany-town", MT_SILVER_OUTSIDE: "mt-silver", RUINS_OF_ALPH_OUTSIDE: "ruins-of-alph" }, merge: { ROUTE26NORTH: "ROUTE26", OLIVINE_CITY_PORT_OUTSIDE: "OLIVINE_CITY" },
     cities: { NEW_BARK_TOWN: "New Bark Town", CHERRYGROVE_CITY: "Cherrygrove City", VIOLET_CITY: "Violet City", AZALEA_TOWN: "Azalea Town", GOLDENROD_CITY: "Goldenrod City", ECRUTEAK_CITY: "Ecruteak City", OLIVINE_CITY: "Olivine City", CIANWOOD_CITY: "Cianwood City", MAHOGANYTOWN: "Mahogany Town", BLACKTHORN_CITY: "Blackthorn City" },
@@ -63,7 +63,7 @@ const REGIONS = {
     tunnels: [],
   },
 };
-const ONLY_PATHS = process.argv[3] === "caminhos", WHAT = process.argv[2], REGION = REGIONS[WHAT];
+const ONLY_PATHS = process.argv[3] === "caminhos", ONLY_IMAGES = process.argv[3] === "imagens", WHAT = process.argv[2], REGION = REGIONS[WHAT];
 if (WHAT !== "arte") assert(REGION, "Diga a região: kanto, johto, hoenn ou arte");
 const OUT = `public/mundo/${WHAT}`;
 
@@ -203,29 +203,41 @@ const colorOf = (map, id) => { // cor média do bloco já montado (a camada de c
   }
   return shown.reduce((sum, color) => sum.map((value, k) => value + color[k]), [0, 0, 0]);
 };
-const kindOf = (map, id) => { const [r, g, b] = colorOf(map, id); return b > g && b > r ? SEA : g > r ? FOREST : ROCK; };
-const seeds = [], biome = new Uint8Array(CW * CH), reach = new Uint16Array(CW * CH).fill(9999), source = new Uint8Array(CW * CH);
+const isWater = (map, id) => { const [r, g, b] = colorOf(map, id).map((sum) => sum / 256); return b > 150 && b > r + 45 && b > g + 18; };
+const kindOf = (map, id) => { const [r, g] = colorOf(map, id); return isWater(map, id) ? SEA : g > r ? FOREST : ROCK; };
+const seeds = [], biome = new Uint8Array(CW * CH), reach = new Uint16Array(CW * CH).fill(9999), source = new Uint8Array(CW * CH), fringe = new Uint8Array(CW * CH); // `fringe`: o que encosta num mapa
 const isMap = (cx, cy) => cx >= 0 && cy >= 0 && cx < CW && cy < CH && [0, 1, W, W + 1].every((tile) => owner[cy * 2 * W + cx * 2 + tile] !== null);
 for (let cy = 0; cy < CH; cy++) for (let cx = 0; cx < CW; cx++) if (isMap(cx, cy) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !isMap(cx + dx, cy + dy))) {
   const map = maps[owner[cy * 2 * W + cx * 2]], block = map.blocks[(cy * 2 - map.y) * map.w + cx * 2 - map.x] & 1023;
-  source[cy * CW + cx] = kindOf(map, block) === SEA ? SEA : kindOf(map, map.border[0] & 1023);
+  source[cy * CW + cx] = kindOf(map, map.border[0] & 1023); fringe[cy * CW + cx] = kindOf(map, block);
   reach[cy * CW + cx] = 0; seeds.push(cy * CW + cx);
 }
-for (let i = 0; i < seeds.length; i++) { const cell = seeds[i], x = cell % CW, y = (cell / CW) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy, next = ny * CW + nx; if (nx < 0 || ny < 0 || nx >= CW || ny >= CH || isMap(nx, ny) || reach[next] !== 9999) continue; reach[next] = reach[cell] + 1; source[next] = source[cell]; seeds.push(next); } }
+// Água na borda só continua para fora se for costa. Rio ou lagoa que encosta na borda acaba ali, sem virar uma poça solta.
+// Mata na borda só continua onde o fundo é mar, para as árvores não acabarem cortadas dentro d'água.
+const COAST = 8, checked = new Set();
+for (const seed of seeds) if (fringe[seed] !== SEA && (fringe[seed] === ROCK || source[seed] !== SEA)) fringe[seed] = source[seed];
+for (const seed of seeds) {
+  if (checked.has(seed)) continue;
+  const kind = fringe[seed], run = [seed]; checked.add(seed);
+  for (const cell of run) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const next = cell + dy * CW + dx; if (reach[next] === 0 && fringe[next] === kind && !checked.has(next)) { checked.add(next); run.push(next); } }
+  for (const cell of run) if (run.length < COAST) fringe[cell] = source[cell]; else if (kind === SEA) source[cell] = SEA;
+}
+for (let i = 0; i < seeds.length; i++) { const cell = seeds[i], x = cell % CW, y = (cell / CW) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy, next = ny * CW + nx; if (nx < 0 || ny < 0 || nx >= CW || ny >= CH || isMap(nx, ny) || reach[next] !== 9999) continue; reach[next] = reach[cell] + 1; source[next] = source[cell]; fringe[next] = fringe[cell]; seeds.push(next); } }
 const hash = (x, y, seed) => { let n = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 1274126177); n = Math.imul(n ^ (n >>> 13), 1103515245); return ((n ^ (n >>> 16)) >>> 0) / 4294967295; };
 const noise = (x, y, size, seed) => { const gx = x / size, gy = y / size, x0 = Math.floor(gx), y0 = Math.floor(gy), ease = (t) => t * t * (3 - 2 * t), u = ease(gx - x0), v = ease(gy - y0); return (hash(x0, y0, seed) * (1 - u) + hash(x0 + 1, y0, seed) * u) * (1 - v) + (hash(x0, y0 + 1, seed) * (1 - u) + hash(x0 + 1, y0 + 1, seed) * u) * v; };
 const inside = (value, size) => Math.min(size - 1, Math.max(0, Math.round(value)));
 for (let cy = 0; cy < CH; cy++) for (let cx = 0; cx < CW; cx++) {
   const cell = cy * CW + cx, bend = Math.min(22, reach[cell] * 1.6);
   const wave = (seed) => (noise(cx, cy, 17, seed) - 0.5) * 2 + (noise(cx, cy, 7, seed + 5) - 0.5);
-  biome[cell] = reach[cell] <= NEAR ? source[cell] : source[inside(cy + wave(2) * bend, CH) * CW + inside(cx + wave(1) * bend, CW)] || source[cell];
+  biome[cell] = reach[cell] <= NEAR ? fringe[cell] : source[inside(cy + wave(2) * bend, CH) * CW + inside(cx + wave(1) * bend, CW)] || source[cell];
 }
 // Tira pontas e ilhotas de uma célula só: cada célula longe dos mapas segue a maioria das vizinhas.
 for (let pass = 0; pass < 6; pass++) { const old = biome.slice(); for (let cy = 0; cy < CH; cy++) for (let cx = 0; cx < CW; cx++) { const cell = cy * CW + cx; if (reach[cell] <= NEAR) continue; const votes = [0, 0, 0, 0]; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) votes[old[inside(cy + dy, CH) * CW + inside(cx + dx, CW)]]++; biome[cell] = votes.indexOf(Math.max(...votes)); } }
-// Praia na costa e uma faixa de grama antes da mata ou da pedra; clareiras quebram as matas grandes.
+// Praia na costa e uma faixa de grama antes da mata ou da pedra. Sem clareiras: pareciam rotas que não existem.
 const beside = (grid, cx, cy, kind) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (!isMap(cx + dx, cy + dy) && grid[inside(cy + dy, CH) * CW + inside(cx + dx, CW)] === kind) return true; return false; };
 for (const [near, becomes] of [[SEA, SAND], [SAND, GRASS]]) { const old = biome.slice(); for (let cy = 0; cy < CH; cy++) for (let cx = 0; cx < CW; cx++) { const cell = cy * CW + cx; if (!isMap(cx, cy) && (old[cell] === FOREST || old[cell] === ROCK) && beside(old, cx, cy, near)) biome[cell] = becomes; } }
-for (let cy = 0; cy < CH; cy++) for (let cx = 0; cx < CW; cx++) { const cell = cy * CW + cx; if (biome[cell] === FOREST && reach[cell] > 4 && noise(cx, cy, 9, 40) > 0.74) biome[cell] = GRASS; if (biome[cell] === ROCK && reach[cell] > 5 && noise(cx, cy, 10, 77) > 0.68) biome[cell] = noise(cx, cy, 10, 77) > 0.78 ? FOREST : GRASS; }
+// Árvore ocupa a célula inteira: onde um mapa cobre parte dela, fica grama no lugar de meia árvore.
+for (let cy = 0; cy < CH; cy++) for (let cx = 0; cx < CW; cx++) if (biome[cy * CW + cx] === FOREST && !isMap(cx, cy) && [0, 1, W, W + 1].some((tile) => owner[cy * 2 * W + cx * 2 + tile] !== null)) biome[cy * CW + cx] = GRASS;
 
 const TREES = FILL.Route1.border.map((block) => block & 1023), DEEP = FILL.Route19.border.map((block) => block & 1023);
 const kindAt = (x, y) => { const cx = inside(x >> 1, CW), cy = inside(y >> 1, CH); return isMap(cx, cy) ? 0 : biome[cy * CW + cx]; };
@@ -246,7 +258,7 @@ function fillAt(x, y) {
   if (kind === FOREST) return spot > 1 && ![0, FOREST].includes(kindAt(x, y + 1)) ? 34 + spot : TREES[spot]; // 36 e 37: tronco
   if (kind === SAND) return patch(x, y, [SEA], SHORE, SHORE_INNER) ?? patch(x, y, [GRASS, FOREST, ROCK], DUNE, DUNE_INNER) ?? 277;
   if (kind === ROCK) return patch(x, y, [GRASS, FOREST, SAND, SEA], CLIFF, null) ?? 113;
-  if (spot > 1 && kindAt(x, y + 1) === FOREST) return 12 + spot; // 14 e 15: ponta da copa sobre a grama
+  if (spot > 1 && kindAt(x, y + 1) === FOREST && !REGION.fill?.[FOREST]) return 12 + spot; // 14 e 15: ponta da copa sobre a grama
   return chance > 0.97 ? 4 : [1, 8, 9, 16, 17][Math.floor(chance * 40) % 5];
 }
 
@@ -367,7 +379,7 @@ const edge = (a, b, regions, tunnel = false) => {
 };
 for (const [a, b] of REGION.tunnels) edge(a, b, [], true);
 // Os mapas de fãs de Johto não marcam toda a água no relevo: ali vale também a cor do bloco.
-if (WHAT === "johto") for (let cell = 0; cell < W * H; cell++) { const map = maps[owner[cell]]; if (!map || solid[cell]) continue; const [r, g, b] = colorOf(map, map.blocks[(((cell / W) | 0) - map.y) * map.w + (cell % W) - map.x] & 1023).map((sum) => sum / 256); if (b > 150 && b > r + 45 && b > g + 18) water[cell] = 1; }
+if (WHAT === "johto") for (let cell = 0; cell < W * H; cell++) { const map = maps[owner[cell]]; if (map && !solid[cell] && isWater(map, map.blocks[(((cell / W) | 0) - map.y) * map.w + (cell % W) - map.x] & 1023)) water[cell] = 1; }
 for (const [a, b, middle] of REGION.through) { seen.add([a, b].sort().join()); edge(a, middle, [a, b]); edge(middle, b, [a, b]); }
 for (const id of Object.keys(maps)) for (const { map: other } of links(id)) if (mainOf(id) !== mainOf(other)) edge(mainOf(id), mainOf(other), [mainOf(id), mainOf(other)]);
 for (const [a, b] of REGION.extra) edge(a, b, [a, b]);
@@ -390,7 +402,7 @@ if (old) edges.splice(0, edges.length, ...old.edges.map((item) => {
   const { a, b, water: wet, ...rest } = now;
   return { a: b, b: a, ...rest, path: [...now.path].reverse(), ...(wet && { water: wet.map(([start, end]) => [now.tiles - end, now.tiles - start]).reverse() }) };
 }));
-await writeFile(FILE, JSON.stringify({ width: W, height: H, slices: SLICES, origins, nodes: list, edges }) + "\n");
+if (!ONLY_IMAGES) await writeFile(FILE, JSON.stringify({ width: W, height: H, slices: SLICES, origins, nodes: list, edges }) + "\n");
 console.log(`${WHAT}: ${W}x${H} quadros, ${list.length} pontos, ${edges.length} ligações, ${(sizes.reduce((sum, file) => sum + file.size, 0) / 1024 / 1024).toFixed(1)} MB (visão geral ${((sizes[0]?.size ?? 0) / 1024).toFixed(0)} KB)`);
 }
 
@@ -407,7 +419,8 @@ const ICONS = Object.fromEntries("pokebola:poke-ball grandebola:great-ball ultra
 Object.assign(ICONS, Object.fromEntries("ervaamarga:energy-root cafe:soda-pop pincel:razor-claw gotas:sea-incense bilhetecais:ss-ticket perfume:rose-incense chaninja:berry-juice pendulo:odd-incense brasacinnabar:flame-orb sinotorre:pure-incense bugalha:oran-berry loteria:amulet-coin incensotorre:luck-incense lentefarol:light-ball remedioantigo:heal-powder docefuria:rage-candy-bar presa:razor-fang granito:smooth-rock faixa:expert-belt bateria:cell-battery ovofonte:lucky-egg lencoseda:pink-scarf pena:swift-wing poeira:comet-shard perola:pearl material-normal:silk-scarf material-fire:charcoal material-water:mystic-water material-grass:miracle-seed material-electric:magnet material-ice:never-melt-ice material-fighting:black-belt material-poison:poison-barb material-ground:soft-sand material-flying:sharp-beak material-psychic:twisted-spoon material-bug:silver-powder material-rock:hard-stone material-ghost:spell-tag material-dragon:dragon-fang material-dark:black-glasses material-steel:metal-coat material-fairy:pixie-plate".split(" ").map((pair) => pair.split(":"))));
 for (const [, icon] of (await readFile("src/lib/world-map/quests.ts", "utf8")).matchAll(/(?:chao|loja|pessoa)\("\w+", "[^"]+", "([\w-]+)"/g)) if (!icon.startsWith("zk-")) ICONS[`missao-${icon}`] = icon;
 const BALLS = { pokebola: "poke", grandebola: "great", ultrabola: "ultra", masterbola: "master", redebola: "net", mergulhobola: "dive", ninhobola: "nest", timerbola: "timer" };
-const BOATS = { seagallop: [FIRERED, "misc/seagallop"], "ss-anne": [FIRERED, "misc/ss_anne"], surf: [FIRERED, "misc/surf_blob"], "ss-tidal": [REGIONS.hoenn.src, "misc/ss_tidal"], briney: [REGIONS.hoenn.src, "misc/mr_brineys_boat"] };
+// A barca e o S.S. Tidal (seagallop.png, ss-tidal.png) não são baixados: ganharam vistas de frente e de costas desenhadas à mão.
+const BOATS = { "ss-anne": [FIRERED, "misc/ss_anne"], surf: [FIRERED, "misc/surf_blob"], briney: [REGIONS.hoenn.src, "misc/mr_brineys_boat"] };
 const LEADERS = "brock misty surge erika koga sabrina blaine giovanni falkner bugsy whitney morty chuck jasmine pryce clair roxanne brawly wattson flannery norman winona tateliza juan".split(" "); // na ordem das insígnias
 const SHOWDOWN = "https://play.pokemonshowdown.com/sprites/trainers/";
 await Promise.all(["gente", "lideres", "insignias", "itens", "bolas", "barcos"].map((folder) => mkdir(`public/mundo/${folder}`, { recursive: true })));

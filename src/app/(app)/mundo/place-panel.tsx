@@ -4,8 +4,8 @@ import { Fragment, type ReactNode } from "react";
 import { Anchor, ArrowLeft, PawPrint, Compass, ChevronRight, Coins, HeartPulse, Info, MapPinned, Search, ShoppingBag, Swords, Trophy, Users } from "lucide-react";
 import { worldModeAsset } from "@/world-data/assets";
 import { BOAT_DAY, HUNT, ITEMS, KEYS, NPC_BY_ID, PLACES, REGIONS, MATERIALS, SEARCH, iconUrl, materialIcon, soldAt, specialtyOf, type ItemId, type Key, type Lock, type Npc } from "@/lib/world-map/content";
-import { badgesIn, fareOf, gymAt, huntChance, isCity, looseOf, npcsAt, portsAt, prizeOf, regionNow, routeTo, searchReadyIn, staminaAt, teamOf, type Mascot } from "@/lib/world-map/game";
-import { COURSES, MAPS, NODES, regionOf, isRevealed, nameOf, portLeaves, portTimes, sailingsAt } from "@/lib/world-map/map";
+import { badgesIn, fareOf, gymAt, huntChance, isCity, looseAt, npcsAt, portsAt, prizeOf, regionNow, routeTo, searchReadyIn, staminaAt, teamOf, type Mascot } from "@/lib/world-map/game";
+import { COURSES, MAPS, NODES, regionOf, isRevealed, levelsAt, nameOf, portLeaves, portTimes, sailingsAt } from "@/lib/world-map/map";
 import { elementsAt } from "@/lib/world-map/life";
 import { TypeBadges } from "@/components/mascot/type-badges";
 import { typeLabel } from "@/lib/world-map/battle";
@@ -35,14 +35,15 @@ function Section({ icon, title, image, children }: { icon: ReactNode; title: str
   return <div>{image && <div aria-hidden className="mb-2 h-20 rounded-xl border border-white/10 bg-cover bg-center" style={{ backgroundImage: `url(${worldModeAsset(image)})` }} />}<h3 className="flex items-center gap-1.5 text-sm font-semibold text-white">{icon} {title}</h3><div className="mt-1.5 space-y-2">{children}</div></div>;
 }
 
-export function PlacePanel({ game, mascots, selectedId, spotId, onSpot, route, travelers, onSelect, onFight, onHunt, onBag, onLocate, onPlayer }: {
+export function PlacePanel({ fast, onFast, game, mascots, selectedId, spotId, onSpot, route, travelers, onSelect, onFight, onHunt, onBag, onLocate, onPlayer }: {
+  fast: boolean; onFast: (fast: boolean) => void; // ritmo da bicicleta
   game: Game; mascots: Mascot[]; selectedId: string; spotId: string | null; onSpot: (id: string | null) => void; route: ReturnType<typeof routeTo>; travelers: Traveler[]; onSelect: (id: string) => void; onFight: (npc: Npc) => void; onHunt: () => void; onBag: () => void; onLocate: (id: string) => void; onPlayer: (id: string) => void;
 }) {
   const { save, now, dispatch } = game, place = PLACES[selectedId] ?? {}, here = !save.trip && save.at === selectedId, region = regionOf(selectedId), { gyms } = REGIONS[region], map = MAPS[region], badges = badgesIn(save, region), ports = portsAt(save, selectedId);
   const rivals = npcsAt(save, selectedId), gym = gymAt(save, selectedId), wait = searchReadyIn(save, now);
   const people = travelers.filter((item) => !item.trip && item.at === selectedId);
   const exits = map.edges.flatMap((edge) => (edge.a === selectedId ? edge.b : edge.b === selectedId ? edge.a : [])).filter((id) => isRevealed(id, badges));
-  const { mascots: owned } = game, elements = elementsAt(selectedId), loose = looseOf(save, owned, now), fare = fareOf(save);
+  const { mascots: owned } = game, elements = elementsAt(selectedId), loose = looseAt(save, owned, selectedId, now), levels = levelsAt(selectedId), fare = fareOf(save);
   const sailings = sailingsAt(selectedId, now).filter((item) => item.line.via.every((id) => isRevealed(id, badges))), informed = here || save.keys.includes("guia");
   // Cada barco do caminho, com a hora em que sai.
   const boats = route?.plan.legs.filter((leg, i, legs) => i >= route.kept && leg.by === "boat" && legs[i - 1]?.line !== leg.line) ?? [], departure = save.trip?.startedAt ?? now;
@@ -56,9 +57,13 @@ export function PlacePanel({ game, mascots, selectedId, spotId, onSpot, route, t
       {route.turnAt && route.turnAt !== selectedId && <p className="text-slate-400">O novo caminho começa em {nameOf(route.turnAt)}.</p>}
       {route.plan.passages.filter((item, i, all) => item.by && (!item.boat || all.findIndex((other) => other.boat) === i)).map((item) => <p key={item.lock.reason} className="text-emerald-300">{item.boat ? `Passagem de barco ou balsa: ${fare ? `${fare} moedas` : "de graça com o passe"}.` : `${item.by} abre o caminho.`}</p>)}
       {boats.map((leg) => <p key={leg.from} className="flex items-center gap-1.5 text-cyan-200"><Anchor size={13} /> {COURSES.find((line) => line.id === leg.line)!.name} sai de {nameOf(leg.from)} às {clock(departure + leg.start * 60_000)}.</p>)}
-      {route.plan.legs.some((leg) => leg.by === "bike") && <p className="text-emerald-300">De bicicleta, metade do tempo.</p>}
+      {route.plan.legs.some((leg) => leg.by === "bike" || leg.by === "sprint") && (
+        <div role="group" aria-label="Ritmo da bicicleta" className="mt-2 grid grid-cols-2 gap-1.5">
+          {[{ on: false, name: "Passeio", text: "Metade do tempo a pé, menos stamina" }, { on: true, name: "Acelerado", text: "Um terço do tempo a pé, o dobro da stamina do passeio" }].map((pace) => <button key={pace.name} type="button" aria-pressed={fast === pace.on} onClick={() => onFast(pace.on)} className={`rounded-xl border p-2 text-left ${fast === pace.on ? "border-emerald-300 bg-emerald-950/60 text-emerald-50" : "border-slate-700 bg-slate-900/60 hover:border-slate-500"}`}><strong className="block text-white">{pace.name}</strong>{pace.text}</button>)}
+        </div>
+      )}
       {route.plan.blocked.map(({ lock }) => <p key={lock.reason} className="mt-2 rounded-lg border border-red-400/30 bg-red-950/40 px-3 py-2 text-red-100">{lock.reason} <strong>Precisa de {needs(lock)}.</strong>{lock.key && <> À venda em <PlaceLink id={soldAt(lock.key, region)} onLocate={onLocate} />.</>}</p>)}
-      <button type="button" disabled={route.plan.blocked.length > 0 || staminaAt(save, now) < route.stamina} onClick={() => dispatch({ type: "travel", to: selectedId })} className={`${MAIN_BUTTON} mt-3 w-full`}>
+      <button type="button" disabled={route.plan.blocked.length > 0 || staminaAt(save, now) < route.stamina} onClick={() => dispatch({ type: "travel", to: selectedId, fast })} className={`${MAIN_BUTTON} mt-3 w-full`}>
         {route.plan.blocked.length ? "Caminho bloqueado" : `${route.turnAt ? "Mudar destino" : "Viajar"}: ${duration(route.minutes)}, ${route.stamina < 0 ? `devolve ${-route.stamina}` : route.stamina} de stamina`}
       </button>
       {!route.plan.blocked.length && staminaAt(save, now) < route.stamina && <p className="mt-1 text-amber-200">Stamina insuficiente. Pare num ponto mais perto, espere ou use um lanche.</p>}
@@ -154,8 +159,9 @@ export function PlacePanel({ game, mascots, selectedId, spotId, onSpot, route, t
       {!isCity(selectedId) && (
         <Section icon={<PawPrint size={14} />} title="Seus mascotes por perto">
           <p className="flex flex-wrap items-center gap-1.5">Mais chance aqui: <TypeBadges types={elements} /></p>
+          <p>Do nível <strong className="text-white">{levels[0]}</strong> ao <strong className="text-white">{levels[1]}</strong>.</p>
           <button type="button" disabled={!here || (!save.wild && !loose.length)} onClick={onHunt} className={`${here ? MAIN_BUTTON : BUTTON} w-full`}><PawPrint size={15} /> {here && save.wild ? "Voltar ao encontro" : `Procurar mascotes (${HUNT.stamina} de stamina)`}</button>
-          <p className="text-slate-400">{loose.length ? `${plural(loose.length, "mascote seu está solto", "mascotes seus estão soltos")}. Chance de achar algum: ${Math.round(huntChance(save) * 100)}%${save.lure ? ", pelo mel" : ""}.` : "Nenhum mascote seu está solto agora."}</p>
+          <p className="text-slate-400">{loose.length ? `${plural(loose.length, "mascote seu", "mascotes seus")} desta faixa ${loose.length === 1 ? "está solto" : "estão soltos"}. Chance de achar algum: ${Math.round(huntChance(save) * 100)}%${save.lure ? ", pelo mel" : ""}.` : "Nenhum mascote seu desta faixa está solto. Em Mochila, baú e time, cada um mostra onde procurar."}</p>
         </Section>
       )}
       {sailings.length > 0 && <Section icon={<Anchor size={14} />} title="Barcos">

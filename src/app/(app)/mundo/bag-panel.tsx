@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { BALL_SIZE, ITEMS, KEYS, iconUrl, isBall, type ItemId, type Key } from "@/lib/world-map/content";
-import { TEAM_SIZE, ballCount, bagCount, bagSize, hasCenter, looseOf, hpOf, teamOf, type Mascot } from "@/lib/world-map/game";
+import { TEAM_SIZE, ballCount, bagCount, bagSize, hasCenter, huntSpots, looseOf, hpOf, teamOf, type Mascot } from "@/lib/world-map/game";
 import { nameOf } from "@/lib/world-map/map";
 import { TypeBadges } from "@/components/mascot/type-badges";
 import { ROLES, typeLabel } from "@/lib/world-map/battle";
@@ -11,7 +11,7 @@ import { STATUS_INFO } from "@/lib/abilities/status";
 import { worldModeAsset } from "@/world-data/assets";
 import { MascotCard, Sprite } from "./mascot-card";
 import type { Game } from "./use-game";
-import { BUTTON, CARD, FIELD } from "./ui";
+import { BUTTON, CARD, FIELD, PlaceLink } from "./ui";
 
 const entries = (box: Partial<Record<ItemId, number>>) => Object.entries(box) as [ItemId, number][];
 const PER_PAGE = 12;
@@ -33,22 +33,23 @@ function Icon({ id }: { id: ItemId | Key }) {
   return <img src={iconUrl(id)} alt="" loading="lazy" className="h-10 w-10 shrink-0 object-contain [image-rendering:pixelated]" />;
 }
 
+const Where = ({ places, onLocate }: { places: string[]; onLocate: (id: string) => void }) => <span className="mt-1 block">{places.length ? <>Procure em {places.map((id, i) => <Fragment key={id}>{i > 0 && " ou "}<PlaceLink id={id} onLocate={onLocate} /></Fragment>)}</> : "Nenhuma área aberta desta região tem este nível."}</span>;
 /** Mascotes do jogador que ainda não foram capturados neste modo. */
-function Loose({ game, owned }: { game: Game; owned: Mascot[] }) {
+function Loose({ game, owned, onLocate }: { game: Game; owned: Mascot[]; onLocate: (id: string) => void }) {
   const [wanted, setPage] = useState(0), free = looseOf(game.save, owned, game.now), resting = owned.filter((mascot) => !game.save.caught.includes(mascot.id)).length - free.length;
   const pages = Math.max(1, Math.ceil(free.length / (PER_PAGE * 2))), page = Math.min(wanted, pages - 1);
   return (
     <section className={`${CARD} lg:col-span-2`}>
       <h2 className="text-base font-bold text-white">Soltos pelas rotas ({free.length})</h2>
-      <p className="mt-1 text-xs text-slate-400">Pare fora de uma cidade e procure mascotes. Cada lugar mostra os elementos que mais aparecem ali; quanto mais raro o ovo e maior o nível, mais difícil a captura.{resting > 0 && ` ${resting} ferido${resting > 1 ? "s" : ""} ou descansando.`}{free.some((mascot) => mascot.sample) && " Os de exemplo existem só neste teste."}</p>
-      <ul className="mt-3 grid grid-cols-2 gap-2 text-xs text-slate-300 sm:grid-cols-4 xl:grid-cols-6">{free.slice(page * PER_PAGE * 2, (page + 1) * PER_PAGE * 2).map((mascot) => <li key={mascot.id} className="rounded-xl border border-slate-800 bg-slate-900/50 p-2 text-center"><Sprite mascot={mascot} className="mx-auto h-14 w-14 opacity-60" /><strong className="block truncate text-slate-100">{mascot.name}</strong>Nv. {mascot.level}<span className="mt-1 flex justify-center gap-1"><TypeBadges types={mascot.types} /></span><span className="mt-1 block truncate text-slate-400" title={mascot.originLabel}>{mascot.originLabel}</span></li>)}</ul>
+      <p className="mt-1 text-xs text-slate-400">Pare fora de uma cidade e procure mascotes. Cada lugar mostra os níveis e os elementos que aparecem ali; quanto mais raro o ovo e maior o nível, mais difícil a captura.{resting > 0 && ` ${resting} ferido${resting > 1 ? "s" : ""} ou descansando.`}{free.some((mascot) => mascot.sample) && " Os de exemplo existem só neste teste."}</p>
+      <ul className="mt-3 grid grid-cols-2 gap-2 text-xs text-slate-300 sm:grid-cols-4 xl:grid-cols-6">{free.slice(page * PER_PAGE * 2, (page + 1) * PER_PAGE * 2).map((mascot) => <li key={mascot.id} className="rounded-xl border border-slate-800 bg-slate-900/50 p-2 text-center"><Sprite mascot={mascot} className="mx-auto h-14 w-14 opacity-60" /><strong className="block truncate text-slate-100">{mascot.name}</strong>Nv. {mascot.level}<span className="mt-1 flex justify-center gap-1"><TypeBadges types={mascot.types} /></span><span className="mt-1 block truncate text-slate-400" title={mascot.originLabel}>{mascot.originLabel}</span><Where places={huntSpots(game.save, mascot)} onLocate={onLocate} /></li>)}</ul>
       {!free.length && <p className="mt-3 text-sm text-slate-400">Todos os que podem aparecer já estão com você.</p>}
       {pages > 1 && <div className="mt-3 flex items-center justify-center gap-3 text-xs text-slate-300"><button type="button" className={BUTTON} disabled={page === 0} onClick={() => setPage(page - 1)}>Anterior</button>{page + 1} de {pages}<button type="button" className={BUTTON} disabled={page === pages - 1} onClick={() => setPage(page + 1)}>Próxima</button></div>}
     </section>
   );
 }
 
-export function BagPanel({ game, mascots, owned, rule }: { game: Game; mascots: Mascot[]; owned: Mascot[]; rule: string }) {
+export function BagPanel({ game, mascots, owned, rule, onLocate }: { onLocate: (id: string) => void; game: Game; mascots: Mascot[]; owned: Mascot[]; rule: string }) {
   const { save, dispatch } = game, [target, setTarget] = useState<ItemId | null>(null), [search, setSearch] = useState(""), [wanted, setPage] = useState(0);
   const center = hasCenter(save), team = teamOf(save, mascots), used = bagCount(save), size = bagSize(save), balls = ballCount(save);
   const use = (item: ItemId) => (["heal", "revive", "cure"].includes(ITEMS[item].effect.kind) ? setTarget(target === item ? null : item) : dispatch({ type: "use", item }));
@@ -103,7 +104,7 @@ export function BagPanel({ game, mascots, owned, rule }: { game: Game; mascots: 
         </div>
         {pages > 1 && <div className="mt-3 flex items-center justify-center gap-3 text-xs text-slate-300"><button type="button" className={BUTTON} disabled={page === 0} onClick={() => setPage(page - 1)}>Anterior</button>{page + 1} de {pages}<button type="button" className={BUTTON} disabled={page === pages - 1} onClick={() => setPage(page + 1)}>Próxima</button></div>}
       </section>
-      <Loose game={game} owned={owned} />
+      <Loose game={game} owned={owned} onLocate={onLocate} />
     </div>
   );
 }

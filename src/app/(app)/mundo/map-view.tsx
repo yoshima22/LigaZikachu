@@ -70,7 +70,7 @@ function Person({ look, label, at, tile, size, active, far, sign, onClick }: { l
 const Surf = ({ direction }: { direction: 0 | 1 | 2 | 3 }) => <span aria-hidden className="absolute bottom-0 left-1/2 h-1/2 w-1/2 -translate-x-1/2 [image-rendering:pixelated]" style={{ backgroundImage: "url(/mundo/barcos/surf.png)", backgroundSize: "600% 100%", backgroundPosition: `${[0, 4, 4, 2][direction] * 20}% 0`, transform: direction === 2 ? "translateX(-50%) scaleX(-1)" : undefined }} />;
 
 /** Tamanho em quadros e, no barco pequeno, o desenho de cada direção (baixo, esquerda, direita, cima). */
-const BOATS: Record<BoatId, { w: number; h: number; frames?: [number, number, number, number]; count?: number }> = { seagallop: { w: 4, h: 4 }, "ss-tidal": { w: 6, h: 2.5 }, "ss-anne": { w: 8, h: 4 }, briney: { w: 2, h: 2, frames: [0, 2, 2, 1], count: 3 } };
+const BOATS: Record<BoatId, { w: number; h: number; frames?: [number, number, number, number]; count?: number }> = { seagallop: { w: 4, h: 4, frames: [0, 2, 2, 1], count: 3 }, "ss-tidal": { w: 6, h: 6, frames: [0, 2, 2, 1], count: 3 }, "ss-anne": { w: 8, h: 4 }, briney: { w: 2, h: 2, frames: [0, 2, 2, 1], count: 3 } };
 /** Barco no mapa. Os desenhos de lado olham para a esquerda. */
 function Vessel({ boat, at, tile, direction, faded = 0, label, mine }: { boat: BoatId; at: { left: number; top: number }; tile: number; direction: 0 | 1 | 2 | 3; faded?: number; label?: string; mine?: string }) {
   const { w, h, frames, count = 1 } = BOATS[boat], size = Math.max(tile, 9);
@@ -88,10 +88,10 @@ type Props = {
   me: { name: string; trainer: Trainer; x: number; y: number; direction: 0 | 1 | 2 | 3; moving: boolean; by?: Leg["by"]; line?: string; aboard: boolean; wet: boolean }; // `aboard`: dentro de um barco, que é desenhado no lugar
   challenger: Npc | null; // quem parou o jogador na estrada
   focus: { id: string; at: number; mark?: boolean } | null; // `mark` pisca o local; pedido para levar a câmera até um local
-  spotId: string | null; onSpot: (spot: Pick<Spot, "id" | "place">) => void; onPlace: (id: string) => void; onGroup: (ids: string[]) => void; children?: ReactNode;
+  spotId: string | null; onSpot: (spot: Pick<Spot, "id" | "place">) => void; onPlace: (id: string) => void; onEmpty: () => void; onGroup: (ids: string[]) => void; children?: ReactNode;
 };
 
-export function MapView({ save, region, onHome, now, means: own, plan: route, selectedId, travelers, me, challenger, focus, spotId, onSpot, onPlace, onGroup, children }: Props) {
+export function MapView({ save, region, onHome, now, means: own, plan: route, selectedId, travelers, me, challenger, focus, spotId, onSpot, onPlace, onEmpty, onGroup, children }: Props) {
   const frame = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const dragged = useRef(0);
@@ -201,6 +201,7 @@ export function MapView({ save, region, onHome, now, means: own, plan: route, se
     <div
       ref={frame} role="group" aria-label={`Mapa de ${REGIONS[region].name}. Arraste para mover e use a roda ou dois dedos para aproximar.`}
       onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} onPointerLeave={pointerEnd}
+      onClick={(event) => { if (dragged.current <= 6 && !(event.target as Element).closest("button, a")) onEmpty(); }}
       className="relative isolate h-[62vh] min-h-[380px] cursor-grab touch-none select-none overflow-clip bg-[#0a1022] active:cursor-grabbing lg:h-[calc(100dvh-190px)] lg:min-h-[560px]"
     >
       <div className="absolute left-0 top-0 origin-top-left" style={{ width: WIDTH, height: HEIGHT, transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
@@ -310,7 +311,7 @@ export function MapView({ save, region, onHome, now, means: own, plan: route, se
         <div style={{ ...mine, width: actor, height: actor, zIndex: 3 }} className="pointer-events-none absolute -translate-x-1/2 -translate-y-[78%]">
           <span aria-hidden className="absolute bottom-[14%] left-1/2 h-[16%] w-[48%] -translate-x-1/2 rounded-full border-2 border-emerald-300 bg-emerald-300/25" />
           {me.wet && <Surf direction={me.direction} />}
-          <TrainerCanvas trainer={me.trainer} view={me.by === "bike" ? "k" : "w"} direction={me.direction} animated={me.moving && !me.wet} label={`Você, ${me.name}`} className="h-full w-full" />
+          <TrainerCanvas trainer={me.trainer} view={me.by === "bike" || me.by === "sprint" ? "k" : "w"} direction={me.direction} animated={me.moving && !me.wet} label={`Você, ${me.name}`} className="h-full w-full" />
           <span className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap rounded bg-emerald-300 px-1.5 text-[10px] font-bold text-slate-950">{me.name}</span>
         </div>
       )}

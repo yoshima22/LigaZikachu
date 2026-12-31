@@ -200,14 +200,17 @@ export const PORTS: Port[] = [
 // ---------- stamina e viagem
 export const STAMINA = { max: 100, minutesPerPoint: 5, perMinute: 1.5 };
 /** Quadros por minuto. A bicicleta também gasta menos stamina por quadro. */
-export const SPEED = { foot: 4, surf: 4, bike: 8, boat: 10 };
-export const BIKE_STAMINA = 0.7;
+export const SPEED = { foot: 4, surf: 4, bike: 8, sprint: 12, boat: 10 }; // quadros por minuto; `sprint`: bicicleta no ritmo rápido
+/** Stamina de cada jeito de viajar, comparada com ir a pé pela mesma distância. */
+export const EFFORT: Record<keyof typeof SPEED, number> = { foot: 1, surf: 1, bike: 0.7, sprint: 1.4, boat: 0 };
 export const SEARCH = { stamina: 8, hours: 12 };
 export const REFUSE_STAMINA = 3; // recusar um desafio na estrada
 export const CHALLENGE = { chance: 0.45, most: 3 }; // por trecho do caminho, e no máximo por viagem
 
 // ---------- busca e captura
 /** Busca por mascotes do jogador. `chance` de achar algum; `types` é o peso extra dos 3 elementos do lugar, do mais forte ao mais fraco. */
+/** Níveis dos mascotes que aparecem em cada área, pela quantidade de insígnias que abre a área. */
+export const HUNT_LEVELS: [min: number, max: number][] = [[1, 20], [5, 25], [10, 30], [15, 40], [20, 50], [30, 60], [40, 70], [50, 85], [60, 100]];
 export const HUNT = { stamina: 3, chance: 0.6, radar: 0.2, types: [9, 5, 3], restHours: 24, maxPicks: 3, maxTurns: 6 };
 /** O quanto cada origem de ovo ajuda na captura: 1 é a mais fácil. As gerações contam como ovo comum. */
 export const ORIGIN_EASE: Record<string, number> = { COMMON: 1, RARE: 0.75, SPECIAL: 0.55, LAB: 0.5, EVENT: 0.4, CELESTIAL: 0.25 };

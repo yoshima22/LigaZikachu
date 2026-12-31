@@ -15,7 +15,7 @@ Quem tem menos de 6 mascotes para o modo recebe também os de exemplo.
 
 1. Todos começam em Pallet Town com um inicial de Johto (escolha definitiva), 200 moedas do modo, 3 Poções, 1 Lanche e 5 Pokébolas. O inicial existe só neste modo, começa no nível 5, sobe com as vitórias (treinador de estrada vale um terço) até o limite de 14 + 6 por insígnia, e evolui.
 2. O time tem até 6: o inicial e os mascotes da conta que o jogador capturou neste modo. Só dá para trocá-lo em um ponto com baú.
-3. Prédios e pessoas do mapa são clicáveis: cada um abre a própria tela (Centro, loja, líder, morador). Clicar num ponto mostra o que existe lá e calcula o caminho, também no meio de uma viagem (o novo caminho começa no próximo ponto). As ações só abrem para quem está no local.
+3. Prédios e pessoas do mapa são clicáveis: cada um abre a própria tela (Centro, loja, líder, morador). Clicar no vazio desmarca o destino. Clicar num ponto mostra o que existe lá e calcula o caminho, também no meio de uma viagem (o novo caminho começa no próximo ponto). As ações só abrem para quem está no local.
 4. Viajar gasta tempo real e stamina: 1,5 por minuto de viagem, máximo 100, recupera 1 a cada 5 minutos.
 5. No caminho, um treinador ainda não vencido pode parar o jogador em qualquer trecho por terra ou surfando (45% por ponto, até 3 por viagem). A viagem congela até aceitar a luta ou recusar (3 de stamina) e seguir. Repelente evita; sem ninguém de pé no time, ninguém desafia. São 296 treinadores de estrada, além dos 139 da história, com time e posição tirados dos jogos.
 6. Cada treinador só pode ser vencido uma vez. Quem perde pode tentar de novo.
@@ -28,6 +28,7 @@ Quem tem menos de 6 mascotes para o modo recebe também os de exemplo.
 ## Busca e captura dos próprios mascotes
 
 1. Parado fora de uma cidade, "Procurar mascotes" gasta 3 de stamina e acha algum em 60% das vezes (80% com o Radar, 100% com Mel). Cada lugar mostra os três elementos mais comuns ali, que pesam 9, 5 e 3 vezes mais no sorteio.
+   - **Níveis**: cada lugar só tem mascotes da sua faixa, pela quantidade de insígnias que abre a área (`HUNT_LEVELS` em `content.ts`): 1 a 20, 5 a 25, 10 a 30, 15 a 40, 20 a 50, 30 a 60, 40 a 70, 50 a 85 e 60 a 100. As três regiões repetem as faixas. A lista de soltos mostra os dois melhores lugares abertos para cada mascote.
 2. No encontro, o jogador escolhe até 3 atacantes e de 1 a 6 turnos. A luta usa o motor da Liga; o selvagem segura a força para não esmagar um time iniciante. Um atacante parecido tira cerca de 15% da vida por turno, três tiram cerca de 25%.
 3. Depois joga uma bola. A chance sobe com vida baixa, estado alterado e bola melhor, e cai com o nível e a raridade do ovo de origem: Comum 1, Raro 0,75, Especial 0,55, Laboratório 0,5, Evento 0,4, Celestial 0,25. Sem registro de origem, conta como Raro.
 4. Se a bola falha, ele pode fugir (mais provável nos raros). Quem foge não se machuca e volta em outras buscas.
@@ -40,7 +41,7 @@ Prêmios de líder, na ordem: 5 e 8 Pokébolas, 5 e 5 Grandes Bolas, 3, 4 e 5 Ul
 
 | Itens que mudam a viagem | Preço | Efeito |
 | --- | --- | --- |
-| Bicicleta | 450 | Metade do tempo por terra e menos stamina; o personagem aparece pedalando |
+| Bicicleta | 450 | No passeio, metade do tempo por terra e menos stamina; acelerado, um terço do tempo e o dobro da stamina do passeio (`EFFORT` em `content.ts`) |
 | Prancha de surfe | 900 | Atravessa a água a qualquer hora |
 | Guia dos Portos | 80 | Horários de todos os barcos na aba Objetivos |
 | Passe marítimo | 350 | Barcos das rotas de mar de graça |
@@ -69,6 +70,8 @@ Prêmios de líder, na ordem: 5 e 8 Pokébolas, 5 e 5 Grandes Bolas, 3, 4 e 5 Ul
 - A Ultra Bola ficou em 7 lojas, no mercador, com o Kurt e em prêmios.
 
 ## Barcos
+
+A proa segue o rumo: a Barca (`seagallop.png`) e o S.S. Tidal (`ss-tidal.png`) têm vistas de frente e de costas desenhadas à mão, então o gerador não os baixa.
 
 Navegam das 6h às 24h de Brasília, por 40 moedas, e aparecem no mapa no lugar em que estão, com destino e minutos que faltam. O porto mostra o próximo horário e a lista do dia.
 
