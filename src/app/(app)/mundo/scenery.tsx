@@ -86,56 +86,74 @@ function territory(map: RegionMap, badges: number) {
   return [distances(map.width, map.height, open), distances(map.width, map.height, closed)];
 }
 
-/** Mar de nuvens sobre o que ainda não foi revelado. A mesma imagem vale para qualquer zoom; a camada de cima balança devagar. Quando `badges` aumenta, as que saem se afastam. */
-export function Clouds({ map, badges }: { map: RegionMap; badges: number }) {
-  const low = useRef<HTMLCanvasElement>(null), high = useRef<HTMLCanvasElement>(null), leaving = useRef<HTMLDivElement>(null), before = useRef(badges);
-  const covered = map.nodes.some((node) => !isRevealed(node.id, badges)), width = map.width * CLOUD, height = map.height * CLOUD;
+/** Quanto cada ponto da imagem das nuvens está descoberto, de 0 a 255: tudo que fica mais perto de um local revelado do que de um escondido, e sempre uma faixa em volta dos caminhos. */
+function clearing(map: RegionMap, badges: number) {
+  const width = map.width * CLOUD, height = map.height * CLOUD;
+  if (map.nodes.every((node) => isRevealed(node.id, badges))) return new Uint8Array(width * height).fill(255);
+  const mask = document.createElement("canvas"); mask.width = map.width; mask.height = map.height;
+  const open = mask.getContext("2d")!, ground = open.createImageData(map.width, map.height), [mine, theirs] = territory(map, badges);
+  mine.forEach((far, i) => { ground.data[i * 4 + 3] = between(theirs[i] - far, 0, 24) * 255; });
+  open.putImageData(ground, 0, 0);
+  open.lineCap = open.lineJoin = "round"; open.globalCompositeOperation = "lighter"; open.strokeStyle = "rgb(255 255 255 / 0.0667)";
+  open.beginPath();
+  for (const edge of map.edges) if (isRevealed(edge.a, badges) && isRevealed(edge.b, badges)) edge.path.forEach(([x, y], i) => (i && !isUnder(edge.path[i - 1], edge.path[i]) ? open.lineTo(x, y) : open.moveTo(x, y)));
+  for (const { id, x, y } of map.nodes) if (isRevealed(id, badges)) { open.moveTo(x, y); open.lineTo(x, y); }
+  // Barcos e portos também ficam descobertos, para nenhum navegar por cima das nuvens.
+  const trace = (points: Point[]) => points.forEach(([x, y], i) => (i ? open.lineTo(x, y) : open.moveTo(x, y)));
+  for (const line of COURSES) if (MAPS[line.region] === map && line.via.every((id) => isRevealed(id, badges))) line.lanes.forEach(trace);
+  for (const port of PORTS) for (const [place, [x, y, out]] of Object.entries(port.ship?.docks ?? {})) if (MAPS[regionOf(place)] === map && isRevealed(place, badges)) trace([[x, y], [x + 14 * out, y + 5]]);
+  for (let wide = 58; wide >= 30; wide -= 2) { open.lineWidth = wide; open.stroke(); }
+  const large = document.createElement("canvas"); large.width = width; large.height = height;
+  const image = large.getContext("2d", { willReadFrequently: true })!; image.drawImage(mask, 0, 0, width, height);
+  const { data } = image.getImageData(0, 0, width, height);
+  return Uint8Array.from({ length: width * height }, (_, i) => data[i * 4 + 3]);
+}
+
+/** Pinta as nuvens (`base`) e os tufos soltos (`top`) nos pontos pedidos, conforme o que está descoberto em `seen`. */
+function paint(seen: Uint8Array, width: number, base: Uint8ClampedArray, top: Uint8ClampedArray, spots: Uint32Array | null) {
+  const { height: relief, light } = cloudSheet(), count = spots?.length ?? seen.length;
+  const solid = (x: number, y: number) => (x < 0 || y < 0 ? 1 : between((1 - seen[y * width + x] / 255) * 1.7 - 1.12 + relief[(y % SIDE) * SIDE + (x % SIDE)] * 0.9, 0.26, 0.42));
+  for (let i = 0; i < count; i++) {
+    const at = spots ? spots[i] : i, x = at % width, y = (at - x) / width, alpha = solid(x, y);
+    const all = alpha < 1 ? alpha + solid(x - 5, y - 8) * 0.34 * (1 - alpha) : 1; // com a sombra que a nuvem faz no chão
+    base[at * 4 + 3] = all * 255; top[at * 4 + 3] = 0;
+    if (!all) continue;
+    const lit = light[(y % SIDE) * SIDE + (x % SIDE)], dark = Math.min(1, lit / 0.6), bright = between(lit, 0.6, 1), mix = alpha / all;
+    base[at * 4] = (128 + 90 * dark + 36 * bright) * mix + 12 * (1 - mix); base[at * 4 + 1] = (152 + 77 * dark + 24 * bright) * mix + 26 * (1 - mix); base[at * 4 + 2] = (202 + 44 * dark + 9 * bright) * mix + 56 * (1 - mix);
+    // Tufos soltos por cima, de outro pedaço do desenho.
+    const spot = ((y + 190) % SIDE) * SIDE + ((x + 260) % SIDE), tuft = between(relief[spot], 0.62, 0.86) * between(1 - seen[at] / 255, 0.7, 1) * 0.85;
+    if (tuft) { const glow = light[spot]; top[at * 4] = 205 + 50 * glow; top[at * 4 + 1] = 218 + 37 * glow; top[at * 4 + 2] = 244 + 11 * glow; top[at * 4 + 3] = tuft * 255; }
+  }
+}
+
+/** Mar de nuvens sobre o que ainda não foi revelado. A mesma imagem vale para qualquer zoom; a camada de cima balança devagar. Com `slow` (ms), quando `badges` aumenta a parte liberada se desfaz aos poucos, da borda já aberta para dentro; o resto não se mexe. */
+export function Clouds({ map, badges, slow = 0 }: { map: RegionMap; badges: number; slow?: number }) {
+  const low = useRef<HTMLCanvasElement>(null), high = useRef<HTMLCanvasElement>(null), last = useRef<{ badges: number; seen: Uint8Array } | null>(null);
+  const width = map.width * CLOUD, height = map.height * CLOUD;
   useEffect(() => {
-    const below = low.current?.getContext("2d", { willReadFrequently: true }), above = high.current?.getContext("2d");
+    const below = low.current?.getContext("2d"), above = high.current?.getContext("2d");
     if (!below || !above) return;
-    // As nuvens de antes ficam por cima das novas, se afastam para os lados e somem: só onde abriu se nota.
-    if (badges > before.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) [low.current!, high.current!].forEach((old, i) => {
-      const copy = document.createElement("canvas"), side = i ? 1 : -1; copy.width = width; copy.height = height; copy.className = "absolute inset-0 h-full w-full";
-      copy.getContext("2d")!.drawImage(old, 0, 0); leaving.current!.append(copy);
-      // Cresce mais do que anda, para a borda reta da imagem nunca entrar no mapa.
-      copy.animate([{ opacity: 1, transform: "none" }, { opacity: 0.85, offset: 0.35 }, { opacity: 0, transform: `translate(${side * 6}%, -4%) scale(1.16)` }], { duration: 3200, easing: "ease-in-out" }).finished.finally(() => copy.remove());
-    });
-    before.current = badges;
-    if (!covered) { below.clearRect(0, 0, width, height); above.clearRect(0, 0, width, height); return; }
-    // O que está descoberto: tudo que fica mais perto de um local revelado do que de um escondido, e sempre uma faixa em volta dos caminhos.
-    const mask = document.createElement("canvas"); mask.width = map.width; mask.height = map.height;
-    const open = mask.getContext("2d")!, ground = open.createImageData(map.width, map.height), [mine, theirs] = territory(map, badges);
-    mine.forEach((far, i) => { ground.data[i * 4 + 3] = between(theirs[i] - far, 0, 24) * 255; });
-    open.putImageData(ground, 0, 0);
-    open.lineCap = open.lineJoin = "round"; open.globalCompositeOperation = "lighter"; open.strokeStyle = "rgb(255 255 255 / 0.0667)";
-    open.beginPath();
-    for (const edge of map.edges) if (isRevealed(edge.a, badges) && isRevealed(edge.b, badges)) edge.path.forEach(([x, y], i) => (i && !isUnder(edge.path[i - 1], edge.path[i]) ? open.lineTo(x, y) : open.moveTo(x, y)));
-    for (const { id, x, y } of map.nodes) if (isRevealed(id, badges)) { open.moveTo(x, y); open.lineTo(x, y); }
-    // Barcos e portos também ficam descobertos, para nenhum navegar por cima das nuvens.
-    const trace = (points: Point[]) => points.forEach(([x, y], i) => (i ? open.lineTo(x, y) : open.moveTo(x, y)));
-    for (const line of COURSES) if (MAPS[line.region] === map && line.via.every((id) => isRevealed(id, badges))) line.lanes.forEach(trace);
-    for (const port of PORTS) for (const [place, [x, y, out]] of Object.entries(port.ship?.docks ?? {})) if (MAPS[regionOf(place)] === map && isRevealed(place, badges)) trace([[x, y], [x + 14 * out, y + 5]]);
-    for (let wide = 58; wide >= 30; wide -= 2) { open.lineWidth = wide; open.stroke(); }
-    below.clearRect(0, 0, width, height); below.drawImage(mask, 0, 0, width, height);
-    const base = below.getImageData(0, 0, width, height), top = above.createImageData(width, height), { height: relief, light } = cloudSheet();
-    const seen = Uint8Array.from({ length: width * height }, (_, i) => base.data[i * 4 + 3]);
-    const solid = (x: number, y: number) => (x < 0 || y < 0 ? 1 : between((1 - seen[y * width + x] / 255) * 1.7 - 1.12 + relief[(y % SIDE) * SIDE + (x % SIDE)] * 0.9, 0.26, 0.42));
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-      const at = y * width + x, alpha = solid(x, y);
-      if (alpha < 1) { // sombra que a nuvem faz no chão
-        const shade = solid(x - 5, y - 8) * 0.34 * (1 - alpha), all = alpha + shade;
-        base.data[at * 4 + 3] = all * 255;
-        if (!all) continue;
-      } else base.data[at * 4 + 3] = 255;
-      const lit = light[(y % SIDE) * SIDE + (x % SIDE)], dark = Math.min(1, lit / 0.6), bright = between(lit, 0.6, 1), mix = alpha === 1 ? 1 : alpha / (base.data[at * 4 + 3] / 255 || 1);
-      base.data[at * 4] = (128 + 90 * dark + 36 * bright) * mix + 12 * (1 - mix); base.data[at * 4 + 1] = (152 + 77 * dark + 24 * bright) * mix + 26 * (1 - mix); base.data[at * 4 + 2] = (202 + 44 * dark + 9 * bright) * mix + 56 * (1 - mix);
-      // Tufos soltos por cima, de outro pedaço do desenho.
-      const spot = ((y + 190) % SIDE) * SIDE + ((x + 260) % SIDE), tuft = between(relief[spot], 0.62, 0.86) * between(1 - seen[at] / 255, 0.7, 1) * 0.85;
-      if (tuft) { const glow = light[spot]; top.data[at * 4] = 205 + 50 * glow; top.data[at * 4 + 1] = 218 + 37 * glow; top.data[at * 4 + 2] = 244 + 11 * glow; top.data[at * 4 + 3] = tuft * 255; }
-    }
-    below.putImageData(base, 0, 0); above.putImageData(top, 0, 0);
-  }, [map, badges, covered, width, height]);
-  return <><canvas ref={low} width={width} height={height} aria-hidden className="absolute inset-0 h-full w-full" /><canvas ref={high} width={width} height={height} aria-hidden className="cloud-sway absolute inset-0 h-full w-full" /><div ref={leaving} aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden" /></>;
+    const goal = clearing(map, badges), old = last.current, base = below.createImageData(width, height), top = above.createImageData(width, height);
+    const show = () => { below.putImageData(base, 0, 0); above.putImageData(top, 0, 0); };
+    last.current = { badges, seen: goal };
+    if (!slow || !old || badges <= old.badges || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { paint(goal, width, base.data, top.data, null); return show(); }
+    paint(old.seen, width, base.data, top.data, null);
+    // Só os pontos que mudam (e o chão que recebe a sombra deles) são refeitos a cada quadro.
+    const from = old.seen, seen = from.slice(), changed = (at: number) => goal[at] !== from[at], [far] = territory(map, old.badges);
+    const spots = Uint32Array.from(seen.keys()).filter((at) => changed(at) || (at % width >= 5 && at >= width * 8 && changed(at - width * 8 - 5)));
+    const wait = Float32Array.from(spots, (at) => far[Math.floor(at / width / CLOUD) * map.width + Math.floor((at % width) / CLOUD)]), most = wait.reduce((a, b) => Math.max(a, b), 1);
+    let frame = 0, start = 0;
+    const step = (time: number) => {
+      start ||= time;
+      const done = Math.min(1, (time - start) / slow);
+      spots.forEach((at, i) => { seen[at] = from[at] + (goal[at] - from[at]) * between(done * 2 - wait[i] / most, 0, 1); });
+      paint(seen, width, base.data, top.data, spots); show();
+      if (done < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [map, badges, slow, width, height]);
+  return <><canvas ref={low} width={width} height={height} aria-hidden className="absolute inset-0 h-full w-full" /><canvas ref={high} width={width} height={height} aria-hidden className="cloud-sway absolute inset-0 h-full w-full" /></>;
 }
 
 /** Sombras de nuvens que atravessam o mapa bem devagar. */

@@ -113,6 +113,7 @@ export function MapView({ save, region, onHome, now, means: own, plan: route, se
     // O React registra a roda como passiva; aqui ela precisa impedir a página de rolar.
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
+      if ((event.target as Element).closest("[data-scene]")) return; // durante a cena, a câmera do jogador não muda
       const box = element.getBoundingClientRect();
       latest.current.zoomBy(Math.exp(-event.deltaY * 0.0015), { x: event.clientX - box.left, y: event.clientY - box.top });
     };

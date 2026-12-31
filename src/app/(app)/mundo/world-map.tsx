@@ -90,7 +90,7 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
   useEffect(() => {
     if (rival || scene || (shown.region === region && shown.badges === badges)) return;
     const names = shown.region === region ? zones.filter((item) => item.badges > shown.badges && item.badges <= badges).map((item) => item.name) : [];
-    if (names.length) return setScene({ region, from: shown.badges, to: badges, names });
+    if (names.length) { setTab("map"); setViewed(region); return setScene({ region, from: shown.badges, to: badges, names }); }
     if (shown.region === region && badges > shown.badges) toast.info("Insígnia ganha. Ela não abre área nova; a próxima abre mais mapa.");
     setShown({ region, badges });
   }, [region, badges, rival, scene, shown, zones]);
@@ -115,7 +115,7 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
     const need = zones.find((item) => item.places.includes(id))!.badges;
     toast.info(`${nameOf(id)} ainda está na névoa. A área abre quando você vencer ${gyms[need - 1].name}.`);
   };
-  const look = (id: RegionId) => { const at = id === region ? (save.trip ? destination(save.trip) : save.at) : REGIONS[id].start; setViewed(id); setSelected(at); setSpot(null); setGroup([]); setPlayer(null); setSheet(false); setFocus(id === region && save.trip ? null : { id: at, at: Date.now() }); };
+  const look = (id: RegionId) => { if (scene) { setShown({ region: scene.region, badges: scene.to }); setScene(null); } const at = id === region ? (save.trip ? destination(save.trip) : save.at) : REGIONS[id].start; setViewed(id); setSelected(at); setSpot(null); setGroup([]); setPlayer(null); setSheet(false); setFocus(id === region && save.trip ? null : { id: at, at: Date.now() }); };
   const { via, ways } = waysTo(save, viewed), wall = ways.every((way) => way.closed) ? ways[0]?.closed : null;
   /** Quem está parado num ponto cobre o ponto: o clique vale para o local. Só quem está na estrada abre a lista. */
   const openGroup = (ids: string[]) => {
@@ -162,6 +162,7 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
       </section>}
       <div className={tab === "map" ? "grid overflow-hidden rounded-3xl border border-cyan-300/20 shadow-2xl shadow-black/40 lg:grid-cols-[minmax(0,1fr)_380px]" : "hidden"}>
         <MapView key={viewed} region={viewed} onHome={() => look(region)} save={save} now={now} means={means} plan={drawn} selectedId={selectedId} travelers={travelers} me={{ name, trainer, ...spot }} focus={focus} badges={viewed === shown.region ? shown.badges : badgesIn(save, viewed)} challenger={challenger} spotId={spotId} onSpot={openSpot} onPlace={open} onEmpty={clear} onGroup={openGroup}>
+          {scene && <RevealScene scene={scene} onDark={() => setShown({ region: scene.region, badges: scene.to })} onEnd={() => setScene(null)} />}
           {banner && !save.trip && viewed === region && (
             <div role="status" className="pointer-events-none absolute left-4 top-4 z-10 rounded-xl border-2 border-white/80 bg-slate-950/90 px-5 py-2"><strong className="block text-lg font-black text-white">{nameOf(banner)}</strong>{INFO[banner]?.motto && <span className="text-xs text-cyan-200">{INFO[banner].motto}</span>}</div>
           )}
@@ -215,7 +216,6 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
         </div>
       </details>
 
-      {scene && <RevealScene scene={scene} onDark={() => setShown({ region: scene.region, badges: scene.to })} onEnd={() => setScene(null)} />}
       {rival && <BattleDialog key={rival.id} npc={rival} game={game} mascots={mascots} name={name} onClose={() => setRival(null)} />}
       {hunting && <HuntDialog key={hunting.id} game={game} target={hunting} mascots={mascots} trainer={trainer} name={name} onClose={() => setHunting(null)} />}
       {trading && player && <TradeDialog player={player} game={game} onClose={() => setTrading(false)} />}
