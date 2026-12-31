@@ -6,7 +6,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin } from "@/lib/auth/permissions";
 import { getSessionPlayer } from "@/lib/session";
-import { COMPETITION_DAYS, REI_DO_RIO_PUBLIC, TOTAL_ROUNDS, mergeConfig, type ReiConfig } from "./config";
+import { COMPETITION_DAYS, REI_DO_RIO_LAST_DAY, TOTAL_ROUNDS, isReiDoRioOpen, mergeConfig, type ReiConfig } from "./config";
 import { SEASON_MONDAYS } from "./rewards";
 import { creditEditionPoints } from "./wallet";
 import { announceTicker, notifyIncompleteTeams, notifyParticipants } from "./notify";
@@ -32,11 +32,11 @@ export async function getReiAdmin() {
   return player ? { userId: user.id, playerId: player.id, displayName: player.displayName } : null;
 }
 
-/** Jogador logado com acesso ao modo: admins sempre; demais só quando REI_DO_RIO_PUBLIC. Ações de admin seguem em getReiAdmin. */
+/** Jogador logado com acesso ao modo: admins sempre; demais só com o modo aberto (isReiDoRioOpen). Ações de admin seguem em getReiAdmin. */
 export async function getReiPlayer() {
   const admin = await getReiAdmin();
   if (admin) return { ...admin, isAdmin: true as const };
-  if (!REI_DO_RIO_PUBLIC) return null;
+  if (!isReiDoRioOpen()) return null;
   const user = await getSessionUser();
   if (!user) return null;
   const player = await getSessionPlayer(user.id);
@@ -341,7 +341,7 @@ export async function processNextRound(editionId: string, now = new Date()): Pro
     const top = res.standings[0];
     if (next.roundIndex >= TOTAL_ROUNDS) void announceTicker(editionId, "final", `Fim do Rei do Rio — Trono de Natal! ${top?.name ?? "O campeão"} conquistou o Trono com ${top ? fmtPts(top.score) : "–"} pontos.`, 24);
     else if (lastOfDay) void announceTicker(editionId, `day${next.dayIndex}`, `Rei do Rio — fim do dia ${next.dayIndex}: ${top?.name ?? "—"} lidera com ${top ? fmtPts(top.score) : "–"} pontos. Veja o relatório e ajuste a equipe até as 8h.`, 14);
-    if (next.roundIndex >= TOTAL_ROUNDS) void notifyParticipants(editionId, "final", { title: "🏆 Rei do Rio: resultado final!", body: "O Trono tem dono. Seus pontos da semana viraram saldo: confira as caixas de prêmios." });
+    if (next.roundIndex >= TOTAL_ROUNDS) void notifyParticipants(editionId, "final", { title: "🏆 Rei do Rio: resultado final!", body: `O Trono tem dono. Seus pontos viraram saldo: resgate suas caixas de prêmios até ${REI_DO_RIO_LAST_DAY}.` });
     else if (lastOfDay) void notifyParticipants(editionId, `day${next.dayIndex}`, { title: `👑 Rei do Rio: relatório do dia ${next.dayIndex}`, body: "As 5 lutas de hoje terminaram. Veja sua posição, o relatório e os replays — e ajuste a equipe até as 08h." });
     return { status: "done", round: next.roundIndex };
   } catch (e) {

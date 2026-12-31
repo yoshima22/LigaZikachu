@@ -3,7 +3,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { giftPayload, resolveItems, type ResolvedItem } from "@/lib/amigo-oculto/catalog-db";
-import { PT } from "./config";
+import { PT, REI_DO_RIO_LAST_DAY, isReiDoRioClosed } from "./config";
 import { REWARD_BOXES, boxByKey, optionOf } from "./rewards";
 
 type Tx = Prisma.TransactionClient;
@@ -52,6 +52,7 @@ export async function loadBoxesView(playerId: string): Promise<BoxesView> {
 
 /** Resgata uma caixa: debita o saldo, registra o resgate (único por jogador+caixa) e cria o presente na Caixa de Presentes. */
 export async function claimBox(playerId: string, boxKey: string, optionKey: string): Promise<{ ok: true; giftId: string } | { ok: false; error: string }> {
+  if (isReiDoRioClosed()) return { ok: false, error: `O resgate das caixas terminou em ${REI_DO_RIO_LAST_DAY}.` };
   const box = boxByKey(boxKey);
   const opt = box && optionOf(box, optionKey);
   if (!box || !opt) return { ok: false, error: "Caixa ou opção inválida." };

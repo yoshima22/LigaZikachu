@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ROUND_HOURS } from "@/lib/rei-do-rio/config";
+import { REI_DO_RIO_LAST_DAY, ROUND_HOURS } from "@/lib/rei-do-rio/config";
 import type { EditionView } from "@/lib/rei-do-rio/view";
 import { Card, Pill } from "./rei-ui";
 import { ScoringExplainer } from "./stats-views";
@@ -153,6 +153,7 @@ export function Manual({ cfg }: { cfg: Cfg }) {
             <li>São <B>8 caixas</B>, da <B>Bengala Doce</B> (250 pontos) ao <B>Trono de Gelo</B> (5.350 pontos). Quanto mais cara, melhor o prêmio: as de cima trazem Pedras de Mega, TMs, Ovos de Laboratório e penas potentes.</li>
             <li>Cada caixa pode ser resgatada <B>uma única vez</B> por jogador e deixa <B>escolher 1 entre 3 prêmios</B>.</li>
             <li>Uma semana rende em média <B>~800 pontos</B> (de ~450 a ~1.500). Em 4 semanas, um jogador médio junta ~3.300: dá para abrir várias caixas do meio; o topo é de quem joga bem e todas as semanas.</li>
+            <li>A edição de 28/12 é a última. O resgate das caixas vai até <B>{REI_DO_RIO_LAST_DAY}, às 23h59</B>; pontos não usados até lá se perdem.</li>
             <li>O prêmio chega na sua <B>Caixa de Presentes</B>. Só edições reais geram saldo (testes não).</li>
           </ul>
         </Sec>

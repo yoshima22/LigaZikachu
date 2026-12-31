@@ -8,6 +8,12 @@
  */
 export const REI_DO_RIO_PUBLIC = true; // aberto aos jogadores em 2026-11-18
 
+/** Última edição: 28/12/2026. A página fica aberta para resgatar as caixas até 10/01/2027 23:59 BRT; depois some para os jogadores. */
+export const REI_DO_RIO_CLOSES_AT = new Date("2027-01-11T00:00:00-03:00");
+export const REI_DO_RIO_LAST_DAY = "10/01/2027";
+export const isReiDoRioClosed = (now = new Date()) => now >= REI_DO_RIO_CLOSES_AT;
+export const isReiDoRioOpen = (now = new Date()) => REI_DO_RIO_PUBLIC && !isReiDoRioClosed(now);
+
 export const SLOT_COUNT = 6;
 export const SQUAD_SIZE = 3;
 export const TEAM_SIZE = SLOT_COUNT * SQUAD_SIZE; // 18

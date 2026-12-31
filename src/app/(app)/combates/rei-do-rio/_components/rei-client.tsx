@@ -18,7 +18,7 @@ import { ReiIntro } from "./rei-intro";
 import { Manual } from "./manual";
 import { BoxesView } from "./boxes-view";
 import { InviteModal } from "@/app/(app)/amigo-oculto/_components/invite-modal";
-import { fmtPts } from "@/lib/rei-do-rio/config";
+import { REI_DO_RIO_LAST_DAY, fmtPts } from "@/lib/rei-do-rio/config";
 import { REI_ASSETS } from "@/lib/rei-do-rio/assets";
 import { MascotRanking, ScoringExplainer, StandingsTable, TeamsGrid } from "./stats-views";
 
@@ -139,6 +139,9 @@ export function ReiClient({ editions: initialEditions, banner = null, isAdmin = 
           </button>
         ) : null;
       })()}
+      <button type="button" onClick={() => setTab("caixas")} className="flex w-full items-center justify-between gap-2 rounded-xl border border-amber-300/40 bg-amber-300/10 px-3 py-2 text-left text-sm text-amber-100 hover:bg-amber-300/15">
+        <span>🎁 A edição de 28/12 é a <b>última do Rei do Rio</b>. Troque seus pontos por caixas até <b>{REI_DO_RIO_LAST_DAY}</b>; depois disso a página fecha.</span><span className="shrink-0 text-xs font-bold underline">Ver caixas</span>
+      </button>
       {editions.length > 1 && (
         <label className="flex items-center gap-2 text-xs text-slate-400">Edição
           <select value={editionId ?? ""} onChange={(e) => setEditionId(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-white">
@@ -185,7 +188,7 @@ export function ReiClient({ editions: initialEditions, banner = null, isAdmin = 
         <AdminPanel view={view} onChanged={() => { void refresh(); }} onCreated={(id) => { setEditions((p) => [{ id, name: "Nova edição", isTest: true, phase: "PREPARATION", mondayDate: "", participants: 0, autoRun: false, createdAt: new Date().toISOString() }, ...p]); setEditionId(id); setTab("evento"); }} />
         </div>
       ) : loading && !view ? <Skeleton rows={6} /> : !view || !ed ? (
-        <Empty icon="🎄" title="Nenhuma edição criada">{isAdmin ? "Abra a aba Admin e crie uma edição de teste para começar a montar o Trono de Natal." : "A próxima edição do Trono de Natal ainda não foi aberta. Volte em breve!"}</Empty>
+        <Empty icon="🎄" title="Nenhuma edição criada">{isAdmin ? "Abra a aba Admin e crie uma edição de teste para começar a montar o Trono de Natal." : "O Rei do Rio não tem edições no momento."}</Empty>
       ) : (
         <>
           {tab === "evento" && (

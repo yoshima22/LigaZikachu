@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { JohtoRewardOpening } from "@/app/(app)/torneios/[slug]/admin/_components/johto-reward-opening";
-import { PT, fmtPts } from "@/lib/rei-do-rio/config";
+import { PT, REI_DO_RIO_LAST_DAY, fmtPts } from "@/lib/rei-do-rio/config";
 import type { BoxesView } from "@/lib/rei-do-rio/wallet";
 import { ItemIcon } from "@/app/(app)/amigo-oculto/_components/package-ui";
 import { claimBoxAction, loadBoxesAction } from "../actions";
@@ -50,6 +50,7 @@ export function BoxesView({ onToast }: { onToast: (ok: boolean, text: string) =>
           <li>Ao fim de cada semana (sexta, 21h) <b className="text-white">todos os pontos que você fez no ranking</b> entram no seu saldo. O saldo <b className="text-white">acumula entre as edições</b>.</li>
           <li>Cada caixa custa uma quantidade de pontos, pode ser resgatada <b className="text-white">uma única vez</b> e deixa você <b className="text-white">escolher 1 entre 3 prêmios</b>. Quanto mais cara, melhor o prêmio.</li>
           <li>Referência: uma semana rende em média <b className="text-white">~800 pontos</b> (de ~450 a ~1.500, conforme o desempenho). A temporada de dezembro tem 4 semanas.</li>
+          <li>O resgate vai até <b className="text-white">{REI_DO_RIO_LAST_DAY}, às 23h59</b>. Pontos não usados até lá se perdem.</li>
         </ul>
       </Card>
 

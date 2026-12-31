@@ -3,7 +3,7 @@
 import { isUpdate1209Live } from "@/lib/update-2026-12-09";
 import { surveyOpen } from "@/lib/season2-survey";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
-import { REI_DO_RIO_PUBLIC } from "@/lib/rei-do-rio/config";
+import { isReiDoRioOpen } from "@/lib/rei-do-rio/config";
 import Link from "next/link";
 import { JOURNAL_PUBLIC } from "@/journal-data/config";
 import {
@@ -116,7 +116,6 @@ const combatLinks = [
     label: "Liga Rush",
     icon: Zap,
     adminOnly: false,
-    beta: true,
   },
   {
     href: "/combates/ordem-da-trapaca",
@@ -154,8 +153,9 @@ const combatLinks = [
     href: "/combates/rei-do-rio",
     label: "Rei do Rio",
     icon: Crown,
-    adminOnly: !REI_DO_RIO_PUBLIC, // abrir ao público = REI_DO_RIO_PUBLIC = true em lib/rei-do-rio/config.ts
-    platformAdminOnly: !REI_DO_RIO_PUBLIC, // protótipo fechado: só ADMIN, nunca GM
+    // Aberto aos jogadores até o fim do resgate (REI_DO_RIO_CLOSES_AT); fechado, só ADMIN, nunca GM.
+    get adminOnly() { return !isReiDoRioOpen(); },
+    get platformAdminOnly() { return !isReiDoRioOpen(); },
     beta: true,
   },
 ];

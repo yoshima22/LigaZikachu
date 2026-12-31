@@ -8,7 +8,7 @@ import { makeBotRoster, makeSimPlayer, simulateWeek } from "./simulate";
 import { megaOverflow, repairMegaSlots, typeChoiceOf, applyBattleToState, chooseActives, freshDayState, validateFormation, type Formation, type MascotSnap } from "./team";
 import { sumAggs } from "./scoring";
 import { buildStandings, modifierPct, type Result, type StandRow } from "./standings";
-import { mergeConfig } from "./config";
+import { isReiDoRioOpen, mergeConfig } from "./config";
 import { initialStandings } from "./engine";
 
 const roster = makeBotRoster("t", "MEDIO", 20);
@@ -317,4 +317,9 @@ test("descanso: trocar mascotes entre slots vale (só os 18 inscritos); trazer d
 test("classificação inicial não dá Permanência no topo a ninguém antes da primeira partida", () => {
   const ps = Array.from({ length: 10 }, (_, i) => ({ pid: `p${i}`, name: `P${i}`, isBot: false }));
   assert.ok(initialStandings(ps, mergeConfig({})).every((r) => r.topStreak === 0));
+});
+
+test("página e resgate ficam abertos até 10/01/2027 23:59 BRT", () => {
+  assert.equal(isReiDoRioOpen(new Date("2027-01-10T23:59:59-03:00")), true);
+  assert.equal(isReiDoRioOpen(new Date("2027-01-11T00:00:00-03:00")), false);
 });

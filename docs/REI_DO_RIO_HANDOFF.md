@@ -50,3 +50,5 @@ Modo semanal PvP assíncrono. **Fechado ao público: só ADMIN/SUPER_ADMIN** (nu
 - **Abertura ao publico:** `REI_DO_RIO_PUBLIC` em `config.ts` (hoje `false`). Ao virar `true`: menu para todos (app-nav), pagina e acoes de jogador via `getReiPlayer`; acoes de ADMIN seguem com `getReiAdmin`; popup de convite no layout (`rei-do-rio-invite-gate.tsx`, 1x por edicao/aparelho).
 - **Notificacoes (`notify.ts`):** push so para inscritos, 1x por (edicao, evento): equipes reveladas, relatorio de cada dia, resultado final, cancelamento. Convite geral = botao manual no Admin (`adminSendInviteAction`, 1x por edicao).
 - **Teste:** `NODE_PATH=<stub server-only> npx tsx scripts/rei-do-rio-wallet-e2e.ts`. Migracao: `prisma/migrations-manual/20261118_rei_do_rio_carteira.sql` (ja aplicada).
+
+- **Encerramento (2026-12-31):** a edicao de 28/12 e a ultima. Pagina e resgate das caixas abertos ate 10/01/2027 23:59 BRT (`REI_DO_RIO_CLOSES_AT` em `config.ts`); depois o menu e a pagina somem para jogadores e `claimBox` recusa resgates (admins ainda veem a pagina).

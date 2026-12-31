@@ -6,7 +6,7 @@ import { ReiClient } from "./_components/rei-client";
 
 export const dynamic = "force-dynamic";
 
-// Guard no servidor: enquanto REI_DO_RIO_PUBLIC for false o modo é fechado ao público. Jogadores comuns (e GMs) voltam para /combates;
+// Guard no servidor: com o modo fechado (isReiDoRioOpen = false) ele não abre ao público. Jogadores comuns (e GMs) voltam para /combates;
 // as server actions repetem a checagem.
 export default async function ReiDoRioPage() {
   const me = await getReiPlayer();
