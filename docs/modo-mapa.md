@@ -142,9 +142,9 @@ O mapa de qualquer região pode ser olhado sem sair do lugar, com a mesma névoa
 | Rota 120 (Hoenn) | Detector, ou mascote Psíquico ou Fantasma |
 | Rotas de mar | Prancha de surfe, mascote de Água, ou barco |
 | Rota 23 (Kanto), Rotas 27 e 42 (Johto), Rota 118 (Hoenn) | Prancha de surfe, mascote de Água, ou o balseiro (preço de um barco, sai na hora) |
-| Seafoam, Mt. Mortar, Whirl Islands, Tohjo Falls, Rotas 103 e 115, Mt. Pyre, navio abandonado, New Mauville, Rota 125, Sky Pillar | Prancha de surfe, ou mascote de Água |
+| Seafoam, Mt. Mortar, Whirl Islands, Tohjo Falls, Rotas 103 e 115 (também por Meteor Falls), Mt. Pyre, navio abandonado, New Mauville, Rota 125, Sky Pillar | Prancha de surfe, ou mascote de Água |
 
-Caminhos: `node scripts/build-world-map.mjs <região> caminhos` revê os traçados que entram na água. Se há volta por terra, troca; se não, marca a parte molhada em `water` no `map.json`. Ligação com `water` precisa de bloqueio com a prancha (o teste confere), e o jogador só aparece surfando dentro dela. Bloqueio com `boat: true` onde nenhuma linha de barco passa vira balseiro.
+Caminhos: `node scripts/build-world-map.mjs <região> caminhos` refaz os traçados. Eles seguem o chão livre do jogo; portões, cavernas e túneis são atravessados de porta a porta, e esses segmentos ficam em `under` no `map.json` (linha pontilhada, personagem apagado). Exceções ficam em `exits` e `detour`, na região. Se há volta por terra, troca; se não, marca a parte molhada em `water` no `map.json`. Ligação com `water` precisa de bloqueio com a prancha (o teste confere), e o jogador só aparece surfando dentro dela. Bloqueio com `boat: true` onde nenhuma linha de barco passa vira balseiro.
 
 ## Painel do admin
 

@@ -41,6 +41,8 @@ for (const gym of GYMS) assert(spotsIn(gym.place).some((spot) => spot.kind === "
 // ---------- horários e passagens
 const at = (hour: number, minute = 0) => Date.UTC(2027, 0, 5, hour + 3, minute); // hora de Brasília
 const SAILED = new Set(LINES.flatMap((line) => line.via.slice(1).map((stop, i) => edgeKey(line.via[i], stop))));
+// Fora de portões, cavernas e túneis, o caminho só anda em linha reta pelos quadros; o resto fica marcado como escondido.
+for (const edge of MAP.edges) edge.path.slice(1).forEach(([x, y], i) => assert(x === edge.path[i][0] || y === edge.path[i][1] || edge.under?.includes(i), `corta caminho pela parede: ${edge.a} ${edge.b}`));
 for (const edge of MAP.edges) if (edge.water && !SAILED.has(edgeKey(edge.a, edge.b))) assert(LOCKS[edgeKey(edge.a, edge.b)]?.key === "prancha", `anda sobre a água: ${edge.a} ${edge.b}`);
 // Balseiro: cobra um barco, sai na hora e só surfa dentro da água.
 const pond = { badges: 6, keys: [], team: [], boat: true, now: at(3) }, raft = planTrip("ecruteak-city", "mahogany-town", pond)!, swim = planTrip("route-42", "ecruteak-city", { ...pond, keys: ["prancha"] })!;

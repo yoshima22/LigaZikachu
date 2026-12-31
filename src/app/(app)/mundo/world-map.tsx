@@ -74,7 +74,7 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
   // Clicar em outro ponto sempre recalcula, também no meio de uma viagem.
   const route = status?.ambush || (save.trip ? destination(save.trip) : save.at) === selectedId ? null : routeTo(save, selectedId, mascots, now, fast);
   const drawn = route?.plan ?? (save.trip && { points: save.trip.points, blocked: [] });
-  const spot = save.trip && status ? (() => { const { leg, waiting, wet, x, y, direction } = placeOn(save.trip.legs, status.minute); return { x, y, direction, wet, moving: !status.ambush && !waiting, by: leg.by, line: waiting ? undefined : leg.line, aboard: leg.by === "boat" && !waiting }; })() : { x: NODES.get(save.at)!.x, y: NODES.get(save.at)!.y, direction: 0 as const, wet: isAfloat(save.at), moving: false, aboard: false };
+  const spot = save.trip && status ? (() => { const { leg, waiting, wet, under, x, y, direction } = placeOn(save.trip.legs, status.minute); return { x, y, direction, wet, under, moving: !status.ambush && !waiting, by: leg.by, line: waiting ? undefined : leg.line, aboard: leg.by === "boat" && !waiting }; })() : { x: NODES.get(save.at)!.x, y: NODES.get(save.at)!.y, direction: 0 as const, wet: isAfloat(save.at), moving: false, aboard: false };
   const leg = save.trip && status && placeOn(save.trip.legs, status.minute).leg, vessel = leg?.by === "boat" ? COURSES.find((line) => line.id === leg.line)?.name ?? "navio" : null;
   const next = nextGym(save), zone = zones.find((item) => item.badges === badges + 1);
   const stamina = staminaAt(save, now);

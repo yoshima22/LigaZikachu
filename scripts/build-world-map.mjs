@@ -16,7 +16,7 @@ const SLICES = 4;
 const FRLG_MOVES = [[508, "flower", [0, 1, 2, 3, 4, 3, 2, 1]], [416, "water_current_landwatersedge", [0, 1, 2, 3, 4, 5, 6, 7]], [464, "sandwatersedge", [0, 1, 2, 3, 4, 5, 6, 7]]];
 const REGIONS = {
   kanto: {
-    src: FIRERED, moving: ["general", ...FRLG_MOVES], start: "PALLET_TOWN", molds: { rock: [104, 105, 106, 112, 113, 114, 120, 121, 122], sea: [290, 291, 292, 298, 299, 300, 0, 0, 0, 306, 307, 308], pond: [416, 417, 418, 424, 425, 426, 432, 433, 434] }, sea: "ROUTE19", shallow: 299, lake: 425, forest: "ROUTE1", rock: "ROUTE4", wild: { forest: "14 15 20-23 28-31 36-39", grass: "1 8 9 16 17", rock: "113", cliff: "104-109 112 114 115 117 120-125 131-135 139-142 176-179 186 187", shore: "288-292 296-300 304-308", sea: "283 299", deep: "473", shelf: "464-466 472 474 480-482", sand: "268-270 276-278 284-286 293 294 301 302 506-510 514-518 520-522 524-526 528 529 536 537 258-261 211-213 219-221 227-229 475 476 483 484", pond: "416-436" }, split: { tiles: 640, palettes: 7 },
+    src: FIRERED, moving: ["general", ...FRLG_MOVES], start: "PALLET_TOWN", wideTrees: { tip: [14, 15], dark: [[20, 21], [22, 23]], canopy: [[28, 29], [30, 31]], trunk: [[36, 37], [38, 39]] }, molds: { rock: [104, 105, 106, 112, 113, 114, 120, 121, 122], sea: [290, 291, 292, 298, 299, 300, 0, 0, 0, 306, 307, 308], pond: [416, 417, 418, 424, 425, 426, 432, 433, 434] }, sea: "ROUTE19", shallow: 299, lake: 425, forest: "ROUTE1", rock: "ROUTE4", wild: { forest: "14 15 20-23 28-31 36-39", grass: "1 8 9 16 17", rock: "113", cliff: "104-109 112 114 115 117 120-125 131-135 139-142 176-179 186 187", shore: "288-292 296-300 304-308", sea: "283 299", deep: "473", shelf: "464-466 472 474 480-482", sand: "268-270 276-278 284-286 293 294 301 302 506-510 514-518 520-522 524-526 528 529 536 537 258-261 211-213 219-221 227-229 475 476 483 484", pond: "416-436" }, split: { tiles: 640, palettes: 7 },
     outdoor: /^(Route\d+(_North|_South)?|(Pallet|Lavender)Town|(Viridian|Pewter|Cerulean|Vermilion|Celadon|Fuchsia)City|SaffronCity(_Connection)?|CinnabarIsland|IndigoPlateau_Exterior)$/,
     ids: { SAFFRON_CITY_CONNECTION: "saffron-city", INDIGO_PLATEAU_EXTERIOR: "indigo-plateau", ROUTE21_NORTH: "route-21" }, merge: { ROUTE21_SOUTH: "ROUTE21_NORTH" },
     cities: { PALLET_TOWN: "Pallet Town", VIRIDIAN_CITY: "Viridian City", PEWTER_CITY: "Pewter City", CERULEAN_CITY: "Cerulean City", VERMILION_CITY: "Vermilion City", LAVENDER_TOWN: "Lavender Town", CELADON_CITY: "Celadon City", SAFFRON_CITY_CONNECTION: "Saffron City", FUCHSIA_CITY: "Fuchsia City", CINNABAR_ISLAND: "Cinnabar Island", INDIGO_PLATEAU_EXTERIOR: "Indigo Plateau" },
@@ -31,12 +31,12 @@ const REGIONS = {
     tunnels: [["DIGLETTS_CAVE", "ROUTE2"], ["ROUTE10", "ROCK_TUNNEL"], ["ROUTE5", "ROUTE6"], ["ROUTE7", "ROUTE8"]], // os dois últimos contornam Saffron por baixo da terra
   },
   johto: {
-    src: `${GITHUB}evilchinesefood/PKMN-World/master/`, moving: ["johto_general", ...FRLG_MOVES], start: "NEW_BARK_TOWN", onePalette: true, molds: { rock: [104, 105, 106, 112, 113, 114, 120, 121, 122], sea: [290, 291, 292, 298, 299, 300, 0, 0, 0, 306, 307, 308], pond: [421, 422, 423, 416, 417, 418, 464, 465, 466] }, drop: ["ROUTE38"], sea: "ROUTE40", shallow: 299, lake: 417, forest: "ROUTE29", rock: "ROUTE45", wild: { forest: "14 15 18-22 26-31 34-41 24 25 48 49 180-182 419 420", grass: "0 1 8-10 16 17 51 95 188 433 434", rock: "113", cliff: "104-109 112 114 115 117 120-125 131-135 139-142 176-179 186 187", shore: "288-292 296-298 300 304-308 43 530 531 545 546 548-550", sea: "283 473 299", deep: "81", sand: "268-270 276-278 284-286 293 294 301 302 258-261 211-213 219-221 227-229 475 476 483 484 513", pond: "416-418 421-423 427 428 435 436 429-432 464-466" }, split: { tiles: 640, palettes: 7 },
+    src: `${GITHUB}evilchinesefood/PKMN-World/master/`, moving: ["johto_general", ...FRLG_MOVES, [416, "sandwatersedge", [0, 1, 2, 3, 4, 5, 6, 7]]], checkMoves: true, wideTrees: { tip: [14, 15], dark: [[20, 21], [18, 19]], canopy: [[28, 29], [30, 31]], trunk: [[34, 35], [34, 35]] }, start: "NEW_BARK_TOWN", onePalette: true, molds: { rock: [104, 105, 106, 112, 113, 114, 120, 121, 122], sea: [290, 291, 292, 298, 299, 300, 0, 0, 0, 306, 307, 308], pond: [421, 422, 423, 416, 417, 418, 464, 465, 466] }, drop: ["ROUTE38"], sea: "ROUTE40", shallow: 299, lake: 417, forest: "ROUTE29", rock: "ROUTE45", wild: { forest: "14 15 18-21 26-31 34 35 24 25 48 49 180 181", grass: "0 1 8-10 16 17 51 95 188 433 434", rock: "113", cliff: "104-109 112 114 115 117 120-125 131-135 139-142 176-179 186 187", shore: "288-292 296-298 300 304-308 43 530 531 545 546 548-550", sea: "283 473 299", deep: "81", sand: "268-270 276-278 284-286 293 294 301 302 258-261 211-213 219-221 227-229 475 476 483 484 513", pond: "416-418 421-423 427 428 435 436 429-432 464-466" }, split: { tiles: 640, palettes: 7 },
     outdoor: /^(NewBarkTown|(Cherrygrove|Violet|Goldenrod|Ecruteak|Olivine|Cianwood|Blackthorn)City|AzaleaTown|Mahoganytown|LakeOfRage|MtSilver_Outside|RuinsOfAlph_Outside|OlivineCity_PortOutside|Route(2[6-9]|3\d|4[0-6])(North)?)$/,
     ids: { MAHOGANYTOWN: "mahogany-town", MT_SILVER_OUTSIDE: "mt-silver", RUINS_OF_ALPH_OUTSIDE: "ruins-of-alph" }, merge: { ROUTE26NORTH: "ROUTE26", OLIVINE_CITY_PORT_OUTSIDE: "OLIVINE_CITY" },
     cities: { NEW_BARK_TOWN: "New Bark Town", CHERRYGROVE_CITY: "Cherrygrove City", VIOLET_CITY: "Violet City", AZALEA_TOWN: "Azalea Town", GOLDENROD_CITY: "Goldenrod City", ECRUTEAK_CITY: "Ecruteak City", OLIVINE_CITY: "Olivine City", CIANWOOD_CITY: "Cianwood City", MAHOGANYTOWN: "Mahogany Town", BLACKTHORN_CITY: "Blackthorn City" },
     places: { LAKE_OF_RAGE: "Lake of Rage", MT_SILVER_OUTSIDE: "Mt. Silver", RUINS_OF_ALPH_OUTSIDE: "Ruins of Alph" },
-    spots: { ROUTE32: ["POKEMON_CENTER", 2], MT_SILVER_OUTSIDE: ["POKEMON_CENTER", 2], LAKE_OF_RAGE: [32, 36], RUINS_OF_ALPH_OUTSIDE: [25, 23], ROUTE41: [40, 42] },
+    spots: { ROUTE33: [27, 23], ROUTE32: ["POKEMON_CENTER", 2], MT_SILVER_OUTSIDE: ["POKEMON_CENTER", 2], LAKE_OF_RAGE: [32, 36], RUINS_OF_ALPH_OUTSIDE: [25, 23], ROUTE41: [40, 42] },
     specials: [
       ["DARK_CAVE", "Dark Cave", ["ROUTE31", "DARK_CAVE", 1]], ["UNION_CAVE", "Union Cave", ["ROUTE32", "UNION_CAVE", 2], ["ROUTE33", "UNION_CAVE", 1]], ["SLOWPOKE_WELL", "Slowpoke Well", ["AZALEA_TOWN", "SLOWPOKE_WELL", 1]],
       ["ILEX_FOREST", "Ilex Forest", ["AZALEA_TOWN", "ILEX_FOREST", 6], ["ROUTE34", "ILEX_FOREST", 6]], ["NATIONAL_PARK", "National Park", ["ROUTE35", "NATIONAL_PARK", 0], ["ROUTE36", "NATIONAL_PARK", 0]],
@@ -45,6 +45,7 @@ const REGIONS = {
     ],
     through: [["ROUTE32", "ROUTE33", "UNION_CAVE"], ["AZALEA_TOWN", "ROUTE34", "ILEX_FOREST"], ["ROUTE35", "ROUTE36", "NATIONAL_PARK"], ["ROUTE44", "BLACKTHORN_CITY", "ICE_PATH"]],
     extra: [["ROUTE31", "DARK_CAVE"], ["AZALEA_TOWN", "SLOWPOKE_WELL"], ["ECRUTEAK_CITY", "BURNED_TOWER"], ["ROUTE41", "WHIRL_ISLANDS"], ["ROUTE42", "MT_MORTAR"], ["ROUTE27", "TOHJO_FALLS"]],
+    exits: [["ILEX_FOREST", ["ROUTE34", 27, 37]]], // a mata cobre o portão do lado de Goldenrod: sai-se dela pela beira
     tunnels: [["DARK_CAVE", "ROUTE45"], ["UNION_CAVE", "ROUTE33"], ["ROUTE36", "RUINS_OF_ALPH_OUTSIDE"]], // o último é um portão
   },
   hoenn: {
@@ -70,7 +71,7 @@ const REGIONS = {
     ],
     through: [["ROUTE104", "RUSTBORO_CITY", "PETALBURG_WOODS"], ["ROUTE116", "VERDANTURF_TOWN", "RUSTURF_TUNNEL"], ["ROUTE114", "ROUTE115", "METEOR_FALLS"]],
     extra: [["ROUTE106", "GRANITE_CAVE"], ["ROUTE108", "ABANDONED_SHIP"], ["ROUTE110", "NEW_MAUVILLE"], ["ROUTE112", "FIERY_PATH"], ["ROUTE112", "MT_CHIMNEY"], ["ROUTE111", "DESERT_RUINS"], ["ROUTE119", "WEATHER_INSTITUTE"], ["ROUTE121", "SAFARI_ZONE"], ["ROUTE122", "MT_PYRE"], ["ROUTE125", "SHOAL_CAVE"], ["ROUTE131", "SKY_PILLAR"], ["ROUTE126", "SOOTOPOLIS_CITY"], ["EVER_GRANDE_CITY", "VICTORY_ROAD_HOENN"], ["VICTORY_ROAD_HOENN", "HOENN_LEAGUE"]],
-    tunnels: [],
+    tunnels: [], detour: { "ROUTE112,ROUTE113": ["ROUTE111"] }, // mapas a mais por onde uma ligação pode passar
   },
 };
 const ONLY_PATHS = process.argv[3] === "caminhos", ONLY_IMAGES = process.argv[3] === "imagens", WHAT = process.argv[2], REGION = REGIONS[WHAT];
@@ -281,6 +282,34 @@ for (const map of Object.values(maps)) for (const block of map.border) if ((bloc
   const own = piece(map, block & 1023, "own");
   for (const way of [0, 1]) for (const [key, times] of together[way]) { const a = Math.floor(key / 4096), b = key % 4096, other = a === own ? b : b === own ? a : -1; if (other >= 0 && times > 2 && String(pieces[other].name).includes(":") && !pieces[other].wild) Object.assign(pieces[other], { kind: "side", wild: true }); }
 }
+// Cada árvore de Kanto e Johto ocupa 2x2 quadros. Que parte dela é cada peça: 0 e 1 a copa, 2 e 3 a linha da ponta e do tronco (pares à esquerda).
+const quarter = new Map(), tips = new Set(), trunks = new Set(); // com ponta de árvore embaixo; com tronco em cima
+if (REGION.wideTrees) {
+  const trees = new Set(pieces.flatMap((item, index) => (item.kind === "forest" && item.map === HOME ? [index] : []))), border = maps[REGION.forest].border;
+  for (let i = 0; i < 4; i++) quarter.set(piece(HOME, border[i] & 1023), i);
+  for (let grew = true; grew;) { // da mata fechada para as beiras, sempre pela vizinhança mais comum
+    grew = false; let best = 7, pick;
+    for (const index of trees) if (!quarter.has(index)) {
+      const votes = [0, 0, 0, 0];
+      for (const way of [0, 1]) for (const [key, times] of together[way]) { const a = Math.floor(key / 4096), b = key % 4096, other = a === index ? b : b === index ? a : -1; if (other !== index && quarter.has(other)) votes[quarter.get(other) ^ (way ? 2 : 1)] += times; }
+      const top = Math.max(...votes); if (top > best && top > votes.reduce((sum, value) => sum + value, 0) * 0.6) { best = top; pick = [index, votes.indexOf(top)]; }
+    }
+    if (pick) { quarter.set(...pick); grew = true; }
+  }
+  for (const [index, part] of quarter) if (part > 1) {
+    const canopy = (after) => { let yes = 0, sum = 0; for (const [key, times] of together[1]) { const a = Math.floor(key / 4096), b = key % 4096; if ((after ? a : b) !== index) continue; sum += times; if ((quarter.get(after ? b : a) ?? 9) < 2) yes += times; } return yes > sum / 2; };
+    if (canopy(true)) tips.add(index);
+    if (canopy(false)) trunks.add(index);
+  }
+}
+/** Encaixe que corta uma árvore ao meio ou põe a montanha lisa direto no mar. Os mapas originais têm alguns, escondidos fora da tela do jogo. */
+const torn = (a, b, way) => {
+  const p = quarter.get(a) ?? -1, q = quarter.get(b) ?? -1, sea = ({ kind, map, id }) => kind === "deep" || kind === "sea" || (!kind && isWater(map, id)), flat = ({ kind }) => kind === "rock";
+  if (!REGION.wideTrees) return false;
+  if ((sea(pieces[a]) && flat(pieces[b])) || (flat(pieces[a]) && sea(pieces[b]))) return true;
+  if (way) return ((tips.has(a) || (q >= 0 && q < 2)) && !(tips.has(a) && q === p - 2)) || (((p >= 0 && p < 2) || trunks.has(b)) && !(trunks.has(b) && q === p + 2));
+  return ((p >= 0 && p % 2 === 0) || q % 2 === 1) && !(p % 2 === 0 && q === p + 1 && tips.has(a) === tips.has(b) && trunks.has(a) === trunks.has(b));
+};
 const wild = pieces.flatMap((item, index) => (item.wild ? [index] : [])), K = wild.length, seat = new Map(wild.map((index, k) => [index, k]));
 const looks = pieces.map(({ map, id, tint }) => drawBlock(map, id, tint));
 // Peças iguais às comuns, só que de outra cor, encaixam como elas.
@@ -303,9 +332,34 @@ const clash = (a, b, way) => { // diferença entre as beiradas que se tocam, de 
   return Math.min(1, sum / 48 / 90);
 };
 const memo = [new Map(), new Map()];
-const pairCost = (a, b, way) => { const key = a * 4096 + b, known = memo[way].get(key); if (known !== undefined) return known; const times = Math.max(together[way].get(key) ?? 0, together[way].get(twin[a] * 4096 + twin[b]) ?? 0), gap = times > 2 ? 0 : clash(a, b, way), value = times > 2 ? 0 : times ? 0.5 + gap * 2 : gap < 0.07 ? 0.6 : 3 + gap * 5; memo[way].set(key, value); return value; };
+const pairCost = (a, b, way) => { const key = a * 4096 + b, known = memo[way].get(key); if (known !== undefined) return known; const times = Math.max(together[way].get(key) ?? 0, together[way].get(twin[a] * 4096 + twin[b]) ?? 0), gap = times > 2 ? 0 : clash(a, b, way), value = torn(a, b, way) ? 5 + gap * 3 : times > 2 ? 0 : times ? 0.5 + gap * 2 : gap < 0.07 ? 0.6 : 3 + gap * 5; memo[way].set(key, value); return value; };
 const table = [0, 1].map((way) => Float32Array.from({ length: K * K }, (_, i) => pairCost(wild[(i / K) | 0], wild[i % K], way)));
 const good = table.map((costs) => wild.map((_, k) => wild.flatMap((_, q) => (costs[q * K + k] < 3 ? [q] : []))));
+
+// Árvores inteiras ou nenhuma: `parts` diz que parte de uma árvore está em cada quadro (linha 0 ponta, 1 copa; lado 0 esquerdo, 1 direito).
+const parts = new Map(), planted = new Map();
+function plant() {
+  const at = (cell, row, side) => { const part = parts.get(cell); return part && part[0] === row && part[1] === side; }, empty = (cell) => cell >= 0 && cell < W * H && owner[cell] === null;
+  const open = (cell) => cell >= W * H || owner[cell] !== null || ["forest", "grass"].includes(goal[cell]);
+  // As que o mapa original deixa pela metade na borda terminam do lado de fora.
+  for (const cell of rim) { const part = quarter.get(grid[cell]); if (part !== undefined) { if (part < 2) parts.set(cell, [1, part]); else if (tips.has(grid[cell])) parts.set(cell, [0, part - 2]); } }
+  const line = [...parts.keys()];
+  for (const cell of line) { const [row, side] = parts.get(cell); for (const [to, a, b] of [[next(cell, side ? -1 : 1), row, 1 - side], [next(cell, row ? -W : W), 1 - row, side]]) if (to >= 0 && empty(to) && !parts.has(to)) { parts.set(to, [a, b]); line.push(to); } }
+  for (const cell of voids) if (goal[cell] === "forest" && !parts.has(cell)) {
+    const near = maps[owner[closest[cell]]], { x, y } = kindOf(near) === "forest" ? near : maps[REGION.forest];
+    if ((cell % W - x) & 1 || !((((cell / W) | 0) - y) & 1)) continue; // só o canto de cada árvore
+    const block = [cell, cell + 1, cell + W, cell + W + 1], fits = block.every((other, i) => at(other, i >> 1, i & 1) || (empty(other) && !parts.has(other) && goal[other] === "forest"));
+    const above = [0, 1].every((side) => { const up = parts.get(cell + side - W); return !up || (up[0] === 1 && up[1] === side); }), below = [0, 1].every((side) => { const down = cell + side + 2 * W; return open(down) && (!parts.has(down) || at(down, 0, side)); });
+    if (cell % W < W - 1 && fits && above && below) block.forEach((other, i) => parts.set(other, [i >> 1, i & 1]));
+  }
+  const { tip, dark, canopy, trunk } = REGION.wideTrees, put = (cell, id) => { planted.set(cell, piece(HOME, id)); goal[cell] = goal[cell] === "forest" ? "grass" : goal[cell]; };
+  for (const cell of voids) {
+    const part = parts.get(cell), up = parts.get(cell - W);
+    if (part) { const [row, side] = part, beside = at(next(cell, side ? 1 : -1), row, 1 - side) ? 0 : 1; put(cell, row ? canopy[beside][side] : up?.[0] === 1 ? dark[beside][side] : tip[side]); goal[cell] = "forest"; }
+    else if (up?.[0] === 1) put(cell, trunk[at(next(cell, up[1] ? 1 : -1), 0, 1 - up[1]) ? 0 : 1][up[1]]);
+    else if (goal[cell] === "forest") goal[cell] = "grass";
+  }
+}
 
 // O que cada lugar do vazio quer ser.
 const kindOf = (map) => { const index = piece(map, map.border[0] & 1023); return hillOf.get(index) ?? pieces[index].kind; };
@@ -340,6 +394,7 @@ for (const cell of all) if (owner[cell] !== null) grid[cell] = piece(...blockAt(
     const open = soft(x, y, 11, 31) + soft(x, y, 4, 32) * 0.25;
     if (open > 0.93) goal[cell] = open > 1.03 ? "pond" : "grass";
   }
+  if (REGION.wideTrees) plant();
   const group = (cell) => (owner[cell] !== null ? null : REGION.molds[goal[cell]] ? (hillLike(goal[cell]) ? "hill" : "water") : goal[cell] === "deep" ? "water" : "land"), hillLike = (name) => name === "rock" || Boolean(REGION.hills?.[name]);
   /** Peça do molde conforme os lados em que o terreno termina. */
   const cut = (cell, kind) => { const mine = group(cell), end = (step) => { const to = next(cell, step); return to >= 0 && group(to) !== null && group(to) !== mine; }, up = end(-W), down = end(W), left = end(-1), right = end(1); return (up ? 0 : down ? 6 : 3) + (left ? 0 : right ? 2 : 1); };
@@ -358,11 +413,14 @@ const bendable = (cell) => owner[cell] !== null && solid[cell] === 1 && !(owner[
 const original = grid.slice();
 const free = new Uint8Array(W * H);
 for (const cell of voids) free[cell] = 1;
+for (const [cell, index] of planted) { grid[cell] = index; free[cell] = 0; }
 const sides = [[1, 0], [-1, 0], [W, 1], [-W, 1]];
 const costAt = (cell, step, way) => { const to = next(cell, step); return to < 0 ? 0 : step > 0 ? pairCost(grid[cell], grid[to], way) : pairCost(grid[to], grid[cell], way); };
 const broken = () => all.filter((cell) => (owner[cell] === null || rimWide[cell]) && sides.some(([step, way]) => costAt(cell, step, way) >= 3));
 const rimWide = new Uint8Array(W * H);
 for (const cell of all) if (owner[cell] !== null && around(cell, 2).some((other) => owner[other] !== owner[cell])) { rimWide[cell] = 1; if (bendable(cell)) free[cell] = 2; }
+// Montanha lisa encostada no mar dentro de um mapa original: ali também pode mudar, para ganhar encosta.
+if (REGION.wideTrees) for (const cell of all) if (owner[cell] !== null && sides.some(([step, way]) => { const to = next(cell, step); return to >= 0 && owner[to] !== null && (pieces[grid[cell]].kind === "rock" || pieces[grid[to]].kind === "rock") && torn(...(step > 0 ? [grid[cell], grid[to]] : [grid[to], grid[cell]]), way); })) for (const other of [cell, ...around(cell, 2)]) if (owner[other] !== null && !(owner[other] in (REGION.inset ?? {})) && (seat.has(grid[other]) || isWater(...blockAt(other)))) { rimWide[other] = 1; free[other] = 2; }
 /** Custo de cada peça ao lado de um vizinho parado: `after` diz se a peça vem depois dele. */
 const rows = new Map(), beside = (fixed, way, after) => { const key = fixed * 4 + way * 2 + Number(after); if (!rows.has(key)) rows.set(key, Float32Array.from(wild, (p) => (after ? pairCost(fixed, p, way) : pairCost(p, fixed, way)))); return rows.get(key); };
 const NONE = new Float32Array(K);
@@ -399,8 +457,10 @@ if (!ONLY_PATHS) for (let round = 0, bad = broken(), before = Infinity; round < 
     for (let j = 0; j <= (step === 1 ? W : H); j++) { const cell = step === 1 ? i * W + j : j * W + i, on = j < (step === 1 ? W : H) && busy[cell]; if (on) run.push(cell); else if (run.length) { settle(run, step, way); run = []; } }
   }
 }
-const left = broken();
-if (process.env.DEBUG) console.log(WHAT, K, "peças; sobraram", left.length);
+const left = broken(), halves = left.filter((cell) => sides.some(([step, way]) => { const to = next(cell, step); return to >= 0 && (step > 0 ? torn(grid[cell], grid[to], way) : torn(grid[to], grid[cell], way)); }));
+if (process.env.DEBUG) console.log(WHAT, K, "peças; sobraram", left.length, "cortes", halves.length, halves.filter((cell) => owner[cell] === null).length, "no vazio");
+// Beirada de cima de uma montanha lisa no mar: sempre a peça reta, sem repetir quinas.
+if (REGION.wideTrees) { const wet = (cell) => ["deep", "sea", "pond"].includes(pieces[grid[cell]]?.kind), flat = pieceOf.get(113), straight = pieceOf.get(108); for (const cell of all) if (cell >= W && grid[cell] !== original[cell] && pieces[grid[cell]].kind === "cliff" && wet(cell - W) && [0, 1, -1].every((step) => { const to = next(cell, step); return to >= 0 && !wet(to) && original[to + W] === flat; })) { grid[cell] = straight; grid[cell + W] = flat; } }
 // Só a montanha que continua a de outra cor usa as peças dela; no resto valem as comuns, tingidas no desenho.
 for (const cell of all) if (owner[cell] === null ? goal[cell] !== "cream" : grid[cell] !== original[cell]) grid[cell] = twin[grid[cell]];
 // Fiapo de água rasa com mar fundo dos dois lados: vira fundo também.
@@ -455,43 +515,56 @@ const place = ([id, x, y]) => (typeof x === "string" ? warp(id, x, y) : [maps[id
 const { cities: CITIES, places: PLACES = {}, merge: MERGE } = REGION, mainOf = (id) => MERGE[id] ?? id;
 const idOf = (id) => REGION.ids[id] ?? id.toLowerCase().replace(/_/g, "-").replace(/^route(\d)/, "route-$1");
 
-const cost = (cell, allowed) => (!allowed.has(mainOf(owner[cell])) || solid[cell] === 2 ? Infinity : solid[cell] ? 14 : water[cell] ? wetCost : 1);
-let wetCost = 1.5;
+// Portas do jogo que dão no mesmo lugar por dentro (portões, cavernas, túneis): quem entra por uma sai pela outra.
+const doors = new Map(), insides = new Map(), WINDING = /^(TERRA_CAVE|MT_MORTAR)/; // cavernas que não servem de passagem
+const join = (a, b) => { if (Math.hypot(a % W - b % W, ((a / W) | 0) - ((b / W) | 0)) >= 3) for (const [from, to] of [[a, b], [b, a]]) doors.set(from, [...(doors.get(from) ?? []), to]); };
+for (const map of Object.values(maps)) for (const { x, y, dest_map } of map.warp_events ?? []) {
+  const inside = dest_map.replace("MAP_", "").replace(/_(B?\d+[FR]?|ROOM\d+|ENTRANCE|EXIT)$/, "").replace(/_(B?\d+F)$/, "").replace(/^(DIGLETTS_CAVE|DARK_CAVE)_.*/, "$1").replace(/^(UNDERGROUND_PATH)_(?:(NORTH|SOUTH)|EAST|WEST)$/, "$1$2").replace(/(UNDERGROUND_PATH)(NORTH|SOUTH)/, "$1_NS").replace(/CABLE_CAR/, "MT_CHIMNEY");
+  insides.set(inside, [...(insides.get(inside) ?? []), (map.y + y) * W + map.x + x]);
+}
+for (const [inside, cells] of insides) if (!WINDING.test(inside) && !maps[inside]) cells.forEach((a, i) => cells.slice(i + 1).forEach((b) => join(a, b)));
+
+const cost = (cell, allowed) => (!allowed.has(mainOf(owner[cell])) || solid[cell] === 2 ? Infinity : solid[cell] && !doors.has(cell) ? wallCost : water[cell] ? wetCost : 1);
+let wetCost = 1.5, wallCost = 14;
 /** Caminho mais barato entre dois quadros; parede é cara, mas passa (portões e cavernas ficam no meio da rota). */
-function walk(from, to, ids) {
+function walk(from, to, ids, indoors = false) {
   const start = from[1] * W + from[0], goal = to[1] * W + to[0], allowed = new Set([...ids, mainOf(owner[start]), mainOf(owner[goal])]);
   const best = new Map([[start, 0]]), previous = new Map(), done = new Set(), buckets = [[start]];
   for (let step = 0; step < buckets.length; step++) for (const cell of buckets[step] ?? []) {
     if (done.has(cell)) continue;
     done.add(cell);
     if (cell === goal) { step = Infinity; break; }
-    for (const delta of [1, -1, W, -W]) {
-      const next = cell + delta, turn = previous.has(cell) && cell - previous.get(cell) !== delta ? 1 : 0;
-      const total = best.get(cell) + cost(next, allowed) + turn;
+    for (const next of [cell + 1, cell - 1, cell + W, cell - W, ...(indoors ? doors.get(cell) ?? [] : [])]) {
+      const delta = next - cell, far = apart(cell, next), turn = previous.has(cell) && cell - previous.get(cell) !== delta ? 1 : 0;
+      const total = best.get(cell) + cost(next, allowed) + turn + far - 1;
       if (total < (best.get(next) ?? Infinity)) { best.set(next, total); previous.set(next, cell); (buckets[Math.ceil(total * 2)] ??= []).push(next); }
     }
   }
   assert(done.has(goal), `sem caminho de ${from} (${owner[start]}) até ${to} (${owner[goal]}) por ${ids}`);
   const path = [goal];
   while (path[0] !== start) path.unshift(previous.get(path[0]));
-  const corners = path.filter((cell, i) => !i || i === path.length - 1 || cell - path[i - 1] !== path[i + 1] - cell);
-  return { tiles: path.length - 1, path: corners.map((cell) => [cell % W, (cell / W) | 0]) };
+  // Por dentro: de uma porta à outra ou atrás de dois ou mais quadros de parede.
+  const wall = (cell) => cell !== undefined && solid[cell] && !doors.has(cell), hidden = (i) => apart(path[i - 1], path[i]) > 1 || (wall(path[i - 1]) && wall(path[i])) || (wall(path[i]) && wall(path[i + 1])) || (wall(path[i - 1]) && wall(path[i - 2]));
+  const corners = path.map((_, i) => i).filter((i) => !i || i === path.length - 1 || path[i] - path[i - 1] !== path[i + 1] - path[i] || hidden(i) !== hidden(i + 1));
+  const under = indoors ? corners.slice(1).flatMap((i, k) => (hidden(i) ? [k] : [])) : [];
+  return { tiles: Math.round(path.reduce((sum, cell, i) => sum + (i ? apart(path[i - 1], cell) : 0), 0)), path: corners.map((i) => [path[i] % W, (path[i] / W) | 0]), ...(under.length && { under }), cells: path };
 }
+const apart = (a, b) => Math.hypot(a % W - b % W, ((a / W) | 0) - ((b / W) | 0));
 /** Trechos do caminho dentro da água, em quadros desde o começo. Poça de um ou dois quadros não conta. */
-function wetIn(path, least = 3) {
-  const cells = path.slice(1).flatMap(([x, y], i) => { const [a, b] = path[i], size = Math.abs(x - a) + Math.abs(y - b); return Array.from({ length: size }, (_, k) => (b + Math.sign(y - b) * (k + 1)) * W + a + Math.sign(x - a) * (k + 1)); });
+function wetIn({ cells }, least = 3) {
   const runs = [];
-  cells.forEach((cell, i) => { const last = runs[runs.length - 1]; if (!water[cell] || solid[cell]) return; if (last && i + 1 - last[1] <= 3) last[1] = i + 1; else runs.push([i, i + 1]); });
+  let at = 0;
+  cells.slice(1).forEach((cell, i) => { const start = Math.round(at), last = runs[runs.length - 1]; at += apart(cells[i], cell); const end = Math.round(at); if (!water[cell] || solid[cell] || apart(cells[i], cell) > 1) return; if (last && end - last[1] <= 3) last[1] = end; else runs.push([start, end]); });
   return runs.filter(([start, end]) => end - start >= least);
 }
 /** Caminho entre dois pontos. Se ele entra na água e há uma volta toda por terra, vale a volta; senão fica o caminho, com a parte molhada em `water`. */
-function road(from, to, ids, found = walk(from, to, ids)) {
-  const wet = wetIn(found.path);
-  if (!wet.length) return found;
+function road(from, to, ids) {
+  wallCost = 60;
+  const { cells, ...found } = walk(from, to, ids, true), wet = wetIn({ cells });
   wetCost = 8;
-  const dry = walk(from, to, ids);
-  wetCost = 1.5;
-  return wetIn(dry.path, 1).length ? { ...found, water: wet } : dry;
+  const { cells: other, ...dry } = wet.length ? walk(from, to, ids, true) : { cells };
+  wetCost = 1.5; wallCost = 14;
+  return !wet.length ? found : wetIn({ cells: other }, 1).length ? { ...found, water: wet } : dry;
 }
 
 const doorOf = (id) => ["POKEMON_CENTER", "POKECENTER", "PLAYERS_HOUSE", "BRENDANS_HOUSE"].map((name) => maps[id].warp_events.find((item) => item.dest_map.includes(name))).filter(Boolean).map((item) => [item.x + maps[id].x, Math.min(item.y + 2, maps[id].h - 1) + maps[id].y])[0];
@@ -523,23 +596,23 @@ for (const id of Object.keys(maps)) {
 }
 for (const [id, name, first, second = first] of REGION.specials) { const [a, b] = [place(first), place(second)]; nodes[id] = { id: idOf(id), name, type: "special", spot: [Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2)] }; }
 
+// Ponto que fica por dentro (mata, caverna, montanha): chega-se a ele pelas portas do lugar.
+for (const [id, { spot: [x, y] }] of Object.entries(nodes)) if (solid[y * W + x]) for (const [inside, cells] of insides) if (inside.includes(id)) for (const cell of cells) join(y * W + x, cell);
+
+for (const [id, exit] of REGION.exits ?? []) { const [[x, y], [u, v]] = [nodes[id].spot, place(exit)]; join(y * W + x, v * W + u); }
+
 // ---------- ligações
 const FILE = `src/world-data/${WHAT}/map.json`, old = ONLY_PATHS ? JSON.parse(await readFile(FILE, "utf8")) : null;
 const edges = [], seen = new Set();
-const kept = (a, b) => {
-  const same = old?.edges.find((item) => [nodes[a].id, nodes[b].id].sort().join() === [item.a, item.b].sort().join());
-  return same && { tiles: same.tiles, path: same.a === nodes[a].id ? same.path : [...same.path].reverse() };
-};
-const edge = (a, b, regions, tunnel = false) => {
+const edge = (a, b, regions) => {
   const key = [a, b].sort().join();
   if (seen.has(key)) return;
   seen.add(key);
-  const from = nodes[a].spot, to = nodes[b].spot;
-  edges.push({ a: nodes[a].id, b: nodes[b].id, ...(tunnel ? { tunnel, tiles: Math.round(Math.hypot(from[0] - to[0], from[1] - to[1])), path: [from, to] } : road(from, to, regions, kept(a, b))) });
+  edges.push({ a: nodes[a].id, b: nodes[b].id, ...road(nodes[a].spot, nodes[b].spot, [...regions, ...(REGION.detour?.[key] ?? [])]) });
 };
-for (const [a, b] of REGION.tunnels) edge(a, b, [], true);
 // Os mapas de fãs de Johto não marcam toda a água no relevo: ali vale também a cor do bloco.
 if (WHAT === "johto") for (let cell = 0; cell < W * H; cell++) { const map = maps[owner[cell]]; if (map && !solid[cell] && isWater(map, map.blocks[(((cell / W) | 0) - map.y) * map.w + (cell % W) - map.x] & 1023)) water[cell] = 1; }
+for (const [a, b] of REGION.tunnels) edge(a, b, [a, b]);
 for (const [a, b, middle] of REGION.through) { seen.add([a, b].sort().join()); edge(a, middle, [a, b]); edge(middle, b, [a, b]); }
 for (const id of Object.keys(maps)) for (const { map: other } of links(id)) if (mainOf(id) !== mainOf(other)) edge(mainOf(id), mainOf(other), [mainOf(id), mainOf(other)]);
 for (const [a, b] of REGION.extra) edge(a, b, [a, b]);
@@ -555,11 +628,19 @@ if (!ONLY_PATHS) {
   // Água, margens e flores: `agua.webp` tem uma linha por peça que se mexe (8 quadros) e `agua-mapa.webp` diz, em cada quadro do mapa, qual linha usar (0: nenhuma).
   const FRAMES = 8, [folder, ...moves] = REGION.moving, sheet = HOME.primary.tiles, still = sheet.pixels.slice();
   const steps = await Promise.all(moves.map(async ([first, name, order]) => ({ first, order, shots: await Promise.all([...new Set(order)].sort().map(async (i) => pngIndices(await get(`data/tilesets/primary/${folder}/anim/${name}/${i}.png`)))) })));
+  const spotOf = (first, i, width) => { const x = i % width, y = Math.floor(i / width), tile = first + Math.floor(y / 8) * (width / 8) + (x >> 3), columns = sheet.width / 8; return (Math.floor(tile / columns) * 8 + y % 8) * sheet.width + (tile % columns) * 8 + x % 8; };
+  // `checkMoves`: a folha de Johto guarda árvores em posições que em Kanto são água. Só se mexe o pedaço cujo desenho parado é um dos quadros da animação; a flor parada difere em poucos pontos.
+  const known = new Map(), mine = (first, shots, i, width) => {
+    if (!REGION.checkMoves) return true;
+    const corner = i - (Math.floor(i / width) % 8) * width - (i % width) % 8, key = `${steps.findIndex((step) => step.shots === shots)}:${corner}`;
+    if (!known.has(key)) known.set(key, shots.some(({ pixels }) => Array.from({ length: 64 }, (_, n) => corner + (n >> 3) * width + (n & 7)).filter((at) => pixels[at] !== still[spotOf(first, at, width)]).length <= (first === 508 ? 24 : 0)));
+    return known.get(key);
+  };
   const source = (cell) => stamps.get(cell) ?? (owner[cell] !== null && grid[cell] === original[cell] ? blockAt(cell) : [pieces[grid[cell]].map, pieces[grid[cell]].id]);
   const places = new Map(), strips = new Map(), index = Buffer.alloc(W * H * 3);
   for (const cell of all) { const [map, id] = source(cell), key = `${map.id}:${id}`; if (map.primary.tiles === sheet) { if (!places.has(key)) places.set(key, { map, id, cells: [], shots: [] }); places.get(key).cells.push(cell); } }
   for (let frame = 0; frame < FRAMES; frame++) {
-    for (const { first, order, shots } of steps) { const shot = shots[order[frame]]; for (let i = 0; i < shot.pixels.length; i++) { const x = i % shot.width, y = Math.floor(i / shot.width), tile = first + Math.floor(y / 8) * (shot.width / 8) + (x >> 3), columns = sheet.width / 8; sheet.pixels[(Math.floor(tile / columns) * 8 + y % 8) * sheet.width + (tile % columns) * 8 + x % 8] = shot.pixels[i]; } }
+    for (const { first, order, shots } of steps) { const shot = shots[order[frame]]; for (let i = 0; i < shot.pixels.length; i++) if (mine(first, shots, i, shot.width)) sheet.pixels[spotOf(first, i, shot.width)] = shot.pixels[i]; }
     for (const place of places.values()) place.shots.push(Buffer.from(drawBlock(place.map, place.id)));
   }
   sheet.pixels.set(still);
@@ -611,8 +692,8 @@ const origins = Object.fromEntries(Object.entries(maps).filter(([id]) => !MERGE[
 if (old) edges.splice(0, edges.length, ...old.edges.map((item) => {
   const now = edges.find((next) => [next.a, next.b].sort().join() === [item.a, item.b].sort().join());
   if (now.a === item.a) return now;
-  const { a, b, water: wet, ...rest } = now;
-  return { a: b, b: a, ...rest, path: [...now.path].reverse(), ...(wet && { water: wet.map(([start, end]) => [now.tiles - end, now.tiles - start]).reverse() }) };
+  const { a, b, water: wet, under, ...rest } = now;
+  return { a: b, b: a, ...rest, path: [...now.path].reverse(), ...(wet && { water: wet.map(([start, end]) => [now.tiles - end, now.tiles - start]).reverse() }), ...(under && { under: under.map((i) => now.path.length - 2 - i).reverse() }) };
 }));
 if (!ONLY_IMAGES) await writeFile(FILE, JSON.stringify({ width: W, height: H, slices: SLICES, origins, nodes: list, edges }) + "\n");
 console.log(`${WHAT}: ${W}x${H} quadros, ${list.length} pontos, ${edges.length} ligações, ${(sizes.reduce((sum, file) => sum + file.size, 0) / 1024 / 1024).toFixed(1)} MB (visão geral ${((sizes[0]?.size ?? 0) / 1024).toFixed(0)} KB)`);

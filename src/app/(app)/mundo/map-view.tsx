@@ -7,7 +7,7 @@ import type { Trainer } from "@/lib/trainer-creator/trainer";
 import { art, PLACES, PORTS, REGIONS, type BoatId, type Npc, type RegionId } from "@/lib/world-map/content";
 import { badgesIn, gymAt, npcsAt, regionNow, type Save } from "@/lib/world-map/game";
 import { SPOTS, leaderUrl, lookUrl, trainerSpot, type Spot } from "@/lib/world-map/spots";
-import { MAPS, NODES, boatsNow, isRevealed, nameOf, regionOf, passage, positionAt, shipAt, type Leg, type Means, type Plan, type Point, type RegionMap } from "@/lib/world-map/map";
+import { MAPS, NODES, boatsNow, isRevealed, isUnder, nameOf, regionOf, passage, positionAt, shipAt, type Leg, type Means, type Plan, type Point, type RegionMap } from "@/lib/world-map/map";
 import { homeOf, merchantAt, signOf, whoIs } from "@/lib/world-map/story";
 import { CloudShadows, Clouds, LiveTiles } from "./scenery";
 import { spotOf, type Traveler } from "./travelers";
@@ -23,7 +23,8 @@ const BUILDING = { center: { Icon: HeartPulse, tone: "bg-rose-500", w: 5, h: 4.6
 /** Cor do céu pela hora do modo (Brasília). */
 const skyAt = (now: number) => { const hour = hourAt(now); return hour >= 19 || hour < 5 ? "bg-indigo-950/40" : hour >= 17 || hour < 7 ? "bg-orange-500/15" : ""; };
 const center = (value: number) => value * TILE + TILE / 2;
-const line = (points: Point[]) => points.map(([x, y]) => `${center(x)},${center(y)}`).join(" ");
+/** Desenho dos segmentos de um caminho que ficam à vista ou, com `under`, dos que passam por dentro de portões e cavernas. */
+const line = (points: Point[], under = false) => points.slice(1).flatMap((to, i) => (isUnder(points[i], to) === under ? [`M${center(points[i][0])} ${center(points[i][1])}L${center(to[0])} ${center(to[1])}`] : [])).join("");
 
 type Sign = "!" | "?" | "rival" | "talk";
 /** Balão sobre pessoas e prédios: "!" tem um pedido, "?" espera algo de você, espadas para lutar, conversa para o resto. */
@@ -63,7 +64,7 @@ function Vessel({ boat, at, tile, direction, faded = 0, moving, label, mine }: {
 type Props = {
   save: Save; now: number; means: Means; plan: Pick<Plan, "points" | "blocked"> | null; selectedId: string; travelers: Traveler[];
   region: RegionId; onHome: () => void; // `region` pode ser outra, só para olhar; `onHome` volta para a do jogador
-  me: { name: string; trainer: Trainer; x: number; y: number; direction: 0 | 1 | 2 | 3; moving: boolean; by?: Leg["by"]; line?: string; aboard: boolean; wet: boolean }; // `aboard`: dentro de um barco, que é desenhado no lugar
+  me: { name: string; trainer: Trainer; x: number; y: number; direction: 0 | 1 | 2 | 3; moving: boolean; by?: Leg["by"]; line?: string; aboard: boolean; wet: boolean; under?: boolean }; // `aboard`: dentro de um barco, que é desenhado no lugar
   challenger: Npc | null; // quem parou o jogador na estrada
   focus: { id: string; at: number; mark?: boolean } | null; // `mark` pisca o local; pedido para levar a câmera até um local
   spotId: string | null; onSpot: (spot: Pick<Spot, "id" | "place">) => void; onPlace: (id: string) => void; onEmpty: () => void; onGroup: (ids: string[]) => void; children?: ReactNode;
@@ -200,10 +201,10 @@ export function MapView({ save, region, onHome, now, means: own, plan: route, se
         <svg aria-hidden viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="absolute inset-0 h-full w-full" fill="none" strokeLinejoin="round" strokeLinecap="round">
           {edges.map((edge) => {
             const locked = passage(edge.a, edge.b, means)?.by === null;
-            return <polyline key={`${edge.a}~${edge.b}`} points={line(edge.path)} stroke={locked ? "#ef4444" : "#ffffff"} strokeOpacity={locked ? 0.9 : 0.55} strokeWidth={px(3)} strokeDasharray={edge.tunnel ? `${px(2)} ${px(8)}` : locked ? `${px(8)} ${px(7)}` : undefined} />;
+            return <g key={`${edge.a}~${edge.b}`} stroke={locked ? "#ef4444" : "#ffffff"} strokeOpacity={locked ? 0.9 : 0.55} strokeWidth={px(3)}><path d={line(edge.path)} strokeDasharray={locked ? `${px(8)} ${px(7)}` : undefined} /><path d={line(edge.path, true)} strokeDasharray={`${px(1)} ${px(8)}`} /></g>;
           })}
-          {plan && <polyline points={line(plan.points)} stroke="#0f172a" strokeWidth={px(9)} />}
-          {plan && <polyline points={line(plan.points)} stroke={plan.blocked.length ? "#f87171" : "#fde047"} strokeWidth={px(5)} />}
+          {plan && <path d={line(plan.points)} stroke="#0f172a" strokeWidth={px(9)} />}
+          {plan && <g stroke={plan.blocked.length ? "#f87171" : "#fde047"} strokeWidth={px(5)}><path d={line(plan.points)} /><path d={line(plan.points, true)} strokeOpacity={0.8} strokeDasharray={`${px(1)} ${px(10)}`} /></g>}
         </svg>
       </div>
 
@@ -291,7 +292,7 @@ export function MapView({ save, region, onHome, now, means: own, plan: route, se
       )}
 
       {present && visible(mine) && !me.aboard && (
-        <div style={{ ...mine, width: actor, height: actor, zIndex: 3 }} className="pointer-events-none absolute -translate-x-1/2 -translate-y-[78%]">
+        <div style={{ ...mine, width: actor, height: actor, zIndex: 3 }} className={`pointer-events-none absolute -translate-x-1/2 -translate-y-[78%] ${me.under ? "opacity-40" : ""}`}>
           <span aria-hidden className="absolute bottom-[14%] left-1/2 h-[16%] w-[48%] -translate-x-1/2 rounded-full border-2 border-emerald-300 bg-emerald-300/25" />
           {me.wet && <Surf direction={me.direction} />}
           <TrainerCanvas trainer={me.trainer} view={me.by === "bike" || me.by === "sprint" ? "k" : "w"} direction={me.direction} animated={me.moving && !me.wet} label={`Você, ${me.name}`} className="h-full w-full" />

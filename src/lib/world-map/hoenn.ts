@@ -96,7 +96,7 @@ export const HOENN: Region = {
     ...lock(["route-104~route-105", "route-105~route-106", "dewford-town~route-107", "route-109~slateport-city", "lilycove-city~route-124", "mossdeep-city~route-124", "mossdeep-city~route-125", "mossdeep-city~route-127", "route-126~sootopolis-city", "ever-grande-city~route-128", "pacifidlog-town~route-131", "pacifidlog-town~route-132", "route-134~slateport-city"], { reason: "Daqui em diante só pela água.", key: "prancha", types: ["water"], boat: true }),
     ...lock(["mauville-city~route-118"], { reason: "Uma enseada corta a Rota 118.", key: "prancha", types: ["water"], boat: true }),
     ...lock(["oldale-town~route-103", "route-103~route-110"], { reason: "A Rota 103 é cortada pelo mar.", key: "prancha", types: ["water"] }),
-    ...lock(["route-115~rustboro-city"], { reason: "O mar invade a Rota 115.", key: "prancha", types: ["water"] }),
+    ...lock(["route-115~rustboro-city", "meteor-falls~route-115"], { reason: "O mar invade a Rota 115.", key: "prancha", types: ["water"] }),
     ...lock(["route-121~route-122", "route-122~route-123"], { reason: "O Mt. Pyre fica no meio de um lago.", key: "prancha", types: ["water"] }),
     ...lock(["abandoned-ship~route-108", "route-124~route-125", "route-124~route-126", "route-131~sky-pillar"], { reason: "Em mar aberto, os barcos não chegam até lá.", key: "prancha", types: ["water"] }),
     ...lock(["new-mauville~route-110"], { reason: "A entrada de New Mauville fica na água, embaixo da ponte.", key: "prancha", types: ["water"] }),

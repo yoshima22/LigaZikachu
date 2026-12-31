@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PORTS, art, type RegionId } from "@/lib/world-map/content";
-import { COURSES, MAPS, isRevealed, regionOf, type Point, type RegionMap } from "@/lib/world-map/map";
+import { COURSES, MAPS, isRevealed, isUnder, regionOf, type Point, type RegionMap } from "@/lib/world-map/map";
 
 const TILE = 16, FRAMES = 8, STEP = 220; // ms por quadro, perto do ritmo dos jogos
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -24,9 +24,11 @@ export function LiveTiles({ region, map, x, y, w, h }: { region: RegionId; map: 
     }).catch(() => undefined); // sem o arquivo, o mapa só fica parado
     return () => { on = false; };
   }, [region, map]);
-  useEffect(() => {
+  // Antes de pintar a tela: a camada já mudou de lugar, e o desenho do lugar anterior não pode aparecer nela.
+  useLayoutEffect(() => {
     const context = ref.current?.getContext("2d");
     if (!context || !tiles) return;
+    context.clearRect(0, 0, w * TILE, h * TILE);
     const cells: [number, number, number][] = [];
     for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) { const row = tiles.rows[(y + v) * map.width + x + u]; if (row) cells.push([u * TILE, v * TILE, (row - 1) * TILE]); }
     const draw = () => { const frame = Math.floor(Date.now() / STEP) % FRAMES * TILE; for (const [left, top, row] of cells) context.drawImage(tiles.atlas, frame, row, TILE, TILE, left, top, TILE, TILE); };
@@ -72,7 +74,7 @@ export function Clouds({ map, badges }: { map: RegionMap; badges: number }) {
     const open = mask.getContext("2d")!;
     open.lineCap = open.lineJoin = "round"; open.globalCompositeOperation = "lighter"; open.strokeStyle = "rgb(255 255 255 / 0.0667)";
     open.beginPath();
-    for (const edge of map.edges) if (!edge.tunnel && isRevealed(edge.a, badges) && isRevealed(edge.b, badges)) edge.path.forEach(([x, y], i) => (i ? open.lineTo(x, y) : open.moveTo(x, y)));
+    for (const edge of map.edges) if (isRevealed(edge.a, badges) && isRevealed(edge.b, badges)) edge.path.forEach(([x, y], i) => (i && !isUnder(edge.path[i - 1], edge.path[i]) ? open.lineTo(x, y) : open.moveTo(x, y)));
     // Barcos e portos também ficam descobertos, para nenhum navegar por cima das nuvens.
     const trace = (points: Point[]) => points.forEach(([x, y], i) => (i ? open.lineTo(x, y) : open.moveTo(x, y)));
     for (const line of COURSES) if (MAPS[line.region] === map && line.via.every((id) => isRevealed(id, badges))) line.lanes.forEach(trace);

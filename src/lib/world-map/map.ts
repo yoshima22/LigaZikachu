@@ -8,7 +8,7 @@ import { BOAT_DAY, EFFORT, HUNT, HUNT_LEVELS, KEYS, LINES, LOCKS, REGIONS, REGIO
 
 export type Point = [x: number, y: number]; // em quadros de 16px
 export type MapNode = { id: string; name: string; type: "city" | "route" | "special"; x: number; y: number };
-export type MapEdge = { a: string; b: string; tiles: number; path: Point[]; tunnel?: boolean; water?: Span[] };
+export type MapEdge = { a: string; b: string; tiles: number; path: Point[]; under?: number[]; water?: Span[] }; // `under`: segmentos do caminho que passam por dentro de portões, cavernas e túneis
 /** Trecho de um caminho dentro da água, em quadros desde o começo dele. */
 type Span = [start: number, end: number];
 export type RegionMap = { width: number; height: number; slices: number; origins: Record<string, Point>; nodes: MapNode[]; edges: MapEdge[] };
@@ -33,6 +33,9 @@ const edgeOf = (a: string, b: string) => EDGES.find((edge) => edgeKey(edge.a, ed
 /** Caminho de uma ligação no sentido de `from`. */
 const pathFrom = (edge: MapEdge, from: string) => (edge.a === from ? edge.path : [...edge.path].reverse());
 const waterFrom = (edge: MapEdge, from: string) => (edge.a === from ? edge.water : edge.water?.map(([start, end]): Span => [edge.tiles - end, edge.tiles - start]).reverse());
+const UNDER = new Set(EDGES.flatMap((edge) => (edge.under ?? []).flatMap((i) => [`${edge.path[i]}~${edge.path[i + 1]}`, `${edge.path[i + 1]}~${edge.path[i]}`])));
+/** Se o segmento entre duas pontas seguidas de um caminho passa por dentro de um portão, caverna ou túnel. */
+export const isUnder = (from: Point, to: Point) => UNDER.has(`${from}~${to}`);
 /** Locais que ficam no meio da água. */
 const AFLOAT = new Set(EDGES.flatMap((edge) => [edge.a, edge.b].filter((id) => waterFrom(edge, id)?.[0][0] === 0)));
 export const isAfloat = (id: string) => AFLOAT.has(id);
@@ -202,7 +205,7 @@ export function placeOn(legs: Leg[], minute: number) {
 }
 
 /** Onde alguém está depois de percorrer `share` (0 a 1) do caminho, e para que lado olha (linha da folha de sprites). */
-export function positionAt(points: Point[], share: number): { x: number; y: number; direction: 0 | 1 | 2 | 3 } {
+export function positionAt(points: Point[], share: number): { x: number; y: number; direction: 0 | 1 | 2 | 3; under: boolean } {
   const size = (i: number) => Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
   let left = 0;
   for (let i = 1; i < points.length; i++) left += size(i);
@@ -211,8 +214,8 @@ export function positionAt(points: Point[], share: number): { x: number; y: numb
     const length = size(i);
     if (!length || (left > length && i < points.length - 1)) { left -= length; continue; }
     const [x0, y0] = points[i - 1], dx = points[i][0] - x0, dy = points[i][1] - y0, k = Math.min(1, left / length);
-    return { x: x0 + dx * k, y: y0 + dy * k, direction: Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0 };
+    return { x: x0 + dx * k, y: y0 + dy * k, direction: Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0, under: isUnder(points[i - 1], points[i]) };
   }
   const [x, y] = points[points.length - 1];
-  return { x, y, direction: 0 };
+  return { x, y, direction: 0, under: false };
 }
