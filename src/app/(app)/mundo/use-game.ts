@@ -45,6 +45,8 @@ export function useGame(mascots: Mascot[], variant: VariantId) {
       let result = await loadAction(variant);
       const old = result.ok && !result.save ? oldProgress(variant) : null;
       if (old) result = await replaceAction(variant, old.save, old.offset, true);
+      // O relógio acelerado só vale enquanto a tela está aberta: ao entrar, tudo volta para a hora real, com os mesmos tempos restantes.
+      if (result.ok && result.save && result.offset) result = await replaceAction(variant, shiftSave(result.save, -result.offset), 0);
       if (gone) return;
       if (!result.ok) return setProblem(result.error);
       offset.current = result.offset;

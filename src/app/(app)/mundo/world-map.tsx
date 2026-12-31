@@ -160,7 +160,7 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
           {wall && <p className="text-amber-200">{wall}</p>}
         </div>}
       </section>}
-      {tab === "map" && <BoatBoard save={save} region={viewed} badges={badgesIn(save, viewed)} now={now} onFind={(id, spot) => { setFocus({ id, at: Date.now(), mark: true, spot }); showMap(); }} />}
+      {tab === "map" && <BoatBoard save={save} region={viewed} badges={badgesIn(save, viewed)} now={now} testing={game.speed !== 1} onFind={(id, spot) => { setFocus({ id, at: Date.now(), mark: true, spot }); showMap(); }} />}
       <div ref={mapBox} className={tab === "map" ? "grid overflow-hidden rounded-3xl border border-cyan-300/20 shadow-2xl shadow-black/40 lg:grid-cols-[minmax(0,1fr)_380px]" : "hidden"}>
         <MapView key={viewed} region={viewed} onHome={() => look(region)} save={save} now={now} means={means} plan={drawn} selectedId={selectedId} travelers={travelers} me={{ name, trainer, ...spot }} focus={focus} badges={viewed === shown.region ? shown.badges : badgesIn(save, viewed)} challenger={challenger} spotId={spotId} onSpot={openSpot} onPlace={open} onEmpty={clear} onGroup={openGroup} onLocate={locate}>
           {scene && <RevealScene scene={scene} onDark={() => setShown({ region: scene.region, badges: scene.to })} onEnd={() => setScene(null)} />}
@@ -206,8 +206,7 @@ function Loaded({ game, mascots: owned, trainer, name, variant, onLeave }: { gam
       <details className={`${CARD} text-xs text-slate-300`}>
         <summary className="cursor-pointer font-semibold text-slate-100">Ferramentas de teste (hora do modo: {clock(now)})</summary>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2">Velocidade <select value={game.speed} onChange={(event) => game.setSpeed(Number(event.target.value))} className={FIELD}>{SPEEDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-          <button type="button" className={BUTTON} onClick={game.realTime}>Voltar à hora real</button>
+          <label className="flex items-center gap-2">Velocidade <select value={game.speed} onChange={(event) => { const value = Number(event.target.value); if (value === 1) game.realTime(); else game.setSpeed(value); }} className={FIELD}>{SPEEDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
           <button type="button" className={BUTTON} onClick={() => game.replace({ ...save, stamina: { value: STAMINA.max, at: now }, coins: save.coins + 500, bag: { ...save.bag, pokebola: 10, grandebola: 5, ultrabola: 5, masterbola: 1 } })}>Encher stamina, +500 moedas e bolas</button>
           <button type="button" disabled={!next} className={BUTTON} onClick={() => next && game.replace({ ...save, badges: [...save.badges, next.id] })}>Ganhar próxima insígnia</button>
           <label className="flex items-center gap-2">Ir para <select value={region} onChange={(event) => { const { start } = REGIONS[event.target.value as RegionId]; game.replace({ ...save, at: start, lastCenter: start, trip: null, wild: null, visited: [...new Set([...save.visited, start])] }); }} className={FIELD}>{REGION_IDS.map((id) => <option key={id} value={id}>{REGIONS[id].name}</option>)}</select></label>

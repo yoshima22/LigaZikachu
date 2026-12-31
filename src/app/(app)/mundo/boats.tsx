@@ -13,7 +13,7 @@ export type Mark = { x: number; y: number; name: string };
 const inMinutes = (time: number, now: number) => `em ${plural(Math.max(1, Math.ceil((time - now) / 60_000)), "minuto", "minutos")}`;
 
 /** Quadro de barcos da região aberta: só as linhas com todas as paradas fora da névoa. Fechado, mostra a próxima saída de cada barco; tocar leva a câmera até ele. */
-export function BoatBoard({ save, region, badges, now: time, onFind }: { save: Save; region: RegionId; badges: number; now: number; onFind: (id: string, mark: Mark) => void }) {
+export function BoatBoard({ save, region, badges, now: time, testing, onFind }: { save: Save; region: RegionId; badges: number; now: number; testing: boolean; onFind: (id: string, mark: Mark) => void }) {
   const [open, setOpen] = useState(false);
   const now = Math.floor(time / 10_000) * 10_000, whole = save.keys.includes("guia"), fare = fareOf(save); // de 10 em 10 segundos basta
   const lines = useMemo(() => boatsNow(region, now).filter(({ line }) => line.via.every((id) => isRevealed(id, badges))).map((boat) => ({ ...boat, exits: [boat.line.via[0], boat.line.via.at(-1)!].map((from) => ({ from, ...sailingsAt(from, now).find((item) => item.line.id === boat.line.id)! })) })), [region, badges, now]);
@@ -28,7 +28,7 @@ export function BoatBoard({ save, region, badges, now: time, onFind }: { save: S
   return (
     <section aria-label="Quadro de barcos" className="rounded-xl border border-cyan-300/25 bg-[linear-gradient(120deg,#0b2036,#0a1122)] p-2.5 text-xs leading-5 text-slate-300">
       <div className="flex items-center gap-3 max-sm:flex-wrap">
-        <p className="shrink-0"><strong className="flex items-center gap-1.5 text-sm text-white"><Anchor size={16} className="text-cyan-300" aria-hidden /> Quadro de barcos</strong>Agora são <strong className="tabular-nums text-white">{clock(now)}</strong> em Brasília</p>
+        <p className="shrink-0"><strong className="flex items-center gap-1.5 text-sm text-white"><Anchor size={16} className="text-cyan-300" aria-hidden /> Quadro de barcos</strong>Agora são <strong className="tabular-nums text-white">{clock(now)}</strong> {testing ? "no relógio acelerado de teste" : "em Brasília"}</p>
         {!open && <ul className="flex min-w-0 flex-1 gap-2 overflow-x-auto max-sm:order-last max-sm:basis-full">{chips.map((chip) => <li key={chip.key} className="shrink-0"><button type="button" onClick={chip.go} title={`Mostrar ${chip.name} no mapa`} className="flex min-h-11 items-center gap-2 rounded-lg border border-white/10 bg-slate-950/60 px-2.5 text-left hover:border-cyan-300/60"><strong className="text-lg tabular-nums text-emerald-300">{clock(chip.next)}</strong><span className="leading-4"><strong className="block text-white">{chip.name}</strong>{chip.text}</span><Crosshair size={14} className="text-cyan-300" aria-hidden /></button></li>)}</ul>}
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="ml-auto inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg border border-cyan-300/40 px-3 font-semibold text-cyan-100 hover:border-cyan-200">{open ? "Fechar" : <><span className="max-sm:hidden">Ver todos os</span><span className="max-sm:capitalize">horários</span></>} <ChevronDown size={15} className={open ? "rotate-180" : ""} aria-hidden /></button>
       </div>
