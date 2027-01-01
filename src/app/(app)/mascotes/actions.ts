@@ -2501,7 +2501,7 @@ export async function getMascotDetailAction(mascotId: string): Promise<{
     hatchedFromEggType: string | null; hatchedFromEggOrigin: string | null; labStars: number; megaStoneName: string | null;
     hiddenAbilityUnlocked: boolean; abilityChoice: string | null; abilityTypeChoice?: string | null; pokedexLink: { url: string | null; note: string | null };
     lastInteractedAt: Date | null; lastPlayedAt: Date | null; lastPettedAt: Date | null; lastFedAt: Date | null; socialCooldownUntil: Date | null;
-    evolutionLocked: boolean; expLocked: boolean; operationsLocked: boolean; primordialBoundPlayerId: string | null; isShiny: boolean;
+    evolutionLocked: boolean; expLocked: boolean; operationsLocked: boolean; primordialBoundPlayerId: string | null; isShiny: boolean; season: number;
     ivRating: string | null; ivScore: number | null; performanceTag: string; preferredCombatRole: string | null;
     eventBonusStat: string | null; eventBonusValue: number | null;
     unlockedStances: string[];
@@ -2567,7 +2567,7 @@ export async function getMascotDetailAction(mascotId: string): Promise<{
         lastPettedAt: m.lastPettedAt,
         lastFedAt: m.lastFedAt, socialCooldownUntil: m.socialCooldownUntil,
         evolutionLocked: m.evolutionLocked, expLocked: m.expLocked, operationsLocked: m.operationsLocked,
-        primordialBoundPlayerId: m.primordialBoundPlayerId, isShiny: m.isShiny,
+        primordialBoundPlayerId: m.primordialBoundPlayerId, isShiny: m.isShiny, season: m.season,
         ivRating: m.ivRating, ivScore: m.ivScore, performanceTag: m.performanceTag,
         preferredCombatRole: m.preferredCombatRole,
         eventBonusStat: m.eventBonusStat, eventBonusValue: m.eventBonusValue,

@@ -34,6 +34,7 @@ interface MascotData {
   operationsLocked: boolean;
   primordialBoundPlayerId?: string | null;
   isShiny: boolean;
+  season: number;
   ivRating?: string | null;
   ivScore?: number | null;
   performanceTag?: string | null;
