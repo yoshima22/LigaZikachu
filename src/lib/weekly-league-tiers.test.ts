@@ -4,16 +4,16 @@ import { assignTiers, pairWithinTiers, tierSizes, tierZone, withTierRank, type P
 
 const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i + 1}`);
 const members = (map: Map<string, string>, tier: string) => [...map].filter(([, t]) => t === tier).map(([id]) => id).sort();
-const last: PreviousResult[] = [["A", 6], ["B", 7], ["C", 5]].flatMap(([t, n]) => ids(t as string, n as number).map((playerId) => ({ playerId, tier: t as string })));
+const last: PreviousResult[] = [["A", 6], ["B", 6], ["C", 5]].flatMap(([t, n]) => ids(t as string, n as number).map((playerId) => ({ playerId, tier: t as string })));
 const all = last.map((p) => p.playerId);
 
-test("tamanhos somam o total e a última divisão tem pelo menos 3", () => {
+test("tamanhos somam o total e a última divisão tem pelo menos 3 e só ela pode ser ímpar", () => {
   for (let n = 0; n <= 40; n++) {
     const [a, b, c] = tierSizes(n);
     assert.equal(a + b + c, n);
-    assert.ok(b !== 1 && (c === 0 || c >= 3), `n=${n}`);
+    assert.ok(b !== 1 && (c === 0 || (c >= 3 && a % 2 === 0 && b % 2 === 0)), `n=${n}`);
   }
-  assert.deepEqual([15, 16, 17].map(tierSizes), [[6, 6, 3], [6, 7, 3], [6, 7, 4]]);
+  assert.deepEqual([15, 16, 17].map(tierSizes), [[6, 6, 3], [6, 6, 4], [6, 6, 5]]);
 });
 
 test("classificatória usa a tabela geral e novato entra embaixo", () => {
@@ -27,8 +27,8 @@ test("classificatória usa a tabela geral e novato entra embaixo", () => {
 test("sobem 2 e descem 2", () => {
   const map = assignTiers(all, last);
   assert.deepEqual(members(map, "A"), ["A1", "A2", "A3", "A4", "B1", "B2"]);
-  assert.deepEqual(members(map, "B"), ["A5", "A6", "B3", "B4", "B5", "C1", "C2"]);
-  assert.deepEqual(members(map, "C"), ["B6", "B7", "C3", "C4", "C5"]);
+  assert.deepEqual(members(map, "B"), ["A5", "A6", "B3", "B4", "C1", "C2"]);
+  assert.deepEqual(members(map, "C"), ["B5", "B6", "C3", "C4", "C5"]);
 });
 
 test("desistência na A: sobe também o 3º da B, e a vaga da B fica com o 3º da C", () => {
@@ -38,12 +38,20 @@ test("desistência na A: sobe também o 3º da B, e a vaga da B fica com o 3º d
   assert.equal(map.get("A5"), "B");
 });
 
-test("quem volta não tira a vaga de quem subiu", () => {
-  const map = assignTiers([...all, "volta"], last, new Map([["volta", "A"]]));
-  assert.equal(map.get("C2"), "B");
-  assert.equal(map.get("volta"), "C");
-  const withRoom = assignTiers([...all.filter((id) => id !== "A3"), "volta"], last, new Map([["volta", "A"]]));
-  assert.equal(withRoom.get("volta"), "B");
+test("quem fica uma semana fora volta exatamente uma divisão abaixo, sem tirar a vaga de quem subiu", () => {
+  const fromA = assignTiers([...all, "volta"], last, new Map([["volta", "A"]]));
+  assert.deepEqual(members(fromA, "B"), ["A5", "A6", "B3", "C1", "C2", "volta"]);
+  assert.equal(fromA.get("B4"), "C");
+  assert.equal(assignTiers([...all, "volta"], last, new Map([["volta", "B"]])).get("volta"), "C");
+});
+
+test("todo inscrito recebe uma divisão, com os tamanhos certos", () => {
+  for (let n = 0; n <= 17; n++) {
+    const entrants = [...all.slice(17 - n), "novo", "volta"];
+    const map = assignTiers(entrants, last, new Map([["volta", "A"]]));
+    assert.deepEqual([...map.keys()].sort(), [...entrants].sort());
+    assert.deepEqual(["A", "B", "C"].map((t) => members(map, t).length), tierSizes(entrants.length));
+  }
 });
 
 test("zonas da tabela", () => {
@@ -73,7 +81,7 @@ test("semana inteira: ninguém enfrenta outra divisão, e folgas e rivais ficam 
       assert.equal(new Set(played).size, played.length, "repetiu adversário no mesmo dia");
     }
     for (const p of players) {
-      const size = { A: 6, B: 7, C: cSize }[p.tier!]!;
+      const size = { A: 6, B: 6, C: cSize }[p.tier!]!;
       const fair = size % 2 ? 15 / size : 0; // 15 rodadas, uma folga por rodada em divisão ímpar
       assert.ok(Math.abs(p.byes - fair) < 1, `${p.playerId}: ${p.byes} folgas`);
       const counts = [...faced.get(p.playerId)!.values()];

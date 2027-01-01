@@ -11,14 +11,14 @@ Subtítulo: "Você enfrenta só quem está na sua divisão"
 
 CENTRO: três plataformas de arena empilhadas como uma escada, a mais alta no topo.
 1) Plataforma roxa, com Mewtwo flutuando e energia psíquica. Texto: "LIGA MEWTWO" e, menor, "Os 6 melhores"
-2) Plataforma laranja, com Dragonite de asas abertas. Texto: "LIGA DRAGONITE" e, menor, "Os 7 seguintes"
+2) Plataforma laranja, com Dragonite de asas abertas. Texto: "LIGA DRAGONITE" e, menor, "Os 6 seguintes"
 3) Plataforma amarela, com Pikachu soltando faíscas. Texto: "LIGA PIKACHU" e, menor, "Os demais e quem está chegando"
 Ao lado de cada plataforma, um troféu na cor dela, mostrando que as três têm campeão.
 Entre as plataformas, uma seta verde para cima com "2 sobem" e uma seta vermelha para baixo com "2 descem".
 
 FAIXA DE BAIXO: painel escuro com o título "COMO COMEÇA" e três passos numerados, lado a lado, com ícones simples:
 "1" ícone de calendário: "01/01: a liga desta semana termina"
-"2" ícone de tabela: "1º ao 6º: Mewtwo. 7º ao 13º: Dragonite. Os demais: Pikachu"
+"2" ícone de tabela: "1º ao 6º: Mewtwo. 7º ao 12º: Dragonite. Os demais: Pikachu"
 "3" ícone de Poké Bola: "04/01: começam as divisões"
 
 RODAPÉ: "Cada divisão tem seu campeão e seus prêmios"

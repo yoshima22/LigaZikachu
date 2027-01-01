@@ -25,28 +25,28 @@ export function isQualifierWeek(weekStart: string | Date): boolean {
 /** Quantos sobem e quantos descem por semana. */
 export const TIER_MOVES = 2;
 const A_SIZE = 6;
-const B_SIZE = 7;
+const B_SIZE = 6;
 const C_MIN = 3; // com 2, os mesmos dois lutariam a semana inteira
 
 export const weeklyTier = (id: string | null | undefined) => WEEKLY_TIERS.find((t) => t.id === id) ?? null;
 
-/** Tamanho de cada divisão, da A para a C. */
+/** Tamanho de cada divisão, da A para a C. A e B são sempre pares (sem folga); se o total for ímpar, a folga fica na última. */
 export function tierSizes(players: number): [number, number, number] {
   const rest = players - A_SIZE;
   if (rest < 2) return [players, 0, 0];
-  if (rest < 2 + C_MIN) return [A_SIZE, rest, 0];
-  const b = Math.min(B_SIZE, rest - C_MIN);
+  if (rest < 4 + C_MIN) return [A_SIZE, rest, 0];
+  const b = Math.min(B_SIZE, Math.floor((rest - C_MIN) / 2) * 2);
   return [A_SIZE, b, rest - b];
 }
 
 export type PreviousResult = { playerId: string; tier: string | null };
 
 /**
- * Monta as divisões da nova semana. Forma uma fila única por direito à vaga e a
- * corta nos tamanhos: assim quem subiu sempre sobe, e uma vaga aberta por
- * desistência fica com o próximo melhor da divisão de baixo.
+ * Monta as divisões da nova semana, da A para a C: cada divisão é preenchida por
+ * ordem de direito à vaga. Quem subiu sempre sobe, e a vaga de quem ficou fora vai
+ * para o próximo melhor da divisão de baixo.
  * @param previous Resultado da última liga encerrada, do melhor ao pior dentro de cada divisão.
- * @param returning Última divisão de quem não jogou a última liga: volta uma abaixo, se houver vaga.
+ * @param returning Última divisão de quem não jogou a última liga: volta exatamente uma abaixo.
  */
 export function assignTiers(entrants: string[], previous: PreviousResult[], returning = new Map<string, string>()): Map<string, WeeklyTier> {
   const of = (tier: WeeklyTier) => previous.filter((p) => p.tier === tier).map((p) => p.playerId);
@@ -56,13 +56,24 @@ export function assignTiers(entrants: string[], previous: PreviousResult[], retu
   // Quem já está entre os que sobem não entra entre os que descem (divisões pequenas).
   const down = (list: string[]) => list.slice(Math.max(TIER_MOVES, list.length - TIER_MOVES));
   const mid = (list: string[]) => list.slice(TIER_MOVES, Math.max(TIER_MOVES, list.length - TIER_MOVES));
-  const queue = previous.some((p) => p.tier)
-    ? [...up(a), ...mid(a), ...up(b), ...mid(b), ...down(a), ...up(c), ...back("A"), ...mid(c), ...down(c), ...down(b), ...back("B"), ...back("C")]
-    : previous.map((p) => p.playerId); // classificatória: vale a tabela geral
+  const general = previous.some((p) => p.tier) ? [] : previous.map((p) => p.playerId); // classificatória: vale a tabela geral
+  const lower = [...mid(c), ...down(c), ...down(b), ...general, ...back("B"), ...back("C"), ...entrants];
   const entering = new Set(entrants);
-  const order = [...new Set([...queue, ...entrants])].filter((id) => entering.has(id));
-  const sizes = tierSizes(order.length);
-  return new Map(order.map((id, i) => [id, i < sizes[0] ? "A" : i < sizes[0] + sizes[1] ? "B" : "C"]));
+  const sizes = tierSizes(entering.size);
+  const result = new Map<string, WeeklyTier>();
+  const fill = (tier: WeeklyTier, size: number, order: string[]) => {
+    for (const id of order) {
+      if (size <= 0) return;
+      if (!entering.has(id) || result.has(id)) continue;
+      result.set(id, tier);
+      size--;
+    }
+  };
+  fill("A", sizes[0], [...up(a), ...mid(a), ...up(b), ...mid(b), ...down(a), ...up(c), ...back("A"), ...lower]);
+  // Quem volta da A tira a vaga do pior que ficaria na B, nunca a de quem subiu da C.
+  fill("B", sizes[1], [...up(b), ...down(a), ...up(c), ...back("A"), ...mid(b), ...lower]);
+  fill("C", sizes[2], [...mid(b), ...back("A"), ...lower, ...up(c), ...down(a)]);
+  return result;
 }
 
 /** Acrescenta a posição dentro da divisão. A lista já deve vir na ordem da tabela. */

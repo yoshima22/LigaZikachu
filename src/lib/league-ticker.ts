@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { SPOILER_TICKER_TYPES } from "@/lib/weekly-league-narration";
 import { pilotEnabled } from "@/lib/companion/pilot";
 import { weeklyTickerEvent } from "@/lib/companion/events";
 import { publishCompanionNotification } from "@/lib/companion/event-store";
@@ -68,7 +69,11 @@ export async function publishLeagueTicker(input: PublishLeagueTickerInput): Prom
       const event = weeklyTickerEvent(input.type, tickerId, message, input.href);
       if (event) {
         const userIds = (process.env.ZIKACOMPANION_PILOT_USER_IDS ?? '').split(',').map(id => id.trim()).filter(Boolean);
-        await publishCompanionNotification(userIds, event, event, 'WEEKLY_TICKER').catch(() => undefined);
+        // Quem esconde resultados não recebe spoiler no Companion.
+        const hidden = SPOILER_TICKER_TYPES.includes(input.type)
+          ? new Set((await prisma.player.findMany({ where: { userId: { in: userIds }, hideLeagueResults: true }, select: { userId: true } })).map((p) => p.userId))
+          : new Set<string>();
+        await publishCompanionNotification(userIds.filter((id) => !hidden.has(id)), event, event, 'WEEKLY_TICKER').catch(() => undefined);
       }
     }
     if (Math.random() < 0.05) {
@@ -106,6 +111,10 @@ export async function getPendingLeagueTickerEvents(playerId: string, limit = 5):
         WHERE v."playerId" = ${playerId}
         ORDER BY v."seenAt" DESC
         LIMIT 500
+      )
+      AND NOT (
+        e.type = ANY(${SPOILER_TICKER_TYPES})
+        AND EXISTS (SELECT 1 FROM players p WHERE p.id = ${playerId} AND p."hideLeagueResults")
       )
     ORDER BY e.priority DESC, e."createdAt" DESC
     LIMIT ${take}

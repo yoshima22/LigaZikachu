@@ -30,7 +30,7 @@ const ladder = (coins: number[], items: number[]): WeeklyPrize[] => coins.map((v
 
 export const TIER_PRIZES: Record<WeeklyTier, WeeklyPrize[]> = {
   A: ladder([2500, 2000, 1600, 1300, 1100, 1000], [4, 3, 2, 1]),
-  B: ladder([1500, 1200, 1000, 850, 750, 650, 600], [2, 1]),
+  B: ladder([1500, 1200, 1000, 850, 750, 650], [2, 1]),
   C: ladder([1000, 800, 650, 550, 450], [1]),
 };
 

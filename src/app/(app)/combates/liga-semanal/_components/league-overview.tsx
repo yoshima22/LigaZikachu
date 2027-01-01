@@ -271,7 +271,7 @@ export function Standings({ participants: everyone, playerId, qualifier = false 
           })}
         </div>
       )}
-      {qualifier && <p className="mx-5 mb-4 rounded-xl border border-[#FFCB05]/40 bg-[#FFCB05]/10 px-4 py-3 text-sm leading-relaxed text-slate-100 sm:mx-6"><strong className="text-[#FFCB05]">Semana classificatória.</strong> Esta tabela define as divisões da próxima semana: os 6 primeiros vão para a Liga Mewtwo, os 7 seguintes para a Liga Dragonite, e os demais começam na Liga Pikachu.</p>}
+      {qualifier && <p className="mx-5 mb-4 rounded-xl border border-[#FFCB05]/40 bg-[#FFCB05]/10 px-4 py-3 text-sm leading-relaxed text-slate-100 sm:mx-6"><strong className="text-[#FFCB05]">Semana classificatória.</strong> Esta tabela define as divisões da próxima semana: os 6 primeiros vão para a Liga Mewtwo, os 6 seguintes para a Liga Dragonite, e os demais começam na Liga Pikachu.</p>}
       {participants.length === 0 ? <p className="px-6 pb-6 text-sm text-slate-400">Nenhum participante ainda.</p> : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">

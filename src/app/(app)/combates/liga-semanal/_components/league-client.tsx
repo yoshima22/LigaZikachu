@@ -1411,8 +1411,8 @@ function ResultsTab({ data, replayStyle }: { data: PageData; replayStyle: "class
 
             if (isBye) {
               return (
-                <div key={match.id} className="rounded-xl border border-slate-700/50 bg-slate-900/40 px-4 py-2 text-xs text-slate-500">
-                  <TrainerBadge playerId={match.playerAId} /> {match.playerAName} — <span className="text-slate-600">BYE (+3 pts)</span>
+                <div key={match.id} className={`order-last col-span-full flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-xl border border-slate-700/50 bg-slate-900/40 px-4 py-2 text-sm text-slate-300 ${involvesMe ? "ring-1 ring-[#FFCB05]/45" : ""}`}>
+                  <TrainerBadge playerId={match.playerAId} /><strong>{match.playerAName}</strong><span className="text-xs text-slate-400">folga nesta rodada, +3 pontos</span>
                 </div>
               );
             }
@@ -1595,7 +1595,7 @@ function ColinhaTab({ tiered }: { tiered: boolean }) {
           {WEEKLY_TIERS.map((tier, i) => (
             <li key={tier.id} className="rounded-lg bg-slate-950/50 px-3 py-2 text-xs text-slate-300">
               <strong className="block text-sm" style={{ color: tier.color }}>{tier.name}</strong>
-              {["Os 6 melhores", "Os 7 seguintes", "Os demais e quem está chegando"][i]}
+              {["Os 6 melhores", "Os 6 seguintes", "Os demais e quem está chegando"][i]}
             </li>
           ))}
         </ul>
@@ -1603,8 +1603,8 @@ function ColinhaTab({ tiered }: { tiered: boolean }) {
           {!tiered && <p className="text-slate-200">• As divisões começam em {WEEKLY_TIERS_START.toLocaleDateString("pt-BR", { timeZone: "UTC" })}. A tabela da semana anterior define onde cada um começa.</p>}
           <p>• Você só enfrenta treinadores da sua divisão, e cada divisão tem seu campeão</p>
           <p>• Toda semana os 2 primeiros sobem e os 2 últimos descem</p>
-          <p>• Se alguém sai, a vaga fica com o próximo melhor da divisão de baixo</p>
-          <p>• Quem falta uma semana volta uma divisão abaixo, se houver vaga</p>
+          <p>• Se alguém desliga a participação, mais um sobe: o melhor colocado da divisão de baixo que ainda não subiu</p>
+          <p>• Quem fica uma semana sem jogar desce uma divisão</p>
         </div>
       </div>
 

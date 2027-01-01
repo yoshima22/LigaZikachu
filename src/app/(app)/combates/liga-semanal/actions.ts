@@ -23,6 +23,8 @@ import { rollWeeklyLeagueBox, WEEKLY_BOX_KIND } from "@/lib/weekly-league-prizes
 import { isStandbyActive } from "@/lib/account-standby";
 import { getActiveWeeklyLeagueSabotage } from "@/lib/raid-event";
 import { publishLeagueTicker } from "@/lib/league-ticker";
+import { narrateChampions, narrateFight, narrateFightDay } from "@/lib/weekly-league-narration";
+import { readFight } from "@/lib/weekly-league-report";
 import { getWeeklyTeamEditWindow, WEEKLY_TEAM_LOCK_MESSAGE } from "./team-edit-window";
 import { isMegaEvolvedMascot, type MegaCandidate } from "@/lib/battle-divisions";
 import { getBattleModeDivision } from "@/lib/battle-division-settings";
@@ -1470,23 +1472,32 @@ async function publishWeeklyRoundTicker(leagueId: string, battleDate: string, ba
     [...matches].sort((a, b) => survivorGap(a) - survivorGap(b))[0],
   ].filter((match, index, list) => list.findIndex((item) => item.id === match.id) === index);
 
+  // Replays são pesados: só os das lutas narradas.
+  const [replays, tiers] = await Promise.all([
+    prisma.weeklyMascotLeagueMatch.findMany({ where: { id: { in: highlighted.map((match) => match.id) } }, select: { id: true, resultJson: true, replayJson: true } }),
+    prisma.weeklyMascotLeagueParticipant.findMany({ where: { leagueId, playerId: { in: highlighted.map((match) => match.playerAId) } }, select: { playerId: true, tier: true } }),
+  ]);
   await Promise.all(highlighted.map(async (match, index) => {
-    const playerA = names.get(match.playerAId) ?? "Um treinador";
-    const playerB = match.playerBId ? names.get(match.playerBId) ?? "outro treinador" : "outro treinador";
-    const winner = match.winnerId ? names.get(match.winnerId) ?? "Um treinador" : null;
-    const loser = match.winnerId === match.playerAId ? playerB : playerA;
-    const winnerSurvivors = match.winnerId === match.playerAId
-      ? match.playerASurvivors
-      : match.playerBSurvivors;
-    const damage = totalDamage(match);
-    const message = match.isDraw
-      ? `${playerA} e ${playerB} empataram na Liga Semanal após um confronto de ${damage.toLocaleString("pt-BR")} de dano combinado!`
-      : index === 0
-        ? `${winner} derrotou ${loser} na Liga Semanal com ${winnerSurvivors} sobrevivente${winnerSurvivors === 1 ? "" : "s"}! O confronto somou ${damage.toLocaleString("pt-BR")} de dano.`
-        : `${winner} venceu ${loser} em um dos combates mais apertados da rodada ${battleSlot} da Liga Semanal!`;
+    const nameOf = (id: string | null) => (id && names.get(id)) || "Um treinador";
+    const winnerIsA = match.winnerId === match.playerAId;
+    const replay = replays.find((r) => r.id === match.id);
+    const fight = replay && readFight(replay);
+    const star = !fight || match.isDraw ? null : (winnerIsA ? fight.lineupA : fight.lineupB)
+      .map((m) => ({ name: m.name, damage: fight.stats.get(m.id)?.damage ?? 0, kos: fight.stats.get(m.id)?.kos ?? 0 }))
+      .sort((a, b) => b.damage - a.damage)[0];
     await publishLeagueTicker({
       type: "WEEKLY_LEAGUE_BATTLE",
-      message,
+      message: narrateFight({
+        id: match.id,
+        slot: battleSlot,
+        winner: match.isDraw ? null : nameOf(match.winnerId),
+        loser: nameOf(match.isDraw || winnerIsA ? match.playerBId : match.playerAId),
+        other: nameOf(match.playerAId),
+        winnerSurvivors: winnerIsA ? match.playerASurvivors : match.playerBSurvivors,
+        damage: totalDamage(match),
+        league: weeklyTier(tiers.find((p) => p.playerId === match.playerAId)?.tier)?.name ?? "Liga Semanal",
+        star,
+      }),
       href: "/combates/liga-semanal",
       eventKey: `weekly-league:${match.id}:${index === 0 ? "damage-highlight" : "close-highlight"}`,
       priority: 2,
@@ -1930,9 +1941,7 @@ export async function finalizeLeagueAction(leagueId: string, automationSecret?: 
     const nameOf = (p: { playerId: string }) => names.get(p.playerId) ?? "Um jogador";
     await publishLeagueTicker({
       type: "WEEKLY_LEAGUE_CHAMPION",
-      message: champions[0].tier
-        ? `Campeões da semana: ${champions.map((p) => `${nameOf(p)} (${weeklyTier(p.tier)?.name})`).join(", ")}. Parabéns!`
-        : `${nameOf(champions[0])} foi campeão da Liga Semanal. Parabéns!`,
+      message: narrateChampions(champions.map((p) => ({ name: nameOf(p), league: weeklyTier(p.tier)?.name ?? null })), leagueId),
       href: "/combates/liga-semanal",
       eventKey: `weekly-league-champion:${leagueId}`,
       priority: 10,
@@ -2153,10 +2162,9 @@ export async function runWeeklyLeagueAutomation(automationSecret: string, nowIso
   }
 
   if (dueSlots.length > 0) {
-    const battleDateLabel = battleDate.split("-").reverse().join("/");
     await publishLeagueTicker({
       type: "WEEKLY_LEAGUE_FIGHT_DAY",
-      message: `Dia de luta na Liga Semanal! O Professor Enguiça está acompanhando os confrontos de ${battleDateLabel} e trará os destaques das rodadas.`,
+      message: narrateFightDay(battleDate.slice(5).split("-").reverse().join("/"), (league.modifierJson as { name?: string } | null)?.name, `${league.id}:${battleDate}`),
       href: "/combates/liga-semanal",
       eventKey: `weekly-league:fight-day:${league.id}:${battleDate}`,
       priority: 1,
