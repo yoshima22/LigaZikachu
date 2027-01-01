@@ -3,8 +3,9 @@ import { getChampionHighlights, getWeeklyHighlights } from "@/lib/weekly-league-
 import { prisma } from "@/lib/prisma";
 import { weeklyLeagueKey } from "@/lib/weekly-league-key";
 import { WEEKLY_MODIFIERS } from "./constants";
-import { findAutoEnrollPlayers, isAutoEnrollOff } from "./enrollment";
+import { enrollWeeklyPlayers, findAutoEnrollPlayers, isAutoEnrollOff, planWeeklyTiers, WEEKLY_STANDINGS_ORDER } from "./enrollment";
 import { getActiveWeeklyLeagueSabotage, getOrderStepUnlockState } from "@/lib/raid-event";
+import { WEEKLY_TIERS_START, withTierRank } from "@/lib/weekly-league-tiers";
 import { getWeeklyTeamEditWindow } from "./team-edit-window";
 
 function formatPlayerLabel(p: { displayName: string; ptcglNick?: string | null; user?: { email?: string | null } | null }): string {
@@ -12,6 +13,36 @@ function formatPlayerLabel(p: { displayName: string; ptcglNick?: string | null; 
   if (p.ptcglNick) return `${base} (${p.ptcglNick})`;
   if (p.user?.email) return `${base} (${p.user.email.split("@")[0]})`;
   return base;
+}
+
+/**
+ * Divisão que o jogador deve ver anunciada. Com a liga encerrada, vale a da próxima
+ * semana (junto com a lista de todos); com a liga aberta, a da semana atual.
+ */
+async function getTierNews(league: { id: string; status: string; weekStart: Date }, playerId: string) {
+  const ended = league.status === "FINISHED";
+  const weekStart = ended ? new Date(league.weekStart.getTime() + 7 * 86_400_000) : league.weekStart;
+  if (weekStart < WEEKLY_TIERS_START) return { tierNotice: null, nextTiers: [] };
+  let tiers: Map<string, string | null>;
+  let from: string | null;
+  if (ended) {
+    const ids = (await findAutoEnrollPlayers(prisma)).map((p) => p.id);
+    tiers = await planWeeklyTiers(prisma, weekStart, ids);
+    from = (await prisma.weeklyMascotLeagueParticipant.findUnique({ where: { leagueId_playerId: { leagueId: league.id, playerId } }, select: { tier: true } }))?.tier ?? null;
+  } else {
+    tiers = new Map((await prisma.weeklyMascotLeagueParticipant.findMany({ where: { leagueId: league.id }, select: { playerId: true, tier: true } })).map((p) => [p.playerId, p.tier]));
+    from = (await prisma.weeklyMascotLeagueParticipant.findFirst({
+      where: { playerId, league: { weekStart: { lt: league.weekStart }, status: "FINISHED" } },
+      orderBy: { league: { weekStart: "desc" } },
+      select: { tier: true },
+    }))?.tier ?? null;
+  }
+  const tier = tiers.get(playerId) ?? null;
+  const names = ended ? new Map((await prisma.player.findMany({ where: { id: { in: [...tiers.keys()] } }, select: { id: true, displayName: true, ptcglNick: true } })).map((p) => [p.id, formatPlayerLabel(p)])) : new Map<string, string>();
+  return {
+    tierNotice: tier ? { tier, from, weekStart: weekStart.toISOString().slice(0, 10), players: [...tiers.values()].filter((t) => t === tier).length } : null,
+    nextTiers: ended ? [...tiers].map(([id, t]) => ({ playerId: id, tier: t, playerName: names.get(id) ?? "Jogador" })) : [],
+  };
 }
 
 async function ensureCurrentLeague() {
@@ -35,7 +66,7 @@ async function ensureCurrentLeague() {
     return await prisma.$transaction(async (tx) => {
       const league = await tx.weeklyMascotLeague.create({ data: { weekKey, weekStart: monday, weekEnd: friday, status: "ACTIVE", modifierJson: { ...modifier, dailyDate: battleDate, dailyHistory: [modifier.id] } } });
       const players = await findAutoEnrollPlayers(tx, now);
-      if (players.length) await tx.weeklyMascotLeagueParticipant.createMany({ data: players.map((player) => ({ leagueId: league.id, playerId: player.id })), skipDuplicates: true });
+      await enrollWeeklyPlayers(tx, league, players.map((player) => player.id));
       return league;
     });
   } catch {
@@ -72,6 +103,8 @@ export async function getLeaguePageData(playerId: string, displayName: string, a
     topDefender: { name: string; pokemonId: number; damageTaken: number } | null;
     topSupport: { name: string; pokemonId: number; heals: number } | null;
     runnersUp: { position: number; playerName: string; avatarUrl: string | null; points: number; wins: number; losses: number; playerId: string }[];
+    tier: string | null;
+    otherChampions: { playerId: string; playerName: string; avatarUrl: string | null; tier: string }[];
   } | null = null;
 
   // Load last finished league champion
@@ -88,7 +121,7 @@ export async function getLeaguePageData(playerId: string, displayName: string, a
       });
       const champParticipant = await (prisma as any).weeklyMascotLeagueParticipant.findFirst({
         where: { leagueId: (await (prisma as any).weeklyMascotLeague.findFirst({ where: { weekKey: lastFinished.weekKey } }))?.id, playerId: lastFinished.championPlayerId },
-        select: { points: true, wins: true, losses: true },
+        select: { tier: true, points: true, wins: true, losses: true },
       });
       if (champ) {
         let topAttacker: { name: string; pokemonId: number; damageDealt: number } | null = null;
@@ -103,6 +136,8 @@ export async function getLeaguePageData(playerId: string, displayName: string, a
         } catch {}
 
         // 2º e 3º colocados (pódio) da mesma liga finalizada
+        // Campeões das outras divisões na mesma semana
+        let otherChampions: { playerId: string; playerName: string; avatarUrl: string | null; tier: string }[] = [];
         let runnersUp: { position: number; playerName: string; avatarUrl: string | null; points: number; wins: number; losses: number; playerId: string }[] = [];
         try {
           const standingsLeague = await (prisma as any).weeklyMascotLeague.findFirst({
@@ -112,7 +147,7 @@ export async function getLeaguePageData(playerId: string, displayName: string, a
           if (standingsLeague) {
             const parts = await (prisma as any).weeklyMascotLeagueParticipant.findMany({
               where: { leagueId: standingsLeague.id },
-              select: { playerId: true, points: true, wins: true, losses: true, finalRank: true, damageDealt: true, survivorsScore: true, damageTaken: true },
+              select: { playerId: true, tier: true, points: true, wins: true, losses: true, finalRank: true, damageDealt: true, survivorsScore: true, damageTaken: true },
               // finalRank é a classificação oficial gravada na finalização — usar como
               // fonte da verdade (mesma ordem do campeão). As métricas ficam como
               // desempate para ligas antigas sem finalRank.
@@ -135,8 +170,13 @@ export async function getLeaguePageData(playerId: string, displayName: string, a
                 .filter((p) => p.active && p.user.status === "ACTIVE" && !["ADMIN", "SUPER_ADMIN"].includes(p.user.role))
                 .map((p) => [p.id, p] as const),
             );
-            runnersUp = (parts as Array<{ playerId: string; points: number; wins: number; losses: number }>)
-              .filter((p) => validMap.has(p.playerId) && p.playerId !== lastFinished.championPlayerId)
+            const champTier = champParticipant?.tier ?? null;
+            otherChampions = (parts as Array<{ playerId: string; tier: string | null; finalRank: number | null }>)
+              .filter((p) => p.tier && p.tier !== champTier && p.finalRank === 1 && validMap.has(p.playerId))
+              .map((p) => ({ playerId: p.playerId, playerName: formatPlayerLabel({ displayName: validMap.get(p.playerId)!.displayName, ptcglNick: validMap.get(p.playerId)!.ptcglNick }), avatarUrl: validMap.get(p.playerId)!.avatarUrl ?? null, tier: p.tier! }))
+              .sort((a, b) => a.tier.localeCompare(b.tier));
+            runnersUp = (parts as Array<{ playerId: string; tier: string | null; points: number; wins: number; losses: number }>)
+              .filter((p) => (p.tier ?? null) === champTier && validMap.has(p.playerId) && p.playerId !== lastFinished.championPlayerId)
               .slice(0, 2)
               .map((p, i) => {
                 const pl = validMap.get(p.playerId)!;
@@ -165,6 +205,8 @@ export async function getLeaguePageData(playerId: string, displayName: string, a
           topDefender,
           topSupport,
           runnersUp,
+          tier: champParticipant?.tier ?? null,
+          otherChampions,
         };
       }
     }
@@ -182,14 +224,8 @@ export async function getLeaguePageData(playerId: string, displayName: string, a
     try {
       participants = await (prisma as any).weeklyMascotLeagueParticipant.findMany({
         where: { leagueId: (currentLeague as any).id },
-        select: { id: true, playerId: true, points: true, wins: true, losses: true, draws: true, woLosses: true, byes: true, survivorsScore: true, damageDealt: true, damageTaken: true, finalRank: true, rewardGranted: true },
-        orderBy: [
-          { points: "desc" },
-          { wins: "desc" },
-          { damageDealt: "desc" },
-          { survivorsScore: "desc" },
-          { damageTaken: "asc" },
-        ],
+        select: { id: true, playerId: true, tier: true, points: true, wins: true, losses: true, draws: true, woLosses: true, byes: true, survivorsScore: true, damageDealt: true, damageTaken: true, finalRank: true, rewardGranted: true },
+        orderBy: WEEKLY_STANDINGS_ORDER,
       });
       const playerIds = (participants as Array<{ playerId: string }>).map((entry) => entry.playerId);
       const players = await prisma.player.findMany({
@@ -198,12 +234,12 @@ export async function getLeaguePageData(playerId: string, displayName: string, a
       });
       const validPlayerIds = new Set(players.filter(p => p.active && p.user.status === "ACTIVE" && !["ADMIN", "SUPER_ADMIN"].includes(p.user.role)).map(p => p.id));
       const nameById = new Map(players.map((entry) => [entry.id, formatPlayerLabel(entry)]));
-      participants = (participants as Array<Record<string, unknown> & { playerId: string }>)
+      participants = withTierRank((participants as Array<Record<string, unknown> & { playerId: string; tier: string | null }>)
         .filter((entry) => validPlayerIds.has(entry.playerId))
         .map((entry) => ({
           ...entry,
           playerName: nameById.get(entry.playerId) ?? "Jogador",
-        }));
+        })));
     } catch { /* table may not exist yet */ }
 
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
@@ -398,5 +434,6 @@ export async function getLeaguePageData(playerId: string, displayName: string, a
     autoEnroll,
     casualMode,
     revealedMatchIds,
+    ...(currentLeague ? await getTierNews(currentLeague as any, playerId).catch(() => null) : null),
   };
 }

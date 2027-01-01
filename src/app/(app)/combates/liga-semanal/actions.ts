@@ -8,17 +8,18 @@ import { bumpRecap, leagueEffectCounts, type RecapDelta } from "@/lib/player-rec
 import { getAppSession, getSessionPlayer } from "@/lib/session";
 import { isAdmin } from "@/lib/auth/permissions";
 import { WEEKLY_MODIFIERS, LEAGUE_ITEMS, MIN_WEEKLY_LEAGUE_MASCOTS } from "./constants";
-import { activeWeeklyPlayerWhere, findAutoEnrollPlayers, findEligibleWeeklyPlayers, isAutoEnrollOff, setAutoEnrollInNotes } from "./enrollment";
+import { activeWeeklyPlayerWhere, enrollWeeklyPlayers, findAutoEnrollPlayers, findEligibleWeeklyPlayers, isAutoEnrollOff, setAutoEnrollInNotes, WEEKLY_STANDINGS_ORDER } from "./enrollment";
 import { toLeagueMascot, runLeagueCombat } from "@/lib/league-combat";
 import { recordLeagueBattleProgress } from "@/lib/training-journeys";
-import { swissPairSlot } from "@/lib/league-pairing";
+import { pairWithinTiers, tierZone, weeklyTier, withTierRank } from "@/lib/weekly-league-tiers";
 import { getCombatRoleLabel, defaultCombatRoleFor, normalizeCombatRole } from "@/lib/combat-roles";
 import { canSelectTrainingStance } from "@/lib/training-journey-state";
 import { getPokemonName } from "@/lib/mascot-data";
 import type { WeeklyModifier } from "./constants";
-import { EggType, GiftType, Role, UserStatus, ZikaCoinTxType, type Prisma } from "@prisma/client";
+import { GiftType, Role, UserStatus, ZikaCoinTxType, type Prisma } from "@prisma/client";
 import { settleWeeklyLeagueBets } from "@/lib/zikabet-settle";
 import { creditCoins } from "@/lib/zikacoins";
+import { rollWeeklyLeagueBox, WEEKLY_BOX_KIND } from "@/lib/weekly-league-prizes";
 import { isStandbyActive } from "@/lib/account-standby";
 import { getActiveWeeklyLeagueSabotage } from "@/lib/raid-event";
 import { publishLeagueTicker } from "@/lib/league-ticker";
@@ -180,16 +181,7 @@ export async function createLeagueAction() {
 
       const allPlayers = await findAutoEnrollPlayers(tx);
 
-      for (const p of allPlayers) {
-        await tx.weeklyMascotLeagueParticipant.create({
-          data: {
-            id: createId(),
-            leagueId: league.id,
-            playerId: p.id,
-            updatedAt: new Date(),
-          },
-        });
-      }
+      await enrollWeeklyPlayers(tx, league, allPlayers.map((p) => p.id));
     });
 
     revalidateTag("weekly-league-highlights");
@@ -226,7 +218,7 @@ export async function startWeeklyLeagueNowAction() {
         league = await tx.weeklyMascotLeague.update({ where: { id: league.id }, data: { status: "ACTIVE", modifierJson: stored.dailyDate === battleDate ? undefined : { ...modifier, dailyDate: battleDate, dailyHistory: [...(Array.isArray(stored.dailyHistory) ? stored.dailyHistory : []), modifier.id].slice(-5) }, updatedAt: new Date() } });
       }
       const activePlayers = await findAutoEnrollPlayers(tx);
-      if (activePlayers.length) await tx.weeklyMascotLeagueParticipant.createMany({ data: activePlayers.map((player) => ({ id: createId(), leagueId: league!.id, playerId: player.id, updatedAt: new Date() })), skipDuplicates: true });
+      await enrollWeeklyPlayers(tx, league, activePlayers.map((player) => player.id));
       return { leagueId: league.id, participants: activePlayers.length, modifier: modifier.name };
     });
     revalidateTag("weekly-league-highlights");
@@ -428,9 +420,7 @@ export async function joinLeagueAction(leagueId: string) {
     return { error: `É preciso ter ao menos ${MIN_WEEKLY_LEAGUE_MASCOTS} mascotes para disputar a Liga Semanal (você tem ${mascotCount}).` };
   }
 
-  await prisma.weeklyMascotLeagueParticipant.create({
-    data: { id: createId(), leagueId, playerId: player.id, updatedAt: new Date() },
-  });
+  await prisma.$transaction((tx) => enrollWeeklyPlayers(tx, league, [player.id]));
 
   revalidateTag("weekly-league-highlights");
     revalidatePath(PATH);
@@ -558,7 +548,7 @@ export async function generateDailyMatchupsAction(leagueId: string, forceRegener
     let created = 0;
 
     for (const battleSlot of [1, 2, 3]) {
-      const pairings = swissPairSlot(participants, faced, todayPaired, byeCount, `${leagueId}:${today}:${battleSlot}`);
+      const pairings = pairWithinTiers(participants, faced, todayPaired, byeCount, `${leagueId}:${today}:${battleSlot}`);
 
       for (const pair of pairings) {
         if (pair.bId) {
@@ -576,7 +566,7 @@ export async function generateDailyMatchupsAction(leagueId: string, forceRegener
               resultJson: { oddsA, oddsB },
             },
           });
-          // faced/todayPaired já são atualizados por swissPairSlot.
+          // faced/todayPaired já são atualizados por pairWithinTiers.
           created++;
         } else {
           await prisma.weeklyMascotLeagueMatch.create({
@@ -1823,6 +1813,8 @@ export async function selectBattleItemsAction(leagueId: string, battleSlot: numb
   if (itemTypes.some((type) => !LEAGUE_ITEMS.some((item) => item.type === type))) return { error: "Item invalido" };
 
   const battleDate = getTodayBrt();
+  const played = await prisma.weeklyMascotLeagueMatch.findFirst({ where: { leagueId, battleDate, battleSlot, status: { in: ["RESOLVED", "WO", "BYE"] }, OR: [{ playerAId: player.id }, { playerBId: player.id }] }, select: { id: true } });
+  if (played) return { error: "Esse combate já terminou. Equipe os itens no próximo." };
   try {
     await prisma.$transaction(async (tx) => {
       const existing = await tx.weeklyMascotLeagueBattleItem.findMany({ where: { leagueId, playerId: player.id, battleDate, battleSlot, consumedAt: null } });
@@ -1848,46 +1840,21 @@ export async function selectBattleItemsAction(leagueId: string, battleSlot: numb
   }
 }
 
-const WEEKLY_BOX_POOL = [
-  { kind: "EGG", eggType: EggType.RARE, label: "Ovo Raro", weight: 34 },
-  { kind: "EGG", eggType: EggType.EVENT, label: "Ovo de Evento", weight: 24 },
-  { kind: "ITEM", itemType: "MASCOT_BUFF_LUCK", label: "Amuleto da Sorte", weight: 20 },
-  { kind: "ITEM", itemType: "MASCOT_BUFF_EXP", label: "Vitamina Chocante", weight: 16 },
-  { kind: "EGG", eggType: EggType.SPECIAL, label: "Ovo Especial", weight: 6 },
-] as const;
-
-function drawWeeklyBoxReward() {
-  const roll = Math.random() * 100;
-  let cursor = 0;
-  return WEEKLY_BOX_POOL.find((reward) => (cursor += reward.weight) > roll) ?? WEEKLY_BOX_POOL[0];
-}
-
-function weeklyCoinsForRank(rank: number) {
-  if (rank === 4) return 700;
-  if (rank === 5) return 600;
-  if (rank === 6) return 500;
-  if (rank <= 10) return 400;
-  if (rank <= 15) return 300;
-  return 200;
-}
-
 export async function finalizeLeagueAction(leagueId: string, automationSecret?: string) {
   const session = await getAppSession();
   const automated = Boolean(process.env.CRON_SECRET && automationSecret === process.env.CRON_SECRET);
   if (!automated && (!session?.user || !isAdmin(session.user.role))) return { error: "Acesso restrito" };
 
   try {
-    const participants = await prisma.weeklyMascotLeagueParticipant.findMany({
+    const participants = withTierRank(await prisma.weeklyMascotLeagueParticipant.findMany({
       where: { leagueId },
-      orderBy: [
-        { points: "desc" },
-        { wins: "desc" },
-        { damageDealt: "desc" },
-        { survivorsScore: "desc" },
-        { damageTaken: "asc" },
-      ],
-    });
+      orderBy: WEEKLY_STANDINGS_ORDER,
+    }));
     if (!participants.length) return { error: "Liga sem participantes." };
+    const champions = participants.filter((p) => p.rank === 1); // um por divisão, da A para a C
+    const tierCounts = new Map<string | null, number>();
+    for (const p of participants) tierCounts.set(p.tier, (tierCounts.get(p.tier) ?? 0) + 1);
+    const lastTier = participants.at(-1)!.tier;
 
     // Faltosos: jogadores cujas partidas foram TODAS por W/O. Não recebem
     // recompensa e têm o modo casual ativado (podem desligar depois).
@@ -1919,7 +1886,9 @@ export async function finalizeLeagueAction(leagueId: string, automationSecret?: 
         const matchesPlayed = participant.wins + participant.losses + participant.draws + participant.woLosses + participant.byes;
         if (matchesPlayed === 0) continue;
 
-        const rank = index + 1;
+        const { rank, tier } = participant;
+        const leagueName = weeklyTier(tier)?.name ?? "Liga Semanal";
+        const zone = tierZone(tier, rank, tierCounts.get(tier)!, tier !== lastTier);
         if (noShow.has(participant.playerId)) {
           // Sem recompensa; ativa o modo casual (o jogador pode reativar/desligar depois).
           const ranked = await tx.weeklyMascotLeagueParticipant.updateMany({ where: { id: participant.id, rewardGranted: false, finalRank: null }, data: { finalRank: rank } });
@@ -1933,40 +1902,19 @@ export async function finalizeLeagueAction(leagueId: string, automationSecret?: 
         });
         if (claimed.count === 0) continue;
         if (participant.finalRank == null) recapBumps.push({ playerId: participant.playerId, delta: recapOf(participant) });
-        const boxItems = rank === 1 ? 3 : rank === 2 ? 2 : rank === 3 ? 1 : 0;
         await tx.playerGift.create({
           data: {
             playerId: participant.playerId,
             type: GiftType.CUSTOM,
-            title: "Liga Semanal: Ovo de Evento",
-            description: `Premio de participacao valida - ${rank}o lugar.`,
-            payload: { rewardKind: "MASCOT_EGG", eggType: EggType.EVENT, origin: `liga-semanal:${leagueId}` },
+            title: `Caixa da ${leagueName}: ${rank}º lugar`,
+            description: [
+              rank === 1 ? "Você foi o campeão da semana. Parabéns!" : `Você terminou a semana em ${rank}º lugar. Obrigado por competir!`,
+              zone === "up" && "Você sobe de divisão na próxima semana.",
+              zone === "down" && "Você desce de divisão na próxima semana.",
+            ].filter(Boolean).join(" "),
+            payload: { rewardKind: WEEKLY_BOX_KIND, leagueId, rank, leagueTier: tier, rewards: rollWeeklyLeagueBox(rank, tier) },
           },
         });
-
-        for (let boxIndex = 0; boxIndex < boxItems; boxIndex++) {
-          const reward = drawWeeklyBoxReward();
-          await tx.playerGift.create({
-            data: {
-              playerId: participant.playerId,
-              type: GiftType.CUSTOM,
-              title: `Caixa Surpresa: ${reward.label}`,
-              description: `Conteudo da caixa do ${rank}o lugar da Liga Semanal.`,
-              payload: reward.kind === "EGG"
-                ? { rewardKind: "MASCOT_EGG", eggType: reward.eggType, origin: `liga-semanal-caixa:${leagueId}` }
-                : { rewardKind: "MASCOT_BUFF", buffType: reward.itemType, quantity: 1 },
-            },
-          });
-        }
-
-        if (rank > 3) {
-          const coins = weeklyCoinsForRank(rank);
-          const wallet = await tx.zikaCoinWallet.upsert({ where: { playerId: participant.playerId }, create: { playerId: participant.playerId }, update: {} });
-          await tx.zikaCoinTransaction.create({
-            data: { walletId: wallet.id, type: ZikaCoinTxType.PARTICIPATION_REWARD, amount: coins, balanceBefore: wallet.balance, balanceAfter: wallet.balance + coins, description: `Liga Semanal - ${rank}o lugar` },
-          });
-          await tx.zikaCoinWallet.update({ where: { id: wallet.id }, data: { balance: { increment: coins }, totalEarned: { increment: coins } } });
-        }
 
         granted++;
       }
@@ -1975,13 +1923,16 @@ export async function finalizeLeagueAction(leagueId: string, automationSecret?: 
 
     for (const bump of recapBumps) await bumpRecap(bump.playerId, bump.delta);
 
-    const champion = await prisma.player.findUnique({
-      where: { id: participants[0].playerId },
-      select: { displayName: true },
-    }).catch(() => null);
+    const names = new Map((await prisma.player.findMany({
+      where: { id: { in: champions.map((p) => p.playerId) } },
+      select: { id: true, displayName: true },
+    }).catch(() => [])).map((p) => [p.id, p.displayName]));
+    const nameOf = (p: { playerId: string }) => names.get(p.playerId) ?? "Um jogador";
     await publishLeagueTicker({
       type: "WEEKLY_LEAGUE_CHAMPION",
-      message: `${champion?.displayName ?? "Um jogador"} foi campeão da Liga Semanal. Parabéns!`,
+      message: champions[0].tier
+        ? `Campeões da semana: ${champions.map((p) => `${nameOf(p)} (${weeklyTier(p.tier)?.name})`).join(", ")}. Parabéns!`
+        : `${nameOf(champions[0])} foi campeão da Liga Semanal. Parabéns!`,
       href: "/combates/liga-semanal",
       eventKey: `weekly-league-champion:${leagueId}`,
       priority: 10,
@@ -2034,7 +1985,7 @@ export async function runWeeklyLeagueAutomation(automationSecret: string, nowIso
     league = await prisma.$transaction(async (tx) => {
       const created = await tx.weeklyMascotLeague.create({ data: { id: createId(), weekKey, weekStart, weekEnd, status: "REGISTRATION", updatedAt: now } });
       const players = await findAutoEnrollPlayers(tx, now);
-      if (players.length) await tx.weeklyMascotLeagueParticipant.createMany({ data: players.map((player) => ({ id: createId(), leagueId: created.id, playerId: player.id, updatedAt: now })), skipDuplicates: true });
+      await enrollWeeklyPlayers(tx, created, players.map((player) => player.id));
       return created;
     });
   }
@@ -2075,7 +2026,7 @@ export async function runWeeklyLeagueAutomation(automationSecret: string, nowIso
         const roundBase = await prisma.weeklyMascotLeagueMatch.count({ where: { leagueId: league.id } });
 
         for (const battleSlot of [1, 2, 3]) {
-          const pairings = swissPairSlot(participants, faced, todayPaired, byeCount, `${league.id}:${battleDate}:${battleSlot}`);
+          const pairings = pairWithinTiers(participants, faced, todayPaired, byeCount, `${league.id}:${battleDate}:${battleSlot}`);
           for (const pair of pairings) {
             if (pair.bId) {
               const pA = participants.find(p => p.playerId === pair.aId)!;
@@ -2084,7 +2035,7 @@ export async function runWeeklyLeagueAutomation(automationSecret: string, nowIso
               await prisma.weeklyMascotLeagueMatch.create({
                 data: { id: createId(), leagueId: league.id, roundNumber: roundBase + battleSlot, battleDate, battleSlot, scheduledAt: now, playerAId: pair.aId, playerBId: pair.bId, status: "SCHEDULED", resultJson: { oddsA, oddsB } },
               });
-              // faced/todayPaired já são atualizados por swissPairSlot.
+              // faced/todayPaired já são atualizados por pairWithinTiers.
             } else {
               await prisma.weeklyMascotLeagueMatch.create({
                 data: { id: createId(), leagueId: league.id, roundNumber: roundBase + battleSlot, battleDate, battleSlot, scheduledAt: now, playerAId: pair.aId, status: "BYE", resolvedAt: now },

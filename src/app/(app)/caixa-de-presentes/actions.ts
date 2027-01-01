@@ -14,9 +14,10 @@ import { recordPlayerActivity } from "@/lib/player-activity";
 import { PAID_PASS_GRACE_DAYS } from "@/lib/pass-store-activation";
 import { getJohtoPrize, isJohtoBoxTier, isJohtoPlacement, rollJohtoBox, type JohtoReward } from "@/lib/johto-reward-boxes";
 import { grantJohtoRewards } from "@/lib/johto-reward-grant";
+import { WEEKLY_BOX_KIND } from "@/lib/weekly-league-prizes";
 
-// Caixas/prêmios de Johto abrem um a um com animação: ficam fora do "Receber todos".
-const NOT_JOHTO_GIFT = Prisma.sql`COALESCE(payload->>'rewardKind', '') NOT LIKE 'JOHTO%'`;
+// Caixas de Johto e da Liga Semanal abrem uma a uma com animação: ficam fora do "Receber todos".
+const NOT_ANIMATED_GIFT = Prisma.sql`COALESCE(payload->>'rewardKind', '') NOT LIKE 'JOHTO%' AND COALESCE(payload->>'rewardKind', '') <> ${WEEKLY_BOX_KIND}`;
 
 const claimGiftSchema = z.object({
   giftId: z.string().min(1),
@@ -93,6 +94,14 @@ async function applyGiftReward(
     await grantJohtoRewards(tx, playerId, rewards, gift.title);
     // Guarda o resultado sorteado no próprio presente (histórico/auditoria).
     await tx.playerGift.update({ where: { id: gift.id }, data: { payload: { ...payload, granted: rewards } as Prisma.InputJsonValue } });
+    return { rewards };
+  }
+
+  if (rewardKind === WEEKLY_BOX_KIND) {
+    // Conteúdo sorteado e gravado no encerramento da liga; nada vem do cliente.
+    const rewards = payload.rewards as JohtoReward[] | undefined;
+    if (!Array.isArray(rewards) || !rewards.length) throw new Error("Caixa da Liga Semanal inválida. O presente foi mantido na caixa.");
+    await grantJohtoRewards(tx, playerId, rewards, gift.title);
     return { rewards };
   }
 
@@ -412,7 +421,7 @@ function revalidateGiftTargets(userId?: string, playerId?: string) {
 async function countBulkClaimableGifts(playerId: string) {
   const [row] = await prisma.$queryRaw<{ n: number }[]>`
     SELECT COUNT(*)::int AS n FROM public.player_gifts
-    WHERE "playerId" = ${playerId} AND status = 'UNCLAIMED' AND ${NOT_JOHTO_GIFT}
+    WHERE "playerId" = ${playerId} AND status = 'UNCLAIMED' AND ${NOT_ANIMATED_GIFT}
   `;
   return row?.n ?? 0;
 }
@@ -506,7 +515,7 @@ export async function claimAllGifts(input: z.infer<typeof claimAllGiftsSchema>) 
 
     const gifts = await prisma.$queryRaw<{ id: string }[]>`
       SELECT id FROM public.player_gifts
-      WHERE "playerId" = ${player.id} AND status = 'UNCLAIMED' AND ${NOT_JOHTO_GIFT}
+      WHERE "playerId" = ${player.id} AND status = 'UNCLAIMED' AND ${NOT_ANIMATED_GIFT}
       ORDER BY "createdAt" ASC
       LIMIT ${GIFT_CLAIM_BATCH_SIZE}
     `;
@@ -532,7 +541,7 @@ export async function claimAllGifts(input: z.infer<typeof claimAllGiftsSchema>) 
           const [current] = await tx.$queryRaw<ClaimableGift[]>`
             UPDATE public.player_gifts
             SET status = 'CLAIMED', "claimedAt" = ${now}
-            WHERE id = ${gift.id} AND "playerId" = ${player.id} AND status = 'UNCLAIMED' AND ${NOT_JOHTO_GIFT}
+            WHERE id = ${gift.id} AND "playerId" = ${player.id} AND status = 'UNCLAIMED' AND ${NOT_ANIMATED_GIFT}
             RETURNING id, type::text AS type, title, payload
           `;
           if (!current) return false;

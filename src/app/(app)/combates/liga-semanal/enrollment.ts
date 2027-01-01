@@ -1,6 +1,7 @@
 // Quem entra na Liga Semanal. "Elegível" vale para continuar na liga; a inscrição automática ainda respeita a preferência do jogador.
 import { Role, UserStatus, type Prisma } from "@prisma/client";
 import { isStandbyActive } from "@/lib/account-standby";
+import { assignTiers, WEEKLY_TIERS_START } from "@/lib/weekly-league-tiers";
 import { MIN_WEEKLY_LEAGUE_MASCOTS } from "./constants";
 
 // ponytail: marcador em Player.notes (como o standby) para não exigir migration; vira coluna se surgirem mais preferências.
@@ -32,4 +33,53 @@ export async function findEligibleWeeklyPlayers(client: Pick<Prisma.TransactionC
 
 export async function findAutoEnrollPlayers(client: Pick<Prisma.TransactionClient, "player">, now = new Date()) {
   return (await findEligibleWeeklyPlayers(client, now)).filter((player) => !isAutoEnrollOff(player.notes)).map((player) => ({ id: player.id }));
+}
+
+/** Ordem oficial da tabela: divisão, pontos e desempates. */
+export const WEEKLY_STANDINGS_ORDER = [
+  { tier: "asc" },
+  { points: "desc" },
+  { wins: "desc" },
+  { damageDealt: "desc" },
+  { survivorsScore: "desc" },
+  { damageTaken: "asc" },
+] satisfies Prisma.WeeklyMascotLeagueParticipantOrderByWithRelationInput[];
+
+/** Divisão de cada jogador na liga que começa em `weekStart`, pelo resultado da última liga encerrada. */
+export async function planWeeklyTiers(client: Pick<Prisma.TransactionClient, "weeklyMascotLeague" | "weeklyMascotLeagueParticipant">, weekStart: Date, playerIds: string[]) {
+  const previousLeague = await client.weeklyMascotLeague.findFirst({
+    where: { status: "FINISHED", weekStart: { lt: weekStart } },
+    orderBy: { weekStart: "desc" },
+    select: { participants: { orderBy: WEEKLY_STANDINGS_ORDER, select: { playerId: true, tier: true } } },
+  });
+  const previous = previousLeague?.participants ?? [];
+  const played = new Set(previous.map((p) => p.playerId));
+  const history = await client.weeklyMascotLeagueParticipant.findMany({
+    where: { playerId: { in: playerIds.filter((id) => !played.has(id)) }, tier: { not: null }, league: { weekStart: { lt: weekStart } } },
+    orderBy: { league: { weekStart: "asc" } },
+    select: { playerId: true, tier: true },
+  });
+  return assignTiers(playerIds, previous, new Map(history.map((p) => [p.playerId, p.tier!])));
+}
+
+/**
+ * Inscreve jogadores na liga, já na divisão certa. Com a liga montada, quem chega
+ * depois entra na última divisão para não mexer nas outras.
+ */
+export async function enrollWeeklyPlayers(tx: Prisma.TransactionClient, league: { id: string; weekStart: Date }, playerIds: string[]) {
+  if (!playerIds.length) return;
+  const enrolled = await tx.weeklyMascotLeagueParticipant.findMany({ where: { leagueId: league.id }, select: { tier: true } });
+  let tierOf: (playerId: string) => string | null = () => null;
+  if (enrolled.length) {
+    const last = enrolled.map((p) => p.tier).sort().at(-1) ?? null;
+    tierOf = () => last;
+  } else if (league.weekStart >= WEEKLY_TIERS_START) {
+    const tiers = await planWeeklyTiers(tx, league.weekStart, playerIds);
+    tierOf = (playerId) => tiers.get(playerId) ?? null;
+  }
+  const now = new Date();
+  await tx.weeklyMascotLeagueParticipant.createMany({
+    data: playerIds.map((playerId) => ({ leagueId: league.id, playerId, tier: tierOf(playerId), updatedAt: now })),
+    skipDuplicates: true,
+  });
 }

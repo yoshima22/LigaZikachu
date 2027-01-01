@@ -9,7 +9,9 @@ import { StatusBadge, type BadgeVariant } from "@/components/ui/status-badge";
 import { prisma } from "@/lib/prisma";
 import { GiftClaimButton, ClaimAllGiftsButton } from "./_components/GiftClaimButton";
 import { JohtoPrizeSection, type JohtoGiftView } from "./_components/johto-prize-section";
+import { WeeklyBoxSection, type WeeklyBoxView } from "./_components/weekly-box-section";
 import { isJohtoBoxTier } from "@/lib/johto-reward-boxes";
+import { WEEKLY_BOX_KIND } from "@/lib/weekly-league-prizes";
 
 export const dynamic = "force-dynamic";
 
@@ -76,19 +78,21 @@ export default async function GiftBoxPage({ searchParams }: { searchParams: Prom
 
   const params = await searchParams;
   const pageSize = 24;
-  // Premiação de Johto tem seção própria (abertura com animação) e fica fora
+  // Johto e Liga Semanal têm seção própria (abertura com animação) e ficam fora
   // da lista comum e do "Receber todos".
-  const johtoGifts = await prisma.$queryRaw<{ id: string; title: string; description: string | null; tier: string | null }[]>`
-    SELECT id, title, description, payload->>'tier' AS tier FROM public.player_gifts
-    WHERE "playerId" = ${player.id} AND status = 'UNCLAIMED' AND payload->>'rewardKind' LIKE 'JOHTO%'
+  const animatedGifts = await prisma.$queryRaw<{ id: string; title: string; description: string | null; kind: string; tier: string | null; rank: number | null }[]>`
+    SELECT id, title, description, payload->>'rewardKind' AS kind, payload->>'tier' AS tier, (payload->>'rank')::int AS rank FROM public.player_gifts
+    WHERE "playerId" = ${player.id} AND status = 'UNCLAIMED' AND (payload->>'rewardKind' LIKE 'JOHTO%' OR payload->>'rewardKind' = ${WEEKLY_BOX_KIND})
     ORDER BY "createdAt" ASC, id ASC
   `;
-  const johtoIds = johtoGifts.map((gift) => gift.id);
-  const johtoView: JohtoGiftView[] = johtoGifts.map((gift) => ({
+  const animatedIds = animatedGifts.map((gift) => gift.id);
+  const weeklyView: WeeklyBoxView[] = animatedGifts.filter((gift) => gift.kind === WEEKLY_BOX_KIND)
+    .map((gift) => ({ id: gift.id, title: gift.title, message: gift.description ?? "", rank: gift.rank ?? 99 }));
+  const johtoView: JohtoGiftView[] = animatedGifts.filter((gift) => gift.kind !== WEEKLY_BOX_KIND).map((gift) => ({
     id: gift.id, title: gift.title, message: gift.description ?? "",
     tier: isJohtoBoxTier(gift.tier) ? gift.tier : null,
   }));
-  const unclaimedCount = await prisma.playerGift.count({ where: { playerId: player.id, status: GiftStatus.UNCLAIMED, id: { notIn: johtoIds } } });
+  const unclaimedCount = await prisma.playerGift.count({ where: { playerId: player.id, status: GiftStatus.UNCLAIMED, id: { notIn: animatedIds } } });
   const pages = Math.max(1, Math.ceil(unclaimedCount / pageSize));
   const requested = Number(params.page ?? 1);
   const page = Number.isSafeInteger(requested) ? Math.min(pages, Math.max(1, requested)) : 1;
@@ -96,7 +100,7 @@ export default async function GiftBoxPage({ searchParams }: { searchParams: Prom
     where: {
       playerId: player.id,
       status: GiftStatus.UNCLAIMED,
-      id: { notIn: johtoIds },
+      id: { notIn: animatedIds },
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: pageSize,
@@ -130,14 +134,15 @@ export default async function GiftBoxPage({ searchParams }: { searchParams: Prom
         )}
       </div>
 
-      {johtoView.length > 0 && <JohtoPrizeSection gifts={johtoView} />}
+      <WeeklyBoxSection gifts={weeklyView} />
+      <JohtoPrizeSection gifts={johtoView} />
 
       {pages > 1 && <nav className="flex items-center gap-4 text-sm" aria-label="Páginas de presentes">
         {page > 1 && <Link prefetch={false} href={`/caixa-de-presentes?page=${page - 1}`}>Anterior</Link>}
         <span>Página {page} de {pages} · {unclaimedCount} presentes</span>
         {page < pages && <Link prefetch={false} href={`/caixa-de-presentes?page=${page + 1}`}>Próxima</Link>}
       </nav>}
-      {gifts.length === 0 ? johtoView.length > 0 ? null : (
+      {gifts.length === 0 ? animatedGifts.length > 0 ? null : (
         <Card>
           <EmptyState message="Nenhum presente pendente. Presentes recebidos aparecem em suas areas correspondentes." icon={<Gift size={28} />} />
         </Card>

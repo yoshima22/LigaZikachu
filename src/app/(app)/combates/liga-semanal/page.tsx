@@ -39,7 +39,7 @@ export default async function LigaSemanalPage() {
   const pref = await prisma.player.findUnique({ where: { id: player.id }, select: { replayStyle: true } });
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 px-4 py-8">
+    <div className="mx-auto max-w-5xl space-y-6 px-0 py-4 sm:px-4 sm:py-8">
       {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
       <LeagueClient initialData={safeData as any} replayStyle={pref?.replayStyle === "modern" ? "modern" : "classic"} />
     </div>

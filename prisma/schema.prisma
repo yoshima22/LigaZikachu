@@ -3958,6 +3958,7 @@ model WeeklyMascotLeagueParticipant {
   id             String             @id @default(cuid())
   leagueId       String
   playerId       String
+  tier           String? // "A" | "B" | "C" (lib/weekly-league-tiers); nulo = semana sem divisões
   points         Int                @default(0)
   wins           Int                @default(0)
   losses         Int                @default(0)

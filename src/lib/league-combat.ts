@@ -4,7 +4,7 @@ import { getPokemonElement, getPokemonTypes, getTypeAdvantageMultiplier, getType
 import { PERSONALITY_AFFINITY } from "./personality-design";
 import { debuffResistanceFactor } from "./personality-combat";
 import { normalizeCombatRole, getCombatRoleLabel, getCombatActionsPerRound, getHealerHealAmount, getOpportunistProfile, splitOpportunistDebuff, describeOpportunistSplit, isSupportRole, getAttackerDamageBonus, getDefenderReduction, getDuelistDamageBonus, getEncouragerBonus, getFlankBypassChance, getFlankDamageBonus, getGuardianIntercept, getGuardianReduction, getProvokerChance, getSaboteurSuppression, getScoutBonus, getSpecialistDamageBonus, getSurvivorReduction, type CombatRole } from "./combat-roles";
-import type { WeeklyModifier, LeagueItemDef } from "@/app/(app)/combates/liga-semanal/constants";
+import { modifierEffect, type WeeklyModifier, type LeagueItemDef, type ModifierStat } from "@/app/(app)/combates/liga-semanal/constants";
 import type { WeeklyLeagueSabotageConfig } from "@/lib/raid-event";
 import type { BondCombatLink, OpposingBondCombatEffect } from "@/lib/mascot-bonds";
 import { createStanceEngine, type StanceEngine, type StanceReaction } from "./stance-effects";
@@ -186,47 +186,13 @@ function elementOf(m: LeagueMascot) { return typesOf(m)[0] ?? getPokemonElement(
 
 // ── Apply modifier ─────────────────────────────────────────────────────────
 
-export function applyModifier(team: LeagueMascot[], mod: WeeklyModifier | null): LeagueMascot[] {
-  if (!mod || mod.effectType === "CLEAN_FIGHT") return team;
-  return team.map(m => {
-    const types = typesOf(m);
+export function applyModifier(team: LeagueMascot[], mod: WeeklyModifier | null, items: LeagueItemDef[] = []): LeagueMascot[] {
+  return team.map((m) => {
     const copy = { ...m };
-
-    const statMap: Record<string, keyof LeagueMascot> = {
-      force: "force", agility: "agility", instinct: "instinct",
-      vitality: "vitality", charisma: "charisma",
-    };
-
-    if (mod.effectType === "STAT_BOOST" && mod.affectedStats) {
-      for (const s of mod.affectedStats) {
-        const key = statMap[s];
-        if (key && typeof copy[key] === "number" && (copy[key] as number) >= 30) {
-          (copy as unknown as Record<string, number>)[key as string] = Math.round((copy[key] as number) * (1 + mod.bonusPct / 100));
-        }
-      }
-    }
-
-    if (mod.effectType === "TYPE_BOOST" && mod.affectedTypes && mod.affectedStats) {
-      const match = mod.affectedTypes.some(t => types.includes(t));
-      if (match) {
-        for (const s of mod.affectedStats) {
-          const key = statMap[s];
-          if (key && typeof copy[key] === "number") {
-            (copy as unknown as Record<string, number>)[key as string] = Math.round((copy[key] as number) * (1 + mod.bonusPct / 100));
-          }
-        }
-      }
-    }
-
-    if (mod.effectType === "LEVEL_BOOST" && m.level <= 20) {
-      copy.force = Math.round(m.force * (1 + mod.bonusPct / 100));
-      copy.agility = Math.round(m.agility * (1 + mod.bonusPct / 100));
-      copy.instinct = Math.round(m.instinct * (1 + mod.bonusPct / 100));
-      copy.vitality = Math.round(m.vitality * (1 + mod.bonusPct / 100));
-      copy.charisma = Math.round(m.charisma * (1 + mod.bonusPct / 100));
-    }
-
-    copy.hp = Math.max(10, Math.round(55 + copy.level * 6 + copy.vitality * 4));
+    for (const [stat, pct] of Object.entries(modifierEffect(m, mod, items)))
+      copy[stat as ModifierStat] = Math.max(1, Math.round(m[stat as ModifierStat] * (1 + pct / 100)));
+    // Só a diferença de Vitalidade mexe no HP: recalcular do zero apagaria a doença.
+    copy.hp = Math.max(10, m.hp + (copy.vitality - m.vitality) * 4);
     return copy;
   });
 }
@@ -252,16 +218,11 @@ export function applyWeeklyLeagueSabotage(team: LeagueMascot[], sabotage: Weekly
 
 // ── Apply items ────────────────────────────────────────────────────────────
 
-export function applyItems(
-  team: LeagueMascot[],
-  opponentTeam: LeagueMascot[],
-  selfItems: LeagueItemDef[],
-  opponentItems: LeagueItemDef[],
-): { team: LeagueMascot[]; opponentTeam: LeagueMascot[] } {
-  let t = team.map(m => ({ ...m }));
-  let o = opponentTeam.map(m => ({ ...m }));
+/** Aplica a um time os itens positivos dele e os negativos usados pelo rival. */
+export function applyItems(team: LeagueMascot[], ownItems: LeagueItemDef[], rivalItems: LeagueItemDef[]): LeagueMascot[] {
+  const t = team.map(m => ({ ...m }));
 
-  for (const item of selfItems) {
+  for (const item of ownItems) {
     switch (item.effectCode) {
       case "CAPTAIN_BAND": {
         const slot1 = t.find(m => m.slot === 1);
@@ -298,31 +259,30 @@ export function applyItems(
         for (const m of t) m.hp = Math.round(m.hp * 1.05);
         break;
       case "ENGUICA_STRATEGY":
-        // Handled at modifier level — reduces penalty impact by 20%
-        // (applied in applyModifier if penalty flag is set; here we mark the team)
+        // Aplicado em modifierEffect: reduz em 20% as penalidades do modificador do dia.
         break;
     }
   }
 
-  for (const item of opponentItems) {
+  for (const item of rivalItems) {
     switch (item.effectCode) {
       case "CONFUSION_SPRAY":
-        for (const m of o) m.agility = Math.round(m.agility * 0.95);
+        for (const m of t) m.agility = Math.round(m.agility * 0.95);
         break;
       case "FIELD_SAND":
-        for (const m of o) m.agility = Math.round(m.agility * 0.95);
+        for (const m of t) m.agility = Math.round(m.agility * 0.95);
         break;
       case "ANNOYING_WHISTLE":
-        for (const m of o.filter(x => ["ENCOURAGER", "HEALER", "PROVOKER"].includes(x.combatRole)))
+        for (const m of t.filter(x => ["ENCOURAGER", "HEALER", "PROVOKER"].includes(x.combatRole)))
           m.charisma = Math.round(m.charisma * 0.95);
         break;
       case "EMBARRASSING_TAPE": {
-        const target = pick(o);
+        const target = pick(t);
         if (target) target.agility = Math.round(target.agility * 0.94);
         break;
       }
       case "PROVOCATION_TICKET": {
-        const strongest = [...o].sort((a, b) => b.force - a.force)[0];
+        const strongest = [...t].sort((a, b) => b.force - a.force)[0];
         if (strongest) {
           strongest.force = Math.round(strongest.force * 1.04);
           strongest.vitality = Math.round(strongest.vitality * 0.94);
@@ -331,15 +291,15 @@ export function applyItems(
         break;
       }
       case "WRONG_SIGN": {
-        const slot1 = o.find(m => m.slot === 1);
+        const slot1 = t.find(m => m.slot === 1);
         if (slot1) slot1.instinct = Math.round(slot1.instinct * 0.92);
         break;
       }
       case "EVIL_EYE":
-        for (const m of o) m.instinct = Math.round(m.instinct * 0.95);
+        for (const m of t) m.instinct = Math.round(m.instinct * 0.95);
         break;
       case "CROWD_NOISE":
-        for (const m of o) {
+        for (const m of t) {
           m.agility = Math.round(m.agility * 0.96);
           m.instinct = Math.round(m.instinct * 0.96);
         }
@@ -347,7 +307,7 @@ export function applyItems(
     }
   }
 
-  return { team: t, opponentTeam: o };
+  return t;
 }
 
 // ── Main combat simulation ─────────────────────────────────────────────────
@@ -360,20 +320,17 @@ export function runLeagueCombat(
   itemsB: LeagueItemDef[] = [],
   options: LeagueCombatOptions = {},
 ): LeagueBattleResult {
-  let a = applyWeeklyLeagueSabotage(applyModifier(teamA, modifier), options.weeklySabotage);
-  let b = applyWeeklyLeagueSabotage(applyModifier(teamB, modifier), options.weeklySabotage);
+  let a = applyWeeklyLeagueSabotage(applyModifier(teamA, modifier, itemsA), options.weeklySabotage);
+  let b = applyWeeklyLeagueSabotage(applyModifier(teamB, modifier, itemsB), options.weeklySabotage);
 
-  const appliedA = applyItems(a, b, itemsA, itemsB);
-  a = appliedA.team;
-  b = appliedA.opponentTeam;
-  const appliedB = applyItems(b, a, itemsB, itemsA);
-  b = appliedB.team;
+  a = applyItems(a, itemsA, itemsB);
+  b = applyItems(b, itemsB, itemsA);
   const initialA = a;
   const reserveTeamA = options.reserveTeamA?.length
     ? applyItems(
-        applyWeeklyLeagueSabotage(applyModifier(options.reserveTeamA, modifier), options.weeklySabotage),
-        b, itemsA, itemsB,
-      ).team
+        applyWeeklyLeagueSabotage(applyModifier(options.reserveTeamA, modifier, itemsA), options.weeklySabotage),
+        itemsA, itemsB,
+      )
     : null;
   if (reserveTeamA) {
     const occupied = new Set([...a, ...b].map((mascot) => mascot.id));

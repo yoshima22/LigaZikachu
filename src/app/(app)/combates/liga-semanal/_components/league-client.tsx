@@ -1,10 +1,14 @@
 "use client";
 
+import { weeklyPrizesOf } from "@/lib/weekly-league-prizes";
+import { TierReveal, type TierNotice } from "./tier-reveal";
+import { isQualifierWeek, WEEKLY_TIERS, WEEKLY_TIERS_START } from "@/lib/weekly-league-tiers";
 import { TrainerBadge } from "@/components/trainer/trainer-badge";
 import React, { useState, useTransition, useEffect, useCallback } from "react";
 import { LabStarsBadge } from "@/components/mascot/lab-stars-badge";
 import { toast } from "sonner";
-import { WEEKLY_MODIFIERS, LEAGUE_ITEMS, POINTS, BATTLE_TIMES_BRT } from "../constants";
+import { Backpack, BookOpen, ChartColumn, Settings, Swords, Trophy, Users } from "lucide-react";
+import { modifierEffect, WEEKLY_MODIFIERS, POINTS, BATTLE_TIMES_BRT } from "../constants";
 import { COMBAT_ROLE_OPTIONS, selectableCombatRoleOptions, getCombatRoleLabel, COMBAT_ROLE_DESCRIPTIONS, recommendCombatRole, defaultCombatRoleFor, type CombatRole } from "@/lib/combat-roles";
 import { getPokemonName, mascotTypes, getStaticSpriteUrl, getTypeAdvantageMultiplier } from "@/lib/mascot-data";
 import { PlayerDayGames, type PlayerDayGame } from "@/components/league/player-day-games";
@@ -39,9 +43,7 @@ import {
   swapTeamSlotsAction,
   swapTeamMascotPositionsAction,
   clearTeamSlotAction,
-  buyLeagueItemAction,
   finalizeLeagueAction,
-  selectBattleItemsAction,
   cancelLeagueAction,
   deleteLeagueAction,
   purgeAdminsFromLeagueAction,
@@ -59,11 +61,14 @@ import {
   deleteWeeklyPresetAction,
   equipWeeklyPresetAction,
 } from "../actions";
+import { ItemsTab } from "./items-tab";
+import { ReportTab } from "./report-tab";
+import { LastPodium, NextTiers, LeagueHero, Standings } from "./league-overview";
 import { LeagueBattleReplayModal, type TurnLog } from "./league-battle-replay";
 import { MysteryStepButton } from "@/app/(app)/combates/ordem-da-trapaca/_components/mystery-step-button";
 import { BattleDivisionControl } from "@/components/battle-division-control";
 
-type Tab = "liga" | "times" | "resultados" | "colinha" | "itens" | "admin";
+type Tab = "liga" | "times" | "resultados" | "relatorio" | "colinha" | "itens" | "admin";
 
 export type OpponentAnalysis = {
   playerId: string; playerName: string; matches: number; wins: number; losses: number; draws: number;
@@ -112,6 +117,8 @@ type PageData = {
   };
   weekHighlights: Array<{ id: string; name: string; pokemonId: number; ownerId: string; ownerName: string; role: string; damageDealt: number; damageTaken: number; kosDealt: number; heals: number; attackActions: number; matches: number; wins: number }>;
   opponentAnalyses: Record<string, OpponentAnalysis>;
+  tierNotice?: TierNotice | null;
+  nextTiers?: { playerId: string; tier: string | null; playerName: string }[];
   lastChampion: {
     playerName: string; weekKey: string; points: number; wins: number; losses: number;
     avatarUrl: string | null; playerId: string;
@@ -119,6 +126,8 @@ type PageData = {
     topDefender: { name: string; pokemonId: number; damageTaken: number } | null;
     topSupport: { name: string; pokemonId: number; heals: number } | null;
     runnersUp: { position: number; playerName: string; avatarUrl: string | null; points: number; wins: number; losses: number; playerId: string }[];
+    tier: string | null;
+    otherChampions: { playerId: string; playerName: string; avatarUrl: string | null; tier: string }[];
   } | null;
   hideResults: boolean;
   autoEnroll: boolean;
@@ -132,6 +141,19 @@ export function LeagueClient({ initialData, replayStyle = "classic" }: { initial
   const [tab, setTab] = useState<Tab>("liga");
   const [data, setData] = useState(initialData);
   const [refreshing, startRefresh] = useTransition();
+  const [ownAnalysis, setOwnAnalysis] = useState<OpponentAnalysis | null>(null);
+  const [analysisPending, startAnalysis] = useTransition();
+
+  const loadOwnAnalysis = () => {
+    startAnalysis(async () => {
+      const response = await getWeeklyScoutingAnalysisAction(data.player.id);
+      if ("error" in response) {
+        toast.error(response.error);
+        return;
+      }
+      setOwnAnalysis(response.analysis as OpponentAnalysis);
+    });
+  };
   // Janela "você não foi incluído por ter menos de N mascotes" — uma vez por
   // campeonato (chave weekKey no localStorage do navegador).
   const [showExclusion, setShowExclusion] = useState(false);
@@ -159,13 +181,14 @@ export function LeagueClient({ initialData, replayStyle = "classic" }: { initial
   };
 
   const tabs = ([
-    { id: "liga", label: "Liga Atual", emoji: "🏆" },
-    { id: "times", label: "Meus Times", emoji: "👥" },
-    { id: "resultados", label: "Resultados", emoji: "📊" },
-    { id: "colinha", label: "Regras", emoji: "📋" },
-    { id: "itens", label: "Itens", emoji: "🎒" },
-    { id: "admin", label: "Admin", emoji: "⚙️" },
-  ] satisfies { id: Tab; label: string; emoji: string }[]).filter((item) => item.id !== "admin" || data.player.isAdmin);
+    { id: "liga", label: "Liga atual", icon: Trophy },
+    { id: "times", label: "Times", icon: Users },
+    { id: "resultados", label: "Resultados", icon: Swords },
+    { id: "relatorio", label: "Relatório", icon: ChartColumn },
+    { id: "colinha", label: "Regras", icon: BookOpen },
+    { id: "itens", label: "Itens", icon: Backpack },
+    { id: "admin", label: "Admin", icon: Settings },
+  ] satisfies { id: Tab; label: string; icon: typeof Trophy }[]).filter((item) => item.id !== "admin" || data.player.isAdmin);
 
   return (
     <div className="space-y-4">
@@ -173,7 +196,7 @@ export function LeagueClient({ initialData, replayStyle = "classic" }: { initial
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md overflow-hidden rounded-2xl border border-amber-400/40 bg-slate-950 shadow-[0_0_60px_rgba(251,191,36,.25)]">
             <div className="border-b border-amber-400/20 bg-amber-400/10 px-5 py-4">
-              <p className="text-[10px] font-black uppercase tracking-widest text-amber-300">Liga Semanal</p>
+              <p className="text-xs font-black uppercase tracking-widest text-amber-300">Liga Semanal</p>
               <h2 className="mt-0.5 text-lg font-black text-white">Você não foi incluído nesta liga</h2>
             </div>
             <div className="space-y-3 px-5 py-4 text-sm leading-relaxed text-slate-300">
@@ -191,37 +214,40 @@ export function LeagueClient({ initialData, replayStyle = "classic" }: { initial
           </div>
         </div>
       )}
+      <TierReveal notice={data.tierNotice ?? null} />
       {data.casualForcedNotice && (
         <div className="rounded-2xl border border-amber-500/40 bg-amber-950/30 p-4 text-sm text-amber-200">
           <p className="font-black">⚠️ Seu modo casual foi ativado</p>
           <p className="mt-1 text-xs text-amber-200/80">Na última Liga Semanal todas as suas partidas terminaram em W/O (sem comparecer), então você ficou sem recompensas e entrou no modo casual. Você pode desativar o modo casual quando quiser para voltar a competir.</p>
         </div>
       )}
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2"><h1 className="text-lg font-bold text-slate-100">🏆 Liga Semanal dos Mascotes</h1><BattleDivisionControl mode="WEEKLY_LEAGUE" isAdmin={data.player.isAdmin} initialDivision={data.weeklyDivision ?? "UNLIMITED"}/></div>
-          <p className="text-xs text-slate-400">Liga automática de segunda a sexta · aberta a todos os jogadores</p>
-          {!data.player.isAdmin && <span className="mt-1 inline-flex rounded-full border border-green-500/25 bg-green-500/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-green-300">Visão do jogador</span>}
-        </div>
-        <button onClick={refresh} disabled={refreshing} className="rounded-xl border border-border bg-slate-800 px-3 py-1.5 text-xs text-slate-400 hover:text-slate-200 disabled:opacity-40 transition-colors">
-          {refreshing ? "..." : "↻ Atualizar"}
-        </button>
-      </div>
+      <LeagueHero
+        league={data.currentLeague}
+        participants={data.participants}
+        playerId={data.player.id}
+        division={<BattleDivisionControl mode="WEEKLY_LEAGUE" isAdmin={data.player.isAdmin} initialDivision={data.weeklyDivision ?? "UNLIMITED"} />}
+        actions={<>
+          <button onClick={loadOwnAnalysis} disabled={analysisPending} className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-bold text-white hover:bg-white/20 disabled:cursor-wait disabled:opacity-50">{analysisPending ? "Calculando..." : "Minha análise"}</button>
+          <button onClick={refresh} disabled={refreshing} className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-bold text-white hover:bg-white/20 disabled:opacity-50">{refreshing ? "Atualizando..." : "Atualizar"}</button>
+        </>}
+      />
+      {ownAnalysis && <OpponentAnalysisModal analysis={ownAnalysis} myMascots={data.availableMascots} showRecommendations={false} onClose={() => setOwnAnalysis(null)} />}
 
-      <div className="flex gap-1 overflow-x-auto">
-        {tabs.map(({ id, label, emoji }) => (
-          <button key={id} onClick={() => setTab(id)} className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${tab === id ? "bg-yellow-500/20 text-yellow-300" : "text-slate-400 hover:bg-slate-800 hover:text-slate-200"}`}>
-            {emoji} {label}
+      <nav aria-label="Seções da Liga Semanal" className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-700/60 bg-[#0e1322] p-1.5">
+        {tabs.map(({ id, label, icon: Icon }) => (
+          <button key={id} onClick={() => setTab(id)} aria-current={tab === id ? "page" : undefined} className={`flex min-w-[3.75rem] flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap rounded-xl px-1 py-2 text-xs font-bold sm:flex-row sm:gap-2 sm:px-3 sm:py-2.5 sm:text-sm transition-colors ${tab === id ? "bg-[#FFCB05] text-[#1A1A2E]" : "text-slate-300 hover:bg-white/5 hover:text-white"}`}>
+            <Icon size={16} aria-hidden /> {label}
           </button>
         ))}
-      </div>
+      </nav>
 
       <div>
-        {tab === "liga" && <div className="space-y-4">{!data.player.isAdmin && <AutoEnrollCard data={data} refresh={refresh} />}<LeagueTab data={data} /></div>}
+        {tab === "liga" && <div className="space-y-5"><LeagueTab data={data} />{!data.player.isAdmin && <AutoEnrollCard data={data} refresh={refresh} />}</div>}
         {tab === "times" && <TeamsTab data={data} refresh={refresh} />}
         {tab === "resultados" && <ResultsTab data={data} replayStyle={replayStyle} />}
-        {tab === "colinha" && <ColinhaTab />}
-        {tab === "itens" && <ItemsTab data={data} refresh={refresh} />}
+        {tab === "relatorio" && <ReportTab playerId={data.player.id} playerName={data.player.displayName} replayStyle={replayStyle} />}
+        {tab === "colinha" && <ColinhaTab tiered={data.participants.some((p: any) => p.tier)} />}
+        {tab === "itens" && <ItemsTab leagueId={data.currentLeague?.id ?? null} balance={data.player.walletBalance} inventory={data.leagueInventory} equipped={data.selectedBattleItems} games={semanalDayGames(data.todayMatches ?? [], data.player.id)} refresh={refresh} />}
         {tab === "admin" && data.player.isAdmin && <AdminTab data={data} refresh={refresh} />}
       </div>
     </div>
@@ -256,12 +282,12 @@ function AutoEnrollCard({ data, refresh }: { data: PageData; refresh: () => void
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-sm font-bold text-slate-100">Inscrição automática</h2>
-          <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+          <p className="mt-1 text-xs leading-relaxed text-slate-400">
             {enabled
               ? "Você entra sozinho em cada nova Liga Semanal. Desligue para ficar de fora sem ativar o Modo Casual."
               : `Você não será inscrito nas próximas Ligas Semanais.${inLeague && leagueOpen ? " Sua participação na liga desta semana continua até o fim." : ""} O resto do jogo não muda.`}
           </p>
-          {data.casualMode && <p className="mt-1 text-[11px] text-sky-300">Seu Modo Casual está ativo e já deixa você fora das ligas.</p>}
+          {data.casualMode && <p className="mt-1 text-xs text-sky-300">Seu Modo Casual está ativo e já deixa você fora das ligas.</p>}
         </div>
         <button type="button" role="switch" aria-checked={enabled} aria-label="Inscrição automática na Liga Semanal" disabled={pending} onClick={toggle} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${enabled ? "bg-green-500" : "bg-slate-600"}`}>
           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${enabled ? "left-[22px]" : "left-0.5"}`} />
@@ -298,19 +324,19 @@ function OrderSabotageBanner({
     <div className={`rounded-2xl border border-red-500/50 bg-[radial-gradient(circle_at_top_left,rgba(239,68,68,0.25),transparent_35%),rgba(127,29,29,0.18)] ${compact ? "p-3" : "p-4"} shadow-[0_0_24px_rgba(239,68,68,0.14)]`}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-[10px] font-black uppercase tracking-[0.24em] text-red-200">Alerta da Ordem da Trapaca</p>
+          <p className="text-xs font-black uppercase tracking-[0.24em] text-red-200">Alerta da Ordem da Trapaca</p>
           <p className={`${compact ? "text-xs" : "text-sm"} font-black text-white`}>
             {hasActiveSabotage
               ? `Slots ${slots} estao lutando com -${percent}% nos atributos.`
               : "A solucao para a sabotagem da Liga Semanal foi liberada."}
           </p>
           {!compact && hasActiveSabotage && (
-            <p className="mt-1 text-[11px] leading-relaxed text-red-100/80">
+            <p className="mt-1 text-xs leading-relaxed text-red-100/80">
               Isto e uma sabotagem ativa do evento, nao um erro do sistema. O efeito aparece nos combates e no replay ate a travessura ser resolvida.
             </p>
           )}
         </div>
-        <span className="shrink-0 rounded-full border border-red-300/40 bg-red-500/20 px-3 py-1 text-[10px] font-black uppercase tracking-wide text-red-100">
+        <span className="shrink-0 rounded-full border border-red-300/40 bg-red-500/20 px-3 py-1 text-xs font-black uppercase tracking-wide text-red-100">
           {hasActiveSabotage ? "Debuff ativo" : "Solucao liberada"}
         </span>
       </div>
@@ -318,7 +344,7 @@ function OrderSabotageBanner({
         <div className="mt-4 rounded-xl border border-red-300/20 bg-slate-950/35 p-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <div className="mb-1 flex justify-between text-[10px] text-red-100/80">
+              <div className="mb-1 flex justify-between text-xs text-red-100/80">
                 <span>Pistas gerais</span>
                 <span>{stepState.generalClues}/{stepState.requiredGeneralClues}</span>
               </div>
@@ -330,7 +356,7 @@ function OrderSabotageBanner({
               </div>
             </div>
             <div>
-              <div className="mb-1 flex justify-between text-[10px] text-red-100/80">
+              <div className="mb-1 flex justify-between text-xs text-red-100/80">
                 <span>Pistas da Liga Semanal</span>
                 <span>{stepState.specificClues}/{stepState.requiredSpecificClues}</span>
               </div>
@@ -356,7 +382,7 @@ function OrderSabotageBanner({
               </MysteryStepButton>
             </div>
           ) : (
-            <p className="mt-3 text-[11px] text-red-100/75">
+            <p className="mt-3 text-xs text-red-100/75">
               Encontre mais pistas na Arena, Liga Semanal e expedicoes curtas para liberar a correcao.
             </p>
           )}
@@ -368,20 +394,6 @@ function OrderSabotageBanner({
 
 function LeagueTab({ data }: { data: PageData }) {
   const league = data.currentLeague;
-  const [ownAnalysis, setOwnAnalysis] = useState<OpponentAnalysis | null>(null);
-  const [analysisPending, startAnalysis] = useTransition();
-
-  const loadOwnAnalysis = () => {
-    startAnalysis(async () => {
-      const response = await getWeeklyScoutingAnalysisAction(data.player.id);
-      if ("error" in response) {
-        toast.error(response.error);
-        return;
-      }
-      setOwnAnalysis(response.analysis as OpponentAnalysis);
-    });
-  };
-
   if (!league && !data.lastChampion) {
     return (
       <div className="py-10 text-center text-sm text-slate-500">
@@ -390,238 +402,14 @@ function LeagueTab({ data }: { data: PageData }) {
     );
   }
 
-  const mod = league?.modifierJson as any;
-
   return (
-    <div className="space-y-4">
-      {ownAnalysis && <OpponentAnalysisModal analysis={ownAnalysis} myMascots={data.availableMascots} showRecommendations={false} onClose={() => setOwnAnalysis(null)} />}
-      <div className="flex justify-end">
-        <button onClick={loadOwnAnalysis} disabled={analysisPending} className="rounded-xl border border-cyan-400/25 bg-cyan-400/10 px-4 py-2 text-xs font-bold text-cyan-300 transition-colors hover:bg-cyan-400/15 disabled:cursor-wait disabled:opacity-50">
-          {analysisPending ? "Calculando..." : "Ver análise própria"}
-        </button>
-      </div>
-      {/* Champion banner */}
-      {data.lastChampion && (
-        <div className="relative overflow-hidden rounded-2xl border border-[#FFCB05]/40 bg-gradient-to-r from-[#1a1400] via-[#2a1d00] to-[#1a1400] p-5">
-          <div className="absolute inset-0 opacity-10">
-            <div className="absolute inset-0" style={{ background: "repeating-linear-gradient(45deg, transparent, transparent 20px, #FFCB05 20px, #FFCB05 21px)" }} />
-          </div>
-          <div className="relative space-y-4">
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-              {/* Campeão — destaque principal */}
-              <div className="flex items-center gap-4">
-                <div className="relative shrink-0">
-                  {data.lastChampion.avatarUrl ? (
-                    <>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={data.lastChampion.avatarUrl} alt="" className="h-16 w-16 rounded-full border-2 border-[#FFCB05]/50 object-cover" />
-                      <span className="absolute -top-2 -right-1 text-xl drop-shadow-lg">👑</span>
-                    </>
-                  ) : (
-                    <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#FFCB05]/20 border-2 border-[#FFCB05]/50 text-3xl">
-                      👑
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase tracking-widest text-[#FFCB05]/60">Campeão da Semana</p>
-                  <p className="text-lg font-black text-[#FFCB05] drop-shadow-[0_0_12px_rgba(255,203,5,0.3)]">
-                    <TrainerBadge playerId={data.lastChampion.playerId} className="h-10 w-10" /> {data.lastChampion.playerName}
-                  </p>
-                  <p className="text-xs text-slate-400">
-                    {data.lastChampion.weekKey} · {data.lastChampion.wins}V {data.lastChampion.losses}D · {data.lastChampion.points} pts
-                  </p>
-                </div>
-              </div>
-
-              {/* Vice-campeão e 3º lugar — ao lado do destaque principal */}
-              {data.lastChampion.runnersUp.length > 0 && (
-                <div className="flex flex-wrap gap-2 lg:justify-end">
-                  {data.lastChampion.runnersUp.map((r) => (
-                    <div
-                      key={r.playerId}
-                      className={`flex min-w-[9.5rem] flex-1 items-center gap-2.5 rounded-xl border px-3 py-2 lg:flex-none ${
-                        r.position === 2 ? "border-slate-300/25 bg-slate-300/10" : "border-amber-600/25 bg-amber-600/10"
-                      }`}
-                    >
-                      <div className="relative shrink-0">
-                        {r.avatarUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={r.avatarUrl} alt="" className="h-10 w-10 rounded-full border-2 border-slate-400/40 object-cover" />
-                        ) : (
-                          <div className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-slate-400/40 bg-slate-700/50 text-base">
-                            {r.position === 2 ? "🥈" : "🥉"}
-                          </div>
-                        )}
-                        <span className="absolute -top-2 -right-1 text-sm drop-shadow-lg">{r.position === 2 ? "🥈" : "🥉"}</span>
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-[9px] uppercase tracking-widest text-slate-400">
-                          {r.position === 2 ? "Vice-campeão" : "3º lugar"}
-                        </p>
-                        <p className="truncate text-sm font-bold text-slate-100"><TrainerBadge playerId={r.playerId} /> {r.playerName}</p>
-                        <p className="text-[10px] text-slate-400">{r.wins}V {r.losses}D · {r.points} pts</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {(data.lastChampion.topAttacker || data.lastChampion.topDefender || data.lastChampion.topSupport) && (
-              <div className="grid grid-cols-3 gap-2">
-                {data.lastChampion.topAttacker && (
-                  <div className="flex flex-col items-center gap-1 rounded-xl border border-red-500/20 bg-red-500/5 p-2">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={getStaticSpriteUrl(data.lastChampion.topAttacker.pokemonId)} alt="" className="h-10 w-10 object-contain" style={{ imageRendering: "pixelated" }} />
-                    <p className="text-[9px] font-bold text-red-400">⚔️ Atacante</p>
-                    <p className="text-[10px] font-semibold text-slate-200 text-center truncate w-full">{getPokemonName(data.lastChampion.topAttacker.pokemonId) || data.lastChampion.topAttacker.name}</p>
-                    <p className="text-[9px] text-slate-500">{data.lastChampion.topAttacker.damageDealt.toLocaleString()} dano</p>
-                  </div>
-                )}
-                {data.lastChampion.topDefender && (
-                  <div className="flex flex-col items-center gap-1 rounded-xl border border-green-500/20 bg-green-500/5 p-2">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={getStaticSpriteUrl(data.lastChampion.topDefender.pokemonId)} alt="" className="h-10 w-10 object-contain" style={{ imageRendering: "pixelated" }} />
-                    <p className="text-[9px] font-bold text-green-400">🛡️ Defensor</p>
-                    <p className="text-[10px] font-semibold text-slate-200 text-center truncate w-full">{getPokemonName(data.lastChampion.topDefender.pokemonId) || data.lastChampion.topDefender.name}</p>
-                    <p className="text-[9px] text-slate-500">{data.lastChampion.topDefender.damageTaken.toLocaleString()} absorvido</p>
-                  </div>
-                )}
-                {data.lastChampion.topSupport && (
-                  <div className="flex flex-col items-center gap-1 rounded-xl border border-cyan-500/20 bg-cyan-500/5 p-2">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={getStaticSpriteUrl(data.lastChampion.topSupport.pokemonId)} alt="" className="h-10 w-10 object-contain" style={{ imageRendering: "pixelated" }} />
-                    <p className="text-[9px] font-bold text-cyan-400">💚 Suporte</p>
-                    <p className="text-[10px] font-semibold text-slate-200 text-center truncate w-full">{getPokemonName(data.lastChampion.topSupport.pokemonId) || data.lastChampion.topSupport.name}</p>
-                    <p className="text-[9px] text-slate-500">{data.lastChampion.topSupport.heals} curas</p>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {!league && data.lastChampion && (
-        <div className="py-6 text-center text-sm text-slate-500">
-          A próxima liga será criada automaticamente na segunda-feira.
-        </div>
-      )}
-
-      {league && (<>
-      <OrderSabotageBanner sabotage={data.orderSabotage} stepState={data.orderLeagueStepState} />
-
-      {/* League status */}
-      <div className="rounded-2xl border border-border bg-slate-900/60 p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-100">Liga Semanal — {league.weekKey}</h2>
-          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-            league.status === "ACTIVE" ? "bg-green-500/20 text-green-300" :
-            league.status === "REGISTRATION" ? "bg-yellow-500/20 text-yellow-300" :
-            league.status === "FINISHED" ? "bg-blue-500/20 text-blue-300" :
-            "bg-slate-700 text-slate-400"
-          }`}>{league.status}</span>
-        </div>
-
-        {mod && (
-          <div className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-3 space-y-1">
-            <p className="text-xs font-bold text-purple-300">🎯 Modificador: {mod.name}</p>
-            <p className="text-[11px] text-slate-400">{mod.description}</p>
-            {mod.example && <p className="text-[10px] text-slate-500 italic">{mod.example}</p>}
-          </div>
-        )}
-
-        <div className="text-[10px] text-slate-500">
-          <p>Combates diários: {BATTLE_TIMES_BRT.join(" · ")} BRT</p>
-          <p>Pontuação: Vitória {POINTS.WIN}pts · Empate {POINTS.DRAW}pt · Derrota {POINTS.LOSS}pts</p>
-          <p>Desempate: Pontos → Vitórias → Dano Causado → Saldo de Sobreviventes → Dano Recebido (menor)</p>
-        </div>
-      </div>
-
-      {/* 3 jogos do dia do jogador */}
-      <PlayerDayGames games={semanalDayGames(data.todayMatches ?? [], data.player.id)} accent="yellow" />
-
-      {/* Standings table */}
-      <div className="rounded-2xl border border-border bg-slate-900/60 p-4">
-        <h3 className="text-xs font-bold text-slate-300 mb-3">Classificação ({data.participants.length} jogadores)</h3>
-        {data.participants.length === 0 ? (
-          <p className="text-[11px] text-slate-500">Nenhum participante ainda.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr className="text-[10px] text-slate-500 border-b border-slate-700/50">
-                  <th className="pb-2 pr-2 font-semibold">#</th>
-                  <th className="pb-2 pr-2 font-semibold">Jogador</th>
-                  <th className="pb-2 pr-2 font-semibold text-center">Pts</th>
-                  <th className="pb-2 pr-2 font-semibold text-center">V</th>
-                  <th className="pb-2 pr-2 font-semibold text-center">D</th>
-                  <th className="pb-2 pr-2 font-semibold text-center">E</th>
-                  <th className="pb-2 pr-2 font-semibold text-center" title="W/O recebidos">WO</th>
-                  <th className="pb-2 pr-2 font-semibold text-center" title="Byes recebidos">Bye</th>
-                  <th className="pb-2 pr-2 font-semibold text-center" title="Saldo de mascotes sobreviventes">Sobr</th>
-                  <th className="pb-2 pr-2 font-semibold text-center" title="Dano total causado">Dano+</th>
-                  <th className="pb-2 pr-2 font-semibold text-center" title="Dano total recebido (menor é melhor)">Dano−</th>
-                  <th className="pb-2 font-semibold text-center" title="Times registrados hoje">Hoje</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.participants.map((p: any, i: number) => {
-                  const isMe = p.playerId === data.player.id;
-                  const rankColor = i === 0 ? "text-yellow-300" : i === 1 ? "text-slate-300" : i === 2 ? "text-amber-600" : "text-slate-500";
-                  const teamsToday = p.teamsToday ?? 0;
-                  return (
-                    <tr key={p.id} className={`text-[11px] border-b border-slate-800/30 ${isMe ? "bg-yellow-500/5" : ""}`}>
-                      <td className={`py-1.5 pr-2 font-bold ${rankColor}`}>{i + 1}°</td>
-                      <td className="whitespace-nowrap py-1.5 pr-2">
-                        <TrainerBadge playerId={p.playerId} />{" "}
-                        <span className={`font-semibold ${isMe ? "text-yellow-300" : "text-slate-200"}`}>{p.playerName}</span>
-                        {isMe && <span className="ml-1 text-[9px] text-yellow-500">(você)</span>}
-                      </td>
-                      <td className="py-1.5 pr-2 text-center font-bold text-slate-100">{p.points}</td>
-                      <td className="py-1.5 pr-2 text-center text-green-400">{p.wins}</td>
-                      <td className="py-1.5 pr-2 text-center text-red-400">{p.losses}</td>
-                      <td className="py-1.5 pr-2 text-center text-slate-400">{p.draws}</td>
-                      <td className="py-1.5 pr-2 text-center text-orange-400">{p.woLosses || "–"}</td>
-                      <td className="py-1.5 pr-2 text-center text-slate-500">{p.byes || "–"}</td>
-                      <td className="py-1.5 pr-2 text-center text-cyan-400">{p.survivorsScore}</td>
-                      <td className="py-1.5 pr-2 text-center text-slate-300">{p.damageDealt.toLocaleString()}</td>
-                      <td className="py-1.5 pr-2 text-center text-slate-500">{(p.damageTaken ?? 0).toLocaleString()}</td>
-                      <td className="py-1.5 text-center">
-                        {teamsToday >= 3 ? (
-                          <span className="text-green-400" title="3/3 times registrados">✓✓✓</span>
-                        ) : teamsToday > 0 ? (
-                          <span className="text-yellow-400" title={`${teamsToday}/3 times registrados`}>{"✓".repeat(teamsToday)}{"·".repeat(3 - teamsToday)}</span>
-                        ) : (
-                          <span className="text-slate-600" title="Nenhum time registrado hoje">···</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {/* Legend */}
-        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[9px] text-slate-600">
-          <span>Pts = Pontos</span>
-          <span>V = Vitórias</span>
-          <span>D = Derrotas</span>
-          <span>E = Empates</span>
-          <span>WO = W/O recebido</span>
-          <span>Sobr = Saldo sobreviventes</span>
-          <span>Dano+ = Causado</span>
-          <span>Dano− = Recebido</span>
-          <span>Hoje = Times registrados</span>
-        </div>
-      </div>
-
-      {/* Highlights */}
-      {data.weekHighlights.length > 0 && <WeekHighlights highlights={data.weekHighlights} />}
-      </>)}
+    <div className="space-y-5">
+      {league && <OrderSabotageBanner sabotage={data.orderSabotage} stepState={data.orderLeagueStepState} />}
+      {league && <PlayerDayGames games={semanalDayGames(data.todayMatches ?? [], data.player.id)} accent="yellow" columns />}
+      {!!data.nextTiers?.length && <NextTiers players={data.nextTiers} playerId={data.player.id} />}
+      {league && <Standings participants={data.participants} playerId={data.player.id} qualifier={league.status !== "FINISHED" && isQualifierWeek(league.weekStart)} />}
+      {data.lastChampion && <LastPodium champion={data.lastChampion} />}
+      {league && data.weekHighlights.length > 0 && <WeekHighlights highlights={data.weekHighlights} />}
     </div>
   );
 }
@@ -673,10 +461,10 @@ function WeekHighlights({ highlights }: { highlights: HighlightEntry[] }) {
                 <span className="text-2xl">{cat.emoji}</span>
               )}
               <div className="min-w-0 flex-1">
-                <p className="text-[10px] text-slate-500">{cat.emoji} {cat.title}</p>
+                <p className="text-xs text-slate-500">{cat.emoji} {cat.title}</p>
                 <p className={`text-sm font-bold ${cat.color}`}>{getPokemonName(top.pokemonId) || top.name} <span className="font-medium text-slate-400">({top.ownerName})</span></p>
-                <p className="text-[10px] text-slate-400">{top.name !== getPokemonName(top.pokemonId) ? `"${top.name}" · ` : ""}{cat.valueFn(top)}</p>
-                <p className="text-[9px] text-slate-500">{top.role}</p>
+                <p className="text-xs text-slate-400">{top.name !== getPokemonName(top.pokemonId) ? `"${top.name}" · ` : ""}{cat.valueFn(top)}</p>
+                <p className="text-[11px] text-slate-500">{top.role}</p>
               </div>
             </div>
           );
@@ -685,7 +473,7 @@ function WeekHighlights({ highlights }: { highlights: HighlightEntry[] }) {
 
       {/* Top 3 per category */}
       <details className="group">
-        <summary className="cursor-pointer text-[10px] text-slate-500 hover:text-slate-300">Ver ranking completo por categoria ▾</summary>
+        <summary className="cursor-pointer text-xs text-slate-500 hover:text-slate-300">Ver ranking completo por categoria ▾</summary>
         <div className="mt-3 space-y-3">
           {HIGHLIGHT_CATEGORIES.map(cat => {
             const filtered = cat.filterFn ? highlights.filter(cat.filterFn) : highlights.filter(h => h.damageDealt > 0);
@@ -693,16 +481,16 @@ function WeekHighlights({ highlights }: { highlights: HighlightEntry[] }) {
             if (sorted.length === 0) return null;
             return (
               <div key={cat.title}>
-                <p className="text-[10px] font-bold text-slate-400 mb-1">{cat.emoji} {cat.title}</p>
+                <p className="text-xs font-bold text-slate-400 mb-1">{cat.emoji} {cat.title}</p>
                 {sorted.map((h, i) => (
                   <div key={h.id} className="flex items-center gap-2 py-0.5">
-                    <span className={`w-4 text-right text-[10px] font-bold ${i === 0 ? "text-yellow-300" : "text-slate-500"}`}>{i + 1}.</span>
+                    <span className={`w-4 text-right text-xs font-bold ${i === 0 ? "text-yellow-300" : "text-slate-500"}`}>{i + 1}.</span>
                     {h.pokemonId ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={getStaticSpriteUrl(h.pokemonId)} alt="" className="h-6 w-6 object-contain shrink-0" style={{ imageRendering: "pixelated" }} />
                     ) : null}
-                    <span className="text-[10px] text-slate-300 truncate">{getPokemonName(h.pokemonId) || h.name}{h.name !== getPokemonName(h.pokemonId) ? ` "${h.name}"` : ""} <span className="text-slate-500">({h.ownerName})</span></span>
-                    <span className={`ml-auto text-[10px] font-semibold ${cat.color}`}>{cat.valueFn(h)}</span>
+                    <span className="text-xs text-slate-300 truncate">{getPokemonName(h.pokemonId) || h.name}{h.name !== getPokemonName(h.pokemonId) ? ` "${h.name}"` : ""} <span className="text-slate-500">({h.ownerName})</span></span>
+                    <span className={`ml-auto text-xs font-semibold ${cat.color}`}>{cat.valueFn(h)}</span>
                   </div>
                 ))}
               </div>
@@ -794,14 +582,14 @@ function PresetsPanel({ data, refresh }: { data: PageData; refresh: () => void }
   return (
     <div className="rounded-xl border border-purple-500/25 bg-purple-950/10">
       <button onClick={toggle} className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left">
-        <span className="flex items-center gap-2 text-[11px] font-black uppercase tracking-widest text-purple-200">
+        <span className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-purple-200">
           🧩 Presets de equipe {loaded && `(${presets.length}/10)`}
         </span>
         <span className={`text-xs text-purple-300 transition-transform ${open ? "rotate-180" : ""}`}>▼</span>
       </button>
       {open && (
         <div className="space-y-3 border-t border-purple-500/20 p-3">
-          <p className="text-[11px] text-slate-400">Combinações prontas (mascotes, ordem e posturas) para equipar num time sem montar de novo. Um mascote pode estar em vários presets, mas não em dois times ao mesmo tempo. Também disponíveis na Arena Z.</p>
+          <p className="text-xs text-slate-400">Combinações prontas (mascotes, ordem e posturas) para equipar num time sem montar de novo. Um mascote pode estar em vários presets, mas não em dois times ao mesmo tempo. Também disponíveis na Arena Z.</p>
           {loading ? (
             <p className="text-xs text-slate-500">Carregando presets…</p>
           ) : presets.length === 0 ? (
@@ -812,28 +600,28 @@ function PresetsPanel({ data, refresh }: { data: PageData; refresh: () => void }
                 <div key={p.id} className="rounded-xl border border-border bg-slate-950/50 p-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="truncate text-sm font-bold text-white">{p.name}</p>
-                    <button onClick={() => del(p.id, p.name)} disabled={pending} className="shrink-0 text-[10px] text-red-300 underline hover:text-red-200">Excluir</button>
+                    <button onClick={() => del(p.id, p.name)} disabled={pending} className="shrink-0 text-xs text-red-300 underline hover:text-red-200">Excluir</button>
                   </div>
                   <div className="mt-2 grid grid-cols-3 gap-1.5 sm:grid-cols-6">
                     {p.members.map((mem) => (
                       <div key={mem.id} className={`rounded-lg border p-1.5 text-center ${mem.missing ? "border-red-500/40 bg-red-500/5" : "border-[#FFCB05]/20 bg-[#FFCB05]/5"}`}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={getStaticSpriteUrl(mem.pokemonId)} alt="" className="mx-auto h-9 w-9 object-contain" style={{ imageRendering: "pixelated" }} />
-                        <p className="truncate text-[10px] font-semibold text-slate-200">{mem.name}</p>
-                        <p className="text-[9px] text-slate-500">Nv.{mem.level}</p>
-                        <p className="truncate text-[9px] font-semibold text-yellow-300">{getCombatRoleLabel(mem.role)}</p>
+                        <p className="truncate text-xs font-semibold text-slate-200">{mem.name}</p>
+                        <p className="text-[11px] text-slate-500">Nv.{mem.level}</p>
+                        <p className="truncate text-[11px] font-semibold text-yellow-300">{getCombatRoleLabel(mem.role)}</p>
                       </div>
                     ))}
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <span className="text-[10px] text-slate-500">Equipar no</span>
+                    <span className="text-xs text-slate-500">Equipar no</span>
                     {[1, 2, 3].map((slot) => (
                       <button key={slot} onClick={() => setEquipSlot((s) => ({ ...s, [p.id]: slot }))}
-                        className={`rounded px-2 py-0.5 text-[10px] font-bold ${(equipSlot[p.id] ?? 1) === slot ? "bg-[#FFCB05] text-[#1A1A2E]" : "border border-border text-slate-300"}`}>
+                        className={`rounded px-2 py-0.5 text-xs font-bold ${(equipSlot[p.id] ?? 1) === slot ? "bg-[#FFCB05] text-[#1A1A2E]" : "border border-border text-slate-300"}`}>
                         Time {slot}
                       </button>
                     ))}
-                    <button onClick={() => equip(p.id)} disabled={pending} className="ml-auto rounded-lg bg-[#FFCB05] px-3 py-1 text-[10px] font-black text-[#1A1A2E] hover:bg-[#FFD700] disabled:opacity-50">Equipar</button>
+                    <button onClick={() => equip(p.id)} disabled={pending} className="ml-auto rounded-lg bg-[#FFCB05] px-3 py-1 text-xs font-black text-[#1A1A2E] hover:bg-[#FFD700] disabled:opacity-50">Equipar</button>
                   </div>
                 </div>
               ))}
@@ -869,8 +657,15 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
   const opponentLine = (slot: number) => {
     const name = opponentsBySlot[slot];
     return name
-      ? <p className="text-[10px] text-slate-400">vs <strong className="text-slate-200">{name}</strong></p>
-      : <p className="text-[10px] text-slate-600">Sem adversário definido</p>;
+      ? <p className="text-xs text-slate-400">vs <strong className="text-slate-200">{name}</strong></p>
+      : <p className="text-xs text-slate-600">Sem adversário definido</p>;
+  };
+
+  // Modificador do dia: só vale para o time de hoje (o de amanhã ainda não foi sorteado).
+  const dayMod = data.currentLeague?.modifierJson?.dailyDate === data.teamSelection.battleDate ? data.currentLeague.modifierJson : null;
+  const modifierMark = (m: any, role: CombatRole) => {
+    const sum = Object.values(modifierEffect({ force: m.statForce, agility: m.statAgility, instinct: m.statInstinct, vitality: m.statVitality, charisma: m.statCharisma, types: mascotTypes(m), pokemonId: m.pokemonId, combatRole: role }, dayMod)).reduce((x, y) => x + y, 0);
+    return sum === 0 ? null : <p title={dayMod.example} className={`text-[11px] font-bold ${sum > 0 ? "text-emerald-300" : "text-rose-300"}`}>{sum > 0 ? "▲ Favorecido hoje" : "▼ Prejudicado hoje"}</p>;
   };
 
   const startEditing = (slot: number) => {
@@ -972,7 +767,7 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
             <p className="mt-3 rounded-xl border border-red-500/20 bg-red-500/5 p-3 text-xs leading-relaxed text-slate-200">
               {swapError.reason}
             </p>
-            <p className="mt-3 text-[11px] text-slate-500">
+            <p className="mt-3 text-xs text-slate-500">
               Nada foi alterado — os dois times seguem como estavam.
             </p>
           </div>
@@ -1043,7 +838,7 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
               onClick={() => savePresetFromSelection(selected, roles, `Time ${editingSlot}`)}
               disabled={selected.length !== 6}
               title={selected.length !== 6 ? "Complete os 6 mascotes para salvar um preset" : "Salvar esta equipe como preset"}
-              className="rounded-lg border border-purple-400/40 bg-purple-500/10 px-2.5 py-1 text-[11px] font-bold text-purple-200 hover:bg-purple-500/20 disabled:opacity-40"
+              className="rounded-lg border border-purple-400/40 bg-purple-500/10 px-2.5 py-1 text-xs font-bold text-purple-200 hover:bg-purple-500/20 disabled:opacity-40"
             >
               💾 Salvar preset
             </button>
@@ -1061,20 +856,21 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
             const recRole = m ? recommendCombatRole(m as any) : null;
             return (
               <div key={i} className={`relative rounded-xl border p-2 flex flex-col items-center gap-1 min-h-[128px] sm:min-h-[120px] ${m ? "bg-[#FFCB05]/10 border-[#FFCB05]/30" : "border-dashed border-slate-700"}`}>
-                <span className="absolute top-1 left-1.5 text-[10px] text-slate-500 font-mono font-bold">{i + 1}</span>
+                <span className="absolute top-1 left-1.5 text-xs text-slate-500 font-mono font-bold">{i + 1}</span>
                 {m ? (
                   <>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={getStaticSpriteUrl(m.pokemonId)} alt="" className="h-14 w-14 sm:h-10 sm:w-10 object-contain" style={{ imageRendering: "pixelated" }} />
-                    <p className="text-xs sm:text-[10px] font-semibold text-slate-200 truncate w-full text-center">{m.nickname ?? getPokemonName(m.pokemonId)}</p>
-                    <p className="text-[10px] sm:text-[9px] text-slate-400">Nv.{m.level} <LabStarsBadge origin={(m as { hatchedFromEggType?: string | null }).hatchedFromEggType} stars={(m as { labStars?: number }).labStars} /></p>
+                    <p className="text-xs sm:text-xs font-semibold text-slate-200 truncate w-full text-center">{m.nickname ?? getPokemonName(m.pokemonId)}</p>
+                    <p className="text-xs sm:text-[11px] text-slate-400">Nv.{m.level} <LabStarsBadge origin={(m as { hatchedFromEggType?: string | null }).hatchedFromEggType} stars={(m as { labStars?: number }).labStars} /></p>
+                    {modifierMark(m, currentRole ?? "ATTACKER")}
                     <div className="flex w-full items-center gap-1">
                       <select
                         value={currentRole ?? "ATTACKER"}
                         onClick={(e) => e.stopPropagation()}
                         onChange={(e) => setRoles(prev => ({ ...prev, [m.id]: e.target.value }))}
                         title={currentRole ? COMBAT_ROLE_DESCRIPTIONS[currentRole] : ""}
-                        className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-1.5 py-1 sm:py-0.5 text-[11px] sm:text-[9px] font-semibold text-yellow-300 outline-none hover:border-yellow-500/50"
+                        className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-1.5 py-1 sm:py-0.5 text-xs sm:text-[11px] font-semibold text-yellow-300 outline-none hover:border-yellow-500/50"
                       >
                         {selectableCombatRoleOptions((m as any).unlockedStances).map(r => (
                           <option key={r.value} value={r.value} title={r.description}>
@@ -1085,7 +881,7 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
                       <CombatRoleHelpButton role={currentRole} stats={m} teamStats={selectedMascots as any[]} mode="LEAGUE" className="h-6 w-6 sm:h-5 sm:w-5" />
                     </div>
                     {recRole && currentRole !== recRole && (
-                      <p className="text-[10px] sm:text-[8px] text-cyan-400">Sugerido: {getCombatRoleLabel(recRole)}</p>
+                      <p className="text-xs sm:text-[11px] text-cyan-400">Sugerido: {getCombatRoleLabel(recRole)}</p>
                     )}
                     <button onClick={() => toggleMascot(m.id)} className="absolute top-0.5 right-0.5 rounded-full p-1 text-slate-500 hover:text-red-400 text-xs">✕</button>
                   </>
@@ -1103,8 +899,8 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
           const lastRole = (roles[lastM?.id] ?? "ATTACKER") as CombatRole;
           return (
             <div className="rounded-lg border border-slate-700/50 bg-slate-900/80 px-3 py-2">
-              <p className="text-[11px] font-semibold text-yellow-300">{getCombatRoleLabel(lastRole)}</p>
-              <p className="text-[10px] text-slate-400">{COMBAT_ROLE_DESCRIPTIONS[lastRole]}</p>
+              <p className="text-xs font-semibold text-yellow-300">{getCombatRoleLabel(lastRole)}</p>
+              <p className="text-xs text-slate-400">{COMBAT_ROLE_DESCRIPTIONS[lastRole]}</p>
             </div>
           );
         })()}
@@ -1118,9 +914,9 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
               className="w-full rounded-lg border border-border bg-slate-900 pl-3 pr-3 py-2.5 text-sm text-slate-100 outline-none focus:border-[#FFCB05] placeholder:text-slate-500" />
           </div>
           <div className="flex flex-wrap gap-1.5">
-            <button onClick={() => { setTypeFilter(null); setPage(0); }} className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${!typeFilter ? "bg-yellow-500/20 text-yellow-300" : "bg-slate-800 text-slate-500 hover:text-slate-300"}`}>Todos</button>
+            <button onClick={() => { setTypeFilter(null); setPage(0); }} className={`rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${!typeFilter ? "bg-yellow-500/20 text-yellow-300" : "bg-slate-800 text-slate-500 hover:text-slate-300"}`}>Todos</button>
             {ALL_TYPES.map(t => (
-              <button key={t} onClick={() => { setTypeFilter(typeFilter === t ? null : t); setPage(0); }} className={`rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize transition-colors ${typeFilter === t ? "bg-yellow-500/20 text-yellow-300" : "bg-slate-800 text-slate-500 hover:text-slate-300"}`}>{SCOUTING_TYPE_LABELS[t] ?? t}</button>
+              <button key={t} onClick={() => { setTypeFilter(typeFilter === t ? null : t); setPage(0); }} className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize transition-colors ${typeFilter === t ? "bg-yellow-500/20 text-yellow-300" : "bg-slate-800 text-slate-500 hover:text-slate-300"}`}>{SCOUTING_TYPE_LABELS[t] ?? t}</button>
             ))}
           </div>
         </div>
@@ -1139,20 +935,21 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
                 <img src={getStaticSpriteUrl(m.pokemonId)} alt="" className="h-12 w-12 shrink-0 object-contain" style={{ imageRendering: "pixelated" }} />
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-bold text-slate-200 truncate">{m.nickname ?? getPokemonName(m.pokemonId)} <LabStarsBadge origin={(m as { hatchedFromEggType?: string | null }).hatchedFromEggType} stars={(m as { labStars?: number }).labStars} /></p>
-                  <p className="text-[11px] text-slate-400">Nv.{m.level}</p>
+                  <p className="text-xs text-slate-400">Nv.{m.level}</p>
                   <div className="flex gap-1 mt-1">
                     {types.map(t => (
-                      <span key={t} className={`rounded-full px-2 py-0.5 text-[9px] font-bold text-white capitalize ${TYPE_COLORS[t] ?? "bg-slate-600"}`}>{SCOUTING_TYPE_LABELS[t] ?? t}</span>
+                      <span key={t} className={`rounded-full px-2 py-0.5 text-[11px] font-bold text-white capitalize ${TYPE_COLORS[t] ?? "bg-slate-600"}`}>{SCOUTING_TYPE_LABELS[t] ?? t}</span>
                     ))}
                   </div>
-                  <div className="mt-1.5 grid grid-cols-5 gap-0.5 text-[10px] font-semibold">
+                  <div className="mt-1.5 grid grid-cols-5 gap-0.5 text-xs font-semibold">
                     <span className="text-red-400" title="Força">F{m.statForce}</span>
                     <span className="text-blue-400" title="Agilidade">A{m.statAgility}</span>
                     <span className="text-purple-400" title="Instinto">I{m.statInstinct}</span>
                     <span className="text-green-400" title="Vitalidade">V{m.statVitality}</span>
                     <span className="text-pink-400" title="Carisma">C{m.statCharisma}</span>
                   </div>
-                  <p className="mt-1 text-[9px] text-cyan-400/80" title={COMBAT_ROLE_DESCRIPTIONS[rec]}>★ {getCombatRoleLabel(rec)}</p>
+                  <p className="mt-1 text-[11px] text-cyan-400/80" title={COMBAT_ROLE_DESCRIPTIONS[rec]}>★ {getCombatRoleLabel(rec)}</p>
+                  {modifierMark(m, (roles[m.id] as CombatRole) ?? rec)}
                 </div>
               </button>
             );
@@ -1199,7 +996,7 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
             : `Equipes de hoje (${selectionDateLabel}). A edição trava às ${data.teamSelection.lockStartsAt} e volta às ${data.teamSelection.unlocksAt} para preparar o próximo dia.`}
       </div>
 
-      <div className="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-[11px] text-slate-400">
+      <div className="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-400">
         {movingMascot ? (
           <div className="flex flex-wrap items-center gap-2">
             <span>Reposicionando <span className="font-bold text-yellow-300">{movingMascot.name}</span>. Clique em outro mascote para trocar de lugar.</span>
@@ -1241,26 +1038,26 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
         return (
           <React.Fragment key={slot}>
           <div className="rounded-2xl border border-border bg-slate-900/60 p-4 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div><h3 className="text-xs font-bold text-slate-300">Time {slot} — Combate {BATTLE_TIMES_BRT[slot - 1]}</h3>{opponentLine(slot)}</div>
               <div className="flex items-center gap-2">
                 {isCleared ? (
-                  <span className="text-[10px] text-slate-500">🗑 Limpo</span>
+                  <span className="text-xs text-slate-500">🗑 Limpo</span>
                 ) : hasTeam ? (
                   team.inherited
-                    ? <span className="text-[10px] text-cyan-400">↩ Herdado</span>
-                    : <span className="text-[10px] text-green-400">✓ Montado</span>
-                ) : <span className="text-[10px] text-orange-400">Não montado</span>}
+                    ? <span className="text-xs text-cyan-400">↩ Herdado</span>
+                    : <span className="text-xs text-green-400">✓ Montado</span>
+                ) : <span className="text-xs text-orange-400">Não montado</span>}
                 {hasTeam && mascotIds.length === 6 && (
                   <button
                     onClick={() => savePresetFromSelection(mascotIds, (teamRoles ?? {}), `Time ${slot}`)}
                     title="Salvar este time como preset"
-                    className="rounded-lg border border-purple-400/40 bg-purple-500/10 px-2 py-1 text-[10px] font-bold text-purple-200 hover:bg-purple-500/20 transition-colors"
+                    className="rounded-lg border border-purple-400/40 bg-purple-500/10 px-2 py-1 text-xs font-bold text-purple-200 hover:bg-purple-500/20 transition-colors"
                   >
                     💾 Preset
                   </button>
                 )}
-                <button onClick={() => startEditing(slot)} className="rounded-lg border border-border bg-slate-800 px-2 py-1 text-[10px] text-slate-300 hover:text-yellow-300 transition-colors">
+                <button onClick={() => startEditing(slot)} className="rounded-lg border border-border bg-slate-800 px-2 py-1 text-xs text-slate-300 hover:text-yellow-300 transition-colors">
                   {hasTeam ? "Editar" : "Montar"}
                 </button>
                 {hasTeam && (
@@ -1277,7 +1074,7 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
                       });
                     }}
                     disabled={pending}
-                    className="rounded-lg border border-red-500/30 bg-red-500/5 px-2 py-1 text-[10px] text-red-400 hover:bg-red-500/10 disabled:opacity-30 transition-colors"
+                    className="rounded-lg border border-red-500/30 bg-red-500/5 px-2 py-1 text-xs text-red-400 hover:bg-red-500/10 disabled:opacity-30 transition-colors"
                   >
                     Limpar
                   </button>
@@ -1285,7 +1082,7 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
               </div>
             </div>
             {hasTeam && invalidNames.length > 0 && (
-              <div className="rounded-xl border border-red-400/40 bg-red-500/10 p-2.5 text-[11px] leading-relaxed text-red-200">
+              <div className="rounded-xl border border-red-400/40 bg-red-500/10 p-2.5 text-xs leading-relaxed text-red-200">
                 <strong>⚠ Seu time tem elementos inválidos:</strong> {invalidNames.join(", ")} — mega excedente (a divisão Limitada permite no máximo 2 megas).
                 <span className="mt-1 block text-red-300/80">Caso não altere, o mega excedente será removido antes do combate. O sistema tenta preencher a vaga com outro mascote seu; se você não tiver mascotes suficientes, o time entra incompleto.</span>
               </div>
@@ -1294,7 +1091,7 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
                 {mascotIds.map((id: string, i: number) => {
                   const m = data.availableMascots.find((x: any) => x.id === id) as any;
-                  if (!m) return <div key={id} className="rounded-xl border border-dashed border-slate-700 p-2 min-h-[80px] flex items-center justify-center text-[9px] text-slate-600">?</div>;
+                  if (!m) return <div key={id} className="rounded-xl border border-dashed border-slate-700 p-2 min-h-[80px] flex items-center justify-center text-[11px] text-slate-600">?</div>;
                   const types = mascotTypes(m);
                   const role = teamRoles?.[id] || defaultCombatRoleFor(m as any, (m as any).unlockedStances);
                   const mascotName = m.nickname ?? getPokemonName(m.pokemonId);
@@ -1315,19 +1112,19 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
                             : "border-[#FFCB05]/20 bg-[#FFCB05]/5 hover:border-yellow-400/60 hover:bg-yellow-400/10"
                       }`}
                     >
-                      <span className="absolute top-1 left-1.5 text-[9px] text-slate-600 font-mono">{i + 1}</span>
+                      <span className="absolute top-1 left-1.5 text-[11px] text-slate-600 font-mono">{i + 1}</span>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={getStaticSpriteUrl(m.pokemonId)} alt="" className={`h-12 w-12 sm:h-9 sm:w-9 object-contain ${invalidReason ? "opacity-70 grayscale" : ""}`} style={{ imageRendering: "pixelated" }} />
-                      <p className={`text-[11px] sm:text-[8px] truncate w-full text-center ${invalidReason ? "font-bold text-red-200" : "text-slate-300"}`}>{mascotName} <LabStarsBadge origin={(m as { hatchedFromEggType?: string | null }).hatchedFromEggType} stars={(m as { labStars?: number }).labStars} /></p>
-                      <p className="text-[10px] sm:text-[8px] text-slate-500">Nv.{m.level}</p>
+                      <p className={`text-xs sm:text-[11px] truncate w-full text-center ${invalidReason ? "font-bold text-red-200" : "text-slate-300"}`}>{mascotName} <LabStarsBadge origin={(m as { hatchedFromEggType?: string | null }).hatchedFromEggType} stars={(m as { labStars?: number }).labStars} /></p>
+                      <p className="text-xs sm:text-[11px] text-slate-500">Nv.{m.level}</p>
                       {invalidReason ? (
-                        <p className="text-[9px] sm:text-[7px] font-semibold text-red-300">Mega excedente · será removido</p>
+                        <p className="text-[11px] sm:text-[7px] font-semibold text-red-300">Mega excedente · será removido</p>
                       ) : (
                         <>
                           <div className="flex flex-wrap justify-center gap-0.5">
-                            {types.map(t => <span key={t} className={`rounded-full px-1.5 py-px text-[9px] sm:text-[6px] font-bold text-white capitalize ${TYPE_COLORS[t] ?? "bg-slate-600"}`}>{SCOUTING_TYPE_LABELS[t] ?? t}</span>)}
+                            {types.map(t => <span key={t} className={`rounded-full px-1.5 py-px text-[11px] sm:text-[6px] font-bold text-white capitalize ${TYPE_COLORS[t] ?? "bg-slate-600"}`}>{SCOUTING_TYPE_LABELS[t] ?? t}</span>)}
                           </div>
-                          <p className={`text-[11px] sm:text-[7px] font-semibold ${teamRoles?.[id] ? "text-yellow-400" : "text-slate-500"}`}>{getCombatRoleLabel(role)}</p>
+                          <p className={`text-xs sm:text-[7px] font-semibold ${teamRoles?.[id] ? "text-yellow-400" : "text-slate-500"}`}>{getCombatRoleLabel(role)}</p>
                         </>
                       )}
                     </button>
@@ -1341,8 +1138,8 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
                 <div className="mt-2"><LeagueTeamAbilities mascots={mascotIds.map((id: string) => data.availableMascots.find((x: any) => x.id === id)).filter(Boolean) as any[]} onSaved={refresh} /></div>
               </details>
             )}
-            {isCleared && <p className="text-[10px] text-slate-500">Time limpo. O sistema usará auto-preenchimento no horário do combate, ou monte um novo time.</p>}
-            {!hasTeam && !isCleared && <p className="text-[10px] text-slate-500">Clique "Montar" para selecionar mascotes. Sem time, o sistema usará auto-preenchimento.</p>}
+            {isCleared && <p className="text-xs text-slate-500">Time limpo. O sistema usará auto-preenchimento no horário do combate, ou monte um novo time.</p>}
+            {!hasTeam && !isCleared && <p className="text-xs text-slate-500">Clique "Montar" para selecionar mascotes. Sem time, o sistema usará auto-preenchimento.</p>}
           </div> {/* end team card */}
           {nextSlot && (
             <div className="flex justify-center -my-1">
@@ -1358,7 +1155,7 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
                   });
                 }}
                 disabled={pending}
-                className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1 text-[10px] text-slate-400 hover:text-yellow-300 hover:border-yellow-500/30 disabled:opacity-30 transition-colors"
+                className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1 text-xs text-slate-400 hover:text-yellow-300 hover:border-yellow-500/30 disabled:opacity-30 transition-colors"
               >
                 ↕ Trocar Time {slot} ↔ {nextSlot}
               </button>
@@ -1368,7 +1165,7 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
         );
       })}
 
-      <div className="text-[10px] text-slate-500">
+      <div className="text-xs text-slate-500">
         <p>Mascotes disponíveis: {data.availableMascots.length}</p>
         <p>Precisa de 18 mascotes diferentes para os 3 combates do dia.</p>
       </div>
@@ -1440,7 +1237,7 @@ export function OpponentAnalysisModal({ analysis, myMascots, showRecommendations
       <div className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-3xl border border-cyan-400/25 bg-[#080d1c] shadow-2xl shadow-cyan-950/40" onClick={(event) => event.stopPropagation()}>
         <div className="sticky top-0 z-10 flex items-start justify-between border-b border-slate-800 bg-[#080d1c]/95 p-5 backdrop-blur">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-cyan-400">{showRecommendations ? `Scouting do adversário · ${contextLabel}` : `Sua análise · ${contextLabel}`}</p>
+            <p className="text-xs font-bold uppercase tracking-[0.24em] text-cyan-400">{showRecommendations ? `Scouting do adversário · ${contextLabel}` : `Sua análise · ${contextLabel}`}</p>
             <h2 className="mt-1 text-xl font-black text-white"><TrainerBadge playerId={analysis.playerId} className="h-10 w-10" /> {analysis.playerName}</h2>
             <p className="text-xs text-slate-500">Histórico competitivo consolidado para apoiar o planejamento da equipe.</p>
           </div>
@@ -1453,13 +1250,13 @@ export function OpponentAnalysisModal({ analysis, myMascots, showRecommendations
               ["Score geral", analysis.score, "text-yellow-300"], ["Combates", analysis.matches, "text-white"],
               ["Vitórias", analysis.wins, "text-emerald-400"], ["Derrotas", analysis.losses, "text-red-400"],
               ["Dano médio", analysis.averageDamage.toLocaleString(), "text-orange-300"],
-            ].map(([label, value, color]) => <div key={String(label)} className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3"><p className="text-[9px] uppercase tracking-wider text-slate-500">{label}</p><p className={`mt-1 text-xl font-black ${color}`}>{value}</p></div>)}
+            ].map(([label, value, color]) => <div key={String(label)} className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3"><p className="text-[11px] uppercase tracking-wider text-slate-500">{label}</p><p className={`mt-1 text-xl font-black ${color}`}>{value}</p></div>)}
           </div>
 
           <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
             <div className="flex items-center gap-4 rounded-2xl border border-slate-800 bg-slate-900/55 p-4 lg:flex-col lg:justify-center">
               <div className="grid h-32 w-32 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(#22d3ee ${analysis.winRate}%, #172033 0)` }}>
-                <div className="grid h-24 w-24 place-items-center rounded-full bg-[#0b1120] text-center"><div><p className="text-2xl font-black text-cyan-300">{analysis.winRate}%</p><p className="text-[9px] uppercase text-slate-500">vitórias</p></div></div>
+                <div className="grid h-24 w-24 place-items-center rounded-full bg-[#0b1120] text-center"><div><p className="text-2xl font-black text-cyan-300">{analysis.winRate}%</p><p className="text-[11px] uppercase text-slate-500">vitórias</p></div></div>
               </div>
               <p className="text-xs text-slate-400"><span className="font-bold text-slate-200">{analysis.wins}V</span> · {analysis.draws}E · {analysis.losses}D</p>
             </div>
@@ -1469,7 +1266,7 @@ export function OpponentAnalysisModal({ analysis, myMascots, showRecommendations
                 {analysis.topMascots.map((mascot, index) => <div key={`${mascot.name}-${index}`} className="flex items-center gap-3 rounded-xl bg-slate-950/60 px-3 py-2">
                   <span className="w-4 text-xs font-black text-cyan-500">#{index + 1}</span>
                   {mascot.pokemonId > 0 && <img src={getStaticSpriteUrl(mascot.pokemonId)} alt="" className="h-9 w-9 object-contain" style={{ imageRendering: "pixelated" }} />}
-                  <div className="min-w-0"><p className="truncate text-xs font-bold text-white">{getPokemonName(mascot.pokemonId) || mascot.name}</p><p className="text-[9px] text-slate-500">{mascot.name !== getPokemonName(mascot.pokemonId) ? `“${mascot.name}” · ` : ""}{mascot.uses} escalações</p></div>
+                  <div className="min-w-0"><p className="truncate text-xs font-bold text-white">{getPokemonName(mascot.pokemonId) || mascot.name}</p><p className="text-[11px] text-slate-500">{mascot.name !== getPokemonName(mascot.pokemonId) ? `“${mascot.name}” · ` : ""}{mascot.uses} escalações</p></div>
                 </div>)}
               </div>
             </div>
@@ -1479,22 +1276,22 @@ export function OpponentAnalysisModal({ analysis, myMascots, showRecommendations
             {[["Preferência de tipos", analysis.typePreferences, maxType, "bg-cyan-400"], ["Posturas mais usadas", analysis.rolePreferences, maxRole, "bg-violet-400"]].map(([title, entries, max, bar]) => (
               <div key={String(title)} className="rounded-2xl border border-slate-800 bg-slate-900/55 p-4">
                 <h3 className="text-xs font-bold text-slate-200">{String(title)}</h3>
-                <div className="mt-3 space-y-2">{(entries as Array<{ name: string; count: number }>).map((entry) => <div key={entry.name}><div className="mb-1 flex justify-between text-[10px]"><span className="capitalize text-slate-300">{title === "Preferência de tipos" ? (SCOUTING_TYPE_LABELS[entry.name.toLowerCase()] ?? entry.name) : entry.name}</span><span className="text-slate-500">{entry.count}</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-800"><div className={`h-full rounded-full ${bar}`} style={{ width: `${Math.max(8, (entry.count / Number(max)) * 100)}%` }} /></div></div>)}</div>
+                <div className="mt-3 space-y-2">{(entries as Array<{ name: string; count: number }>).map((entry) => <div key={entry.name}><div className="mb-1 flex justify-between text-xs"><span className="capitalize text-slate-300">{title === "Preferência de tipos" ? (SCOUTING_TYPE_LABELS[entry.name.toLowerCase()] ?? entry.name) : entry.name}</span><span className="text-slate-500">{entry.count}</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-800"><div className={`h-full rounded-full ${bar}`} style={{ width: `${Math.max(8, (entry.count / Number(max)) * 100)}%` }} /></div></div>)}</div>
               </div>
             ))}
           </div>
 
           <div className="rounded-2xl border border-slate-800 bg-slate-900/55 p-4">
             <h3 className="text-xs font-bold text-slate-200">Últimos 5 jogos</h3>
-            <div className="mt-3 grid gap-2 sm:grid-cols-5">{analysis.recentMatches.map((match) => <div key={match.id} className="rounded-xl border border-slate-800 bg-slate-950/60 p-3"><span className={`inline-grid h-6 w-6 place-items-center rounded-lg text-[10px] font-black ${resultColor[match.result]}`}>{match.result === "W" ? "V" : match.result === "L" ? "D" : "E"}</span><p className="mt-2 truncate text-[10px] font-semibold text-slate-200">vs {match.opponentName}</p><p className="text-[9px] text-slate-500">{match.weekKey} · {match.damage.toLocaleString()} dano</p></div>)}</div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-5">{analysis.recentMatches.map((match) => <div key={match.id} className="rounded-xl border border-slate-800 bg-slate-950/60 p-3"><span className={`inline-grid h-6 w-6 place-items-center rounded-lg text-xs font-black ${resultColor[match.result]}`}>{match.result === "W" ? "V" : match.result === "L" ? "D" : "E"}</span><p className="mt-2 truncate text-xs font-semibold text-slate-200">vs {match.opponentName}</p><p className="text-[11px] text-slate-500">{match.weekKey} · {match.damage.toLocaleString()} dano</p></div>)}</div>
           </div>
 
           {showRecommendations && <div className="rounded-2xl border border-emerald-400/20 bg-emerald-400/[0.04] p-4">
             <div className="flex flex-wrap items-end justify-between gap-2">
-              <div><p className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-400">Seu elenco contra este adversário</p><h3 className="mt-1 text-sm font-black text-white">6 mascotes recomendados</h3></div>
-              <p className="text-[9px] text-slate-500">Sugestão por confronto de tipos, nível e atributos; não altera suas equipes.</p>
+              <div><p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-400">Seu elenco contra este adversário</p><h3 className="mt-1 text-sm font-black text-white">6 mascotes recomendados</h3></div>
+              <p className="text-[11px] text-slate-500">Sugestão por confronto de tipos, nível e atributos; não altera suas equipes.</p>
             </div>
-            <div className="mt-3 rounded-xl border border-cyan-400/15 bg-cyan-400/[0.04] px-3 py-2 text-[9px] leading-relaxed text-slate-400">
+            <div className="mt-3 rounded-xl border border-cyan-400/15 bg-cyan-400/[0.04] px-3 py-2 text-[11px] leading-relaxed text-slate-400">
               <p><span className="font-bold text-cyan-300">Como ler:</span> o <span className="font-semibold text-yellow-300">Índice</span> é uma pontuação comparativa para ordenar apenas os seus mascotes — não representa chance de vitória. Ele combina vantagem de tipos contra o histórico do rival, risco defensivo, nível e atributos.</p>
               <p className="mt-1"><span className="font-semibold text-cyan-300">Ataque</span> acima de 1,00× indica confronto ofensivo favorável. <span className="font-semibold text-emerald-300">Risco</span> abaixo de 1,00× indica que o mascote tende a resistir melhor aos tipos mais usados pelo adversário.</p>
             </div>
@@ -1505,11 +1302,11 @@ export function OpponentAnalysisModal({ analysis, myMascots, showRecommendations
                   <span className="absolute right-2 top-2 text-2xl font-black text-slate-800">#{index + 1}</span>
                   <div className="flex items-center gap-3">
                     <img src={getStaticSpriteUrl(mascot.pokemonId)} alt="" className="h-12 w-12 object-contain" style={{ imageRendering: "pixelated" }} />
-                    <div className="min-w-0"><p className="truncate text-xs font-bold text-white">{getPokemonName(mascot.pokemonId)}</p><p className="truncate text-[9px] text-slate-500">{mascot.nickname ? `“${mascot.nickname}” · ` : ""}Nv.{mascot.level} · {getCombatRoleLabel(role)}</p></div>
+                    <div className="min-w-0"><p className="truncate text-xs font-bold text-white">{getPokemonName(mascot.pokemonId)}</p><p className="truncate text-[11px] text-slate-500">{mascot.nickname ? `“${mascot.nickname}” · ` : ""}Nv.{mascot.level} · {getCombatRoleLabel(role)}</p></div>
                   </div>
-                  <div className="mt-2 flex flex-wrap gap-1">{types.map((type) => <span key={type} className="rounded-full bg-slate-800 px-2 py-0.5 text-[8px] font-semibold text-slate-300">{SCOUTING_TYPE_LABELS[type] ?? type}</span>)}</div>
-                  <p className="mt-2 text-[9px] leading-relaxed text-emerald-200/80">{reasons.join(" · ")}</p>
-                  <div className="mt-2 grid grid-cols-3 gap-1 text-center"><div className="rounded-lg bg-slate-900 p-1"><p className="text-[7px] text-slate-600">ÍNDICE</p><p className="text-[10px] font-bold text-yellow-300">{Math.round(score)}</p></div><div className="rounded-lg bg-slate-900 p-1"><p className="text-[7px] text-slate-600">ATAQUE</p><p className="text-[10px] font-bold text-cyan-300">{offensive.toFixed(2)}×</p></div><div className="rounded-lg bg-slate-900 p-1"><p className="text-[7px] text-slate-600">RISCO</p><p className={`text-[10px] font-bold ${incoming <= 1 ? "text-emerald-300" : "text-red-300"}`}>{incoming.toFixed(2)}×</p></div></div>
+                  <div className="mt-2 flex flex-wrap gap-1">{types.map((type) => <span key={type} className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-slate-300">{SCOUTING_TYPE_LABELS[type] ?? type}</span>)}</div>
+                  <p className="mt-2 text-[11px] leading-relaxed text-emerald-200/80">{reasons.join(" · ")}</p>
+                  <div className="mt-2 grid grid-cols-3 gap-1 text-center"><div className="rounded-lg bg-slate-900 p-1"><p className="text-[7px] text-slate-600">ÍNDICE</p><p className="text-xs font-bold text-yellow-300">{Math.round(score)}</p></div><div className="rounded-lg bg-slate-900 p-1"><p className="text-[7px] text-slate-600">ATAQUE</p><p className="text-xs font-bold text-cyan-300">{offensive.toFixed(2)}×</p></div><div className="rounded-lg bg-slate-900 p-1"><p className="text-[7px] text-slate-600">RISCO</p><p className={`text-xs font-bold ${incoming <= 1 ? "text-emerald-300" : "text-red-300"}`}>{incoming.toFixed(2)}×</p></div></div>
                 </div>;
               })}
             </div>
@@ -1614,7 +1411,7 @@ function ResultsTab({ data, replayStyle }: { data: PageData; replayStyle: "class
 
             if (isBye) {
               return (
-                <div key={match.id} className="rounded-xl border border-slate-700/50 bg-slate-900/40 px-4 py-2 text-[11px] text-slate-500">
+                <div key={match.id} className="rounded-xl border border-slate-700/50 bg-slate-900/40 px-4 py-2 text-xs text-slate-500">
                   <TrainerBadge playerId={match.playerAId} /> {match.playerAName} — <span className="text-slate-600">BYE (+3 pts)</span>
                 </div>
               );
@@ -1637,31 +1434,31 @@ function ResultsTab({ data, replayStyle }: { data: PageData; replayStyle: "class
                 "border-border bg-slate-900/60"
               }`}>
                 <div className="flex items-center justify-between">
-                  {isScheduled && <span className="text-[10px] font-semibold text-yellow-400">⏳ Agendado</span>}
-                  {hasResult && !spoiled && <span className="text-[10px] font-semibold text-slate-500">🙈 Resultado oculto</span>}
-                  {isResolved && showResult && <span className="text-[10px] font-semibold text-green-400">✓ Resolvido</span>}
-                  {isWO && showResult && <span className="text-[10px] font-semibold text-orange-400">⚠ W/O (vitória sem combate)</span>}
+                  {isScheduled && <span className="text-xs font-semibold text-yellow-400">⏳ Agendado</span>}
+                  {hasResult && !spoiled && <span className="text-xs font-semibold text-slate-500">🙈 Resultado oculto</span>}
+                  {isResolved && showResult && <span className="text-xs font-semibold text-green-400">✓ Resolvido</span>}
+                  {isWO && showResult && <span className="text-xs font-semibold text-orange-400">⚠ W/O (vitória sem combate)</span>}
                 </div>
 
                 <div className="grid grid-cols-[1fr_auto_1fr] gap-2 items-center">
                   <div className={`text-right ${match.playerAId === data.player.id ? "text-[#FFCB05]" : showResult && winnerIsA ? "text-green-300" : "text-slate-200"}`}>
                     <p className="text-xs font-bold">{match.playerAName} <TrainerBadge playerId={match.playerAId} /></p>
-                    {odds?.oddsA && isScheduled && <p className="text-[10px] text-yellow-400 font-semibold">{Number(odds.oddsA).toFixed(2)}×</p>}
-                    {isResolved && showResult && <p className="text-[9px] text-slate-500">Dano: {match.playerADamageDealt} | Sobr: {match.playerASurvivors}</p>}
+                    {odds?.oddsA && isScheduled && <p className="text-xs text-yellow-400 font-semibold">{Number(odds.oddsA).toFixed(2)}×</p>}
+                    {isResolved && showResult && <p className="text-[11px] text-slate-500">Dano: {match.playerADamageDealt} | Sobr: {match.playerASurvivors}</p>}
                   </div>
 
                   <span className="text-xs font-bold text-slate-500 px-2">vs</span>
 
                   <div className={`text-left ${match.playerBId === data.player.id ? "text-[#FFCB05]" : showResult && winnerIsB ? "text-green-300" : "text-slate-200"}`}>
                     <p className="text-xs font-bold"><TrainerBadge playerId={match.playerBId} /> {match.playerBName ?? "—"}</p>
-                    {odds?.oddsB && isScheduled && <p className="text-[10px] text-yellow-400 font-semibold">{Number(odds.oddsB).toFixed(2)}×</p>}
-                    {isResolved && showResult && <p className="text-[9px] text-slate-500">Dano: {match.playerBDamageDealt} | Sobr: {match.playerBSurvivors}</p>}
+                    {odds?.oddsB && isScheduled && <p className="text-xs text-yellow-400 font-semibold">{Number(odds.oddsB).toFixed(2)}×</p>}
+                    {isResolved && showResult && <p className="text-[11px] text-slate-500">Dano: {match.playerBDamageDealt} | Sobr: {match.playerBSurvivors}</p>}
                   </div>
                 </div>
 
-                {isResolved && showResult && match.isDraw && <p className="text-[10px] text-center text-slate-400 font-semibold">Empate</p>}
+                {isResolved && showResult && match.isDraw && <p className="text-xs text-center text-slate-400 font-semibold">Empate</p>}
                 {isWO && showResult && (
-                  <p className="rounded-lg border border-orange-500/20 bg-orange-500/5 px-2 py-1 text-[10px] text-orange-200">
+                  <p className="rounded-lg border border-orange-500/20 bg-orange-500/5 px-2 py-1 text-xs text-orange-200">
                     <strong>Vitória por W/O.</strong> {woReasonText}
                   </p>
                 )}
@@ -1669,7 +1466,7 @@ function ResultsTab({ data, replayStyle }: { data: PageData; replayStyle: "class
                 {hasResult && !spoiled && (
                   <button
                     onClick={() => revealMatch(match.id)}
-                    className="mt-1 w-full rounded-lg border border-slate-500/30 bg-slate-500/10 py-1 text-[10px] font-semibold text-slate-300 hover:bg-slate-500/20 transition-colors"
+                    className="mt-1 w-full rounded-lg border border-slate-500/30 bg-slate-500/10 py-1 text-xs font-semibold text-slate-300 hover:bg-slate-500/20 transition-colors"
                   >
                     Revelar resultado
                   </button>
@@ -1677,17 +1474,17 @@ function ResultsTab({ data, replayStyle }: { data: PageData; replayStyle: "class
 
                 {opponentId && involvesMe && (
                   <>
-                    <button disabled={analysisPending && analysisTargetId === opponentId} onClick={() => loadOpponentAnalysis(opponentId, match.id)} className="mt-1 w-full rounded-lg border border-cyan-400/25 bg-cyan-400/5 py-1 text-[10px] font-semibold text-cyan-300 hover:bg-cyan-400/10 disabled:cursor-wait disabled:opacity-50 transition-colors">
+                    <button disabled={analysisPending && analysisTargetId === opponentId} onClick={() => loadOpponentAnalysis(opponentId, match.id)} className="mt-1 w-full rounded-lg border border-cyan-400/25 bg-cyan-400/5 py-1 text-xs font-semibold text-cyan-300 hover:bg-cyan-400/10 disabled:cursor-wait disabled:opacity-50 transition-colors">
                       {analysisPending && analysisTargetId === opponentId ? "Calculando análise..." : "Analisar adversário"}
                     </button>
-                    {analysisError?.matchId === match.id && <p className="text-center text-[9px] text-red-300">{analysisError?.message}</p>}
+                    {analysisError?.matchId === match.id && <p className="text-center text-[11px] text-red-300">{analysisError?.message}</p>}
                   </>
                 )}
                 {isResolved && match.hasReplay && (
                   <button
                     disabled={replayPending}
                     onClick={() => openReplay(match)}
-                    className="mt-1 w-full rounded-lg border border-[#FFCB05]/20 bg-[#FFCB05]/5 py-1 text-[10px] font-semibold text-[#FFCB05] hover:bg-[#FFCB05]/10 transition-colors"
+                    className="mt-1 w-full rounded-lg border border-[#FFCB05]/20 bg-[#FFCB05]/5 py-1 text-xs font-semibold text-[#FFCB05] hover:bg-[#FFCB05]/10 transition-colors"
                   >
                     {hasResult && !spoiled ? "Assistir replay (revela o resultado)" : "Ver Replay"}
                   </button>
@@ -1702,9 +1499,9 @@ function ResultsTab({ data, replayStyle }: { data: PageData; replayStyle: "class
       <div key={slot} className="space-y-2">
         <div className="flex items-center gap-2">
           <span className="text-xs font-bold text-yellow-300">Rodada {slot}</span>
-          <span className="text-[10px] text-slate-500">{BATTLE_TIMES_BRT[slot - 1]} BRT</span>
+          <span className="text-xs text-slate-500">{BATTLE_TIMES_BRT[slot - 1]} BRT</span>
         </div>
-        {matches.length === 0 ? <p className="text-[11px] text-slate-600 pl-2">Sem confrontos nesta rodada.</p> : matches.map(renderMatch)}
+        {matches.length === 0 ? <p className="pl-2 text-xs text-slate-400">Sem confrontos nesta rodada.</p> : <div className="grid grid-cols-1 items-start gap-2 lg:grid-cols-2">{matches.map(renderMatch)}</div>}
       </div>
     );
   });
@@ -1757,7 +1554,7 @@ function ResultsTab({ data, replayStyle }: { data: PageData; replayStyle: "class
             <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${hideResults ? "left-[22px]" : "left-0.5"}`} />
           </button>
         </div>
-        <p className="mt-1.5 text-[10px] leading-relaxed text-slate-500">
+        <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
           Com a opção ligada, os resultados (vencedor, dano e sobreviventes) ficam ocultos para você assistir aos replays sem spoiler.
           Assistir a um combate revela o resultado dele permanentemente. Você também pode revelar uma partida específica sem assistir, no botão ao lado de cada confronto.
           Desligar a opção revela todos os resultados na hora. A preferência fica salva na sua conta.
@@ -1769,7 +1566,7 @@ function ResultsTab({ data, replayStyle }: { data: PageData; replayStyle: "class
       {/* Sub-abas: hoje x dias anteriores (mesma semana, todos os jogadores) */}
       <div className="flex gap-1">
         {([["today", "Hoje"], ["history", "Dias anteriores"]] as const).map(([id, label]) => (
-          <button key={id} type="button" onClick={() => setView(id)} className={`rounded-lg px-3 py-1 text-[11px] font-bold transition-colors ${view === id ? "bg-yellow-500/20 text-yellow-300" : "text-slate-400 hover:bg-slate-800"}`}>{label}</button>
+          <button key={id} type="button" onClick={() => setView(id)} className={`rounded-lg px-3 py-1 text-xs font-bold transition-colors ${view === id ? "bg-yellow-500/20 text-yellow-300" : "text-slate-400 hover:bg-slate-800"}`}>{label}</button>
         ))}
       </div>
 
@@ -1789,12 +1586,65 @@ function ResultsTab({ data, replayStyle }: { data: PageData; replayStyle: "class
 
 // ── Colinha ────────────────────────────────────────────────────────────────
 
-function ColinhaTab() {
+function ColinhaTab({ tiered }: { tiered: boolean }) {
   return (
     <div className="space-y-4">
       <div className="rounded-2xl border border-border bg-slate-900/60 p-4 space-y-3">
+        <h3 className="text-sm font-bold text-slate-100">🏆 Divisões</h3>
+        <ul className="grid gap-2 sm:grid-cols-3">
+          {WEEKLY_TIERS.map((tier, i) => (
+            <li key={tier.id} className="rounded-lg bg-slate-950/50 px-3 py-2 text-xs text-slate-300">
+              <strong className="block text-sm" style={{ color: tier.color }}>{tier.name}</strong>
+              {["Os 6 melhores", "Os 7 seguintes", "Os demais e quem está chegando"][i]}
+            </li>
+          ))}
+        </ul>
+        <div className="space-y-1 text-xs text-slate-400">
+          {!tiered && <p className="text-slate-200">• As divisões começam em {WEEKLY_TIERS_START.toLocaleDateString("pt-BR", { timeZone: "UTC" })}. A tabela da semana anterior define onde cada um começa.</p>}
+          <p>• Você só enfrenta treinadores da sua divisão, e cada divisão tem seu campeão</p>
+          <p>• Toda semana os 2 primeiros sobem e os 2 últimos descem</p>
+          <p>• Se alguém sai, a vaga fica com o próximo melhor da divisão de baixo</p>
+          <p>• Quem falta uma semana volta uma divisão abaixo, se houver vaga</p>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-[#FFCB05]/25 bg-slate-900/60 p-4 space-y-3">
+        <h3 className="text-sm font-bold text-[#FFCB05]">🎁 Prêmios da semana</h3>
+        <p className="text-xs text-slate-400">Todo participante com combate válido recebe uma caixa com ZikaCoins e 1 Ovo de Evento. O pódio ganha itens surpresa. Abra em <a href="/caixa-de-presentes" className="text-[#FFCB05] underline">Caixa de presentes</a>.</p>
+        <div className={`grid gap-3 ${tiered ? "sm:grid-cols-3" : ""}`}>
+          {(tiered ? WEEKLY_TIERS : [null]).map((tier) => (
+            <div key={tier?.id ?? "geral"}>
+              {tier && <h4 className="mb-1.5 text-sm font-black" style={{ color: tier.color }}>{tier.name}</h4>}
+              <ul className={`grid gap-1.5 text-xs ${tier ? "" : "sm:grid-cols-3"}`}>
+                {weeklyPrizesOf(tier?.id).map((prize) => (
+                  <li key={prize.label} className="rounded-lg bg-slate-950/50 px-3 py-2">
+                    <span className="text-slate-400">{prize.label}</span>
+                    <strong className="block text-slate-100">{prize.coins.toLocaleString("pt-BR")} ZC</strong>
+                    {prize.items > 0 && <span className="text-[#FFCB05]">+ {prize.items} {prize.items === 1 ? "item surpresa" : "itens surpresa"}</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-border bg-slate-900/60 p-4 space-y-3">
+        <h3 className="text-sm font-bold text-slate-100">📅 Regras da Liga</h3>
+        <div className="space-y-1 text-xs text-slate-400">
+          <p>• Liga roda de segunda a sexta, zerada toda semana</p>
+          <p>• 3 combates por dia: 20:00, 20:10, 20:20 BRT</p>
+          <p>• Cada combate é 6v6</p>
+          <p>• Mascotes NÃO podem repetir no mesmo dia (precisa de até 18 diferentes)</p>
+          <p>• Mascotes NÃO ficam bloqueados/feridos — modo isolado</p>
+          <p>• Até 2 itens por combate</p>
+          <p>• Vitória: 3pts | Empate: 1pt | Derrota: 0pts</p>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-border bg-slate-900/60 p-4 space-y-3">
         <h3 className="text-sm font-bold text-slate-100">📋 Status</h3>
-        <div className="space-y-1 text-[11px]">
+        <div className="space-y-1 text-xs">
           <p><span className="font-semibold text-red-400">Força</span> — aumenta dano e ajuda ações ofensivas</p>
           <p><span className="font-semibold text-blue-400">Agilidade</span> — melhora iniciativa, esquiva e ações rápidas</p>
           <p><span className="font-semibold text-pink-400">Carisma</span> — melhora suporte, encorajamento, blefes e efeitos sociais</p>
@@ -1812,168 +1662,10 @@ function ColinhaTab() {
                 <p className="text-xs font-semibold text-yellow-300">{label}</p>
                 <CombatRoleHelpButton role={value} mode="LEAGUE" className="h-5 w-5" />
               </div>
-              <p className="text-[10px] text-slate-400">{description}</p>
+              <p className="text-xs text-slate-400">{description}</p>
             </div>
           ))}
         </div>
-      </div>
-
-      <div className="rounded-2xl border border-border bg-slate-900/60 p-4 space-y-3">
-        <h3 className="text-sm font-bold text-slate-100">📅 Regras da Liga</h3>
-        <div className="space-y-1 text-[10px] text-slate-400">
-          <p>• Liga roda de segunda a sexta, zerada toda semana</p>
-          <p>• 3 combates por dia: 20:00, 20:10, 20:20 BRT</p>
-          <p>• Cada combate é 6v6</p>
-          <p>• Mascotes NÃO podem repetir no mesmo dia (precisa de até 18 diferentes)</p>
-          <p>• Mascotes NÃO ficam bloqueados/feridos — modo isolado</p>
-          <p>• Até 2 itens por combate</p>
-          <p>• Vitória: 3pts | Empate: 1pt | Derrota: 0pts</p>
-          <p>• Top 3 recebem Caixa Surpresa + Ovo de Evento</p>
-          <p>• Participação válida ganha 1 Ovo de Evento</p>
-          <p>• Restante da tabela ganha ZikaCoins proporcionais</p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── Itens ──────────────────────────────────────────────────────────────────
-
-function ItemsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
-  const [pending, startTransition] = useTransition();
-  const [battleSlot, setBattleSlot] = useState(1);
-  const [selectedItems, setSelectedItems] = useState<string[]>(() => data.selectedBattleItems.filter((item) => item.battleSlot === 1).map((item) => item.effectType));
-  const positive = LEAGUE_ITEMS.filter(i => i.effectType === "POSITIVE");
-  const negative = LEAGUE_ITEMS.filter(i => i.effectType === "NEGATIVE");
-  const balance = data.player.walletBalance;
-
-  const getOwned = (type: string) => data.leagueInventory.find(i => i.type === type)?.quantity ?? 0;
-
-  const changeSlot = (slot: number) => {
-    setBattleSlot(slot);
-    setSelectedItems(data.selectedBattleItems.filter((item) => item.battleSlot === slot).map((item) => item.effectType));
-  };
-
-  const toggleSelected = (type: string) => {
-    setSelectedItems((current) => current.includes(type) ? current.filter((item) => item !== type) : current.length < 2 ? [...current, type] : current);
-  };
-
-  const saveSelection = () => {
-    if (!data.currentLeague) return;
-    startTransition(async () => {
-      const result = await selectBattleItemsAction(data.currentLeague.id, battleSlot, selectedItems);
-      if ("error" in result) { toast.error(result.error); return; }
-      toast.success(`Itens do combate ${battleSlot} reservados.`);
-      refresh();
-    });
-  };
-
-  const buy = (type: string) => {
-    startTransition(async () => {
-      try {
-        const res = await buyLeagueItemAction(type);
-        if (res && "error" in res) { toast.error(res.error); return; }
-        toast.success("Item comprado!");
-        refresh();
-      } catch (err) { toast.error(`Erro: ${String(err).slice(0, 150)}`); }
-    });
-  };
-
-  function ItemRow({ item }: { item: typeof LEAGUE_ITEMS[number] }) {
-    const owned = getOwned(item.type);
-    const canBuy = balance >= item.price;
-    return (
-      <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-slate-900/60 px-3 py-2.5">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <p className="text-xs font-semibold text-slate-200">{item.name}</p>
-            {owned > 0 && (
-              <span className="rounded-full bg-green-500/20 px-1.5 py-px text-[9px] font-bold text-green-400">×{owned}</span>
-            )}
-          </div>
-          <p className="text-[10px] text-slate-400">{item.description}</p>
-        </div>
-        <button
-          onClick={() => buy(item.type)}
-          disabled={pending || !canBuy}
-          className="shrink-0 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-1.5 text-xs font-bold text-yellow-300 hover:bg-yellow-500/20 disabled:opacity-40 transition-colors"
-        >
-          {item.price} ZC
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-4">
-      {data.currentLeague && (
-        <div className="rounded-2xl border border-yellow-500/25 bg-yellow-500/5 p-4 space-y-3">
-          <div>
-            <p className="text-xs font-bold text-yellow-300">Preparar itens do combate</p>
-            <p className="text-[10px] text-slate-400">Escolha ate 2. Eles ficam reservados agora e so sao consumidos quando o combate acontece.</p>
-          </div>
-          <div className="rounded-xl border border-border bg-slate-950/50 p-3">
-            <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-slate-400">Seu inventário disponível</p>
-            {data.leagueInventory.length === 0 ? (
-              <p className="text-[10px] text-slate-500">Você ainda não possui itens da Liga. Compre na ZikaShop, negocie no Bazar ou encontre em drops.</p>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {data.leagueInventory.map((entry) => {
-                  const item = LEAGUE_ITEMS.find((candidate) => candidate.type === entry.type);
-                  return <span key={entry.type} className="rounded-full border border-green-500/25 bg-green-500/10 px-2 py-1 text-[9px] text-green-200">{item?.name ?? entry.type} ×{entry.quantity}</span>;
-                })}
-              </div>
-            )}
-          </div>
-          <div className="flex gap-2">
-            {[1, 2, 3].map((slot) => <button key={slot} onClick={() => changeSlot(slot)} className={`flex-1 rounded-lg border px-2 py-1.5 text-[10px] ${battleSlot === slot ? "border-yellow-400 bg-yellow-400/15 text-yellow-200" : "border-border text-slate-400"}`}>Combate {slot}<br />{BATTLE_TIMES_BRT[slot - 1]}</button>)}
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {LEAGUE_ITEMS.map((item) => {
-              const owned = getOwned(item.type);
-              const isSelected = selectedItems.includes(item.type);
-              const available = owned + (isSelected ? 1 : 0);
-              const canSelect = available > 0 && !isSelected && selectedItems.length < 2;
-              return (
-                <button key={item.type} onClick={() => { if (isSelected || canSelect) toggleSelected(item.type); }}
-                  disabled={!isSelected && !canSelect}
-                  className={`rounded-lg border p-2 text-left transition-colors ${
-                    isSelected ? "border-yellow-400 bg-yellow-400/10" :
-                    available > 0 ? "border-border bg-slate-900/60 hover:border-slate-600" :
-                    "border-border/30 bg-slate-950/30 opacity-40"
-                  }`}>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-semibold text-slate-200">{item.name}</span>
-                    {available > 0 ? (
-                      <span className="rounded-full bg-green-500/20 px-1.5 py-px text-[8px] font-bold text-green-400">×{available}</span>
-                    ) : (
-                      <span className="text-[8px] text-slate-600">sem estoque</span>
-                    )}
-                  </div>
-                  <p className="text-[8px] text-slate-500 mt-0.5">{item.effectType === "POSITIVE" ? "✨" : "💀"} {item.description.slice(0, 60)}...</p>
-                  {isSelected && <p className="text-[8px] text-yellow-300 mt-0.5 font-semibold">✓ Selecionado para este combate</p>}
-                </button>
-              );
-            })}
-          </div>
-          <button onClick={saveSelection} disabled={pending} className="w-full rounded-lg bg-yellow-400 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-40">Salvar itens ({selectedItems.length}/2)</button>
-        </div>
-      )}
-      <div className="flex items-center justify-between">
-        <p className="text-xs text-slate-400">Itens consumíveis por combate (até 2 por combate).</p>
-        <span className="rounded-full bg-slate-800 px-3 py-1 text-xs font-bold text-yellow-300">
-          💰 {balance.toLocaleString()} ZC
-        </span>
-      </div>
-
-      <div className="space-y-2">
-        <h3 className="text-xs font-bold text-green-300">✨ Itens Positivos (próprio time)</h3>
-        {positive.map(item => <ItemRow key={item.type} item={item} />)}
-      </div>
-
-      <div className="space-y-2">
-        <h3 className="text-xs font-bold text-red-300">💀 Itens Negativos (adversário)</h3>
-        {negative.map(item => <ItemRow key={item.type} item={item} />)}
       </div>
     </div>
   );
@@ -2110,7 +1802,7 @@ function AdminTab({ data, refresh }: { data: PageData; refresh: () => void }) {
       {data.currentLeague && (
         <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/5 p-4 space-y-3">
           <p className="text-xs font-bold text-yellow-300">Encerramento e premios</p>
-          <p className="text-[10px] text-slate-400">Fecha a semana uma unica vez, define a classificacao e envia ovos, caixas e ZikaCoins. Participantes sem combate valido nao recebem premio.</p>
+          <p className="text-xs text-slate-400">Fecha a semana uma unica vez, define a classificacao e envia ovos, caixas e ZikaCoins. Participantes sem combate valido nao recebem premio.</p>
           <button onClick={finalizeLeague} disabled={pending || data.currentLeague.status === "FINISHED"} className="rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-4 py-2 text-xs font-bold text-yellow-300 disabled:opacity-40">
             Encerrar e distribuir recompensas
           </button>
@@ -2121,7 +1813,7 @@ function AdminTab({ data, refresh }: { data: PageData; refresh: () => void }) {
       {data.currentLeague && (
         <div className="rounded-xl border border-orange-500/20 bg-orange-500/5 p-4 space-y-3">
           <p className="text-xs font-bold text-orange-300">Remover Admins do Torneio</p>
-          <p className="text-[10px] text-slate-400">Remove todas as contas admin do chaveamento, partidas e ranking da liga atual.</p>
+          <p className="text-xs text-slate-400">Remove todas as contas admin do chaveamento, partidas e ranking da liga atual.</p>
           <button onClick={purgeAdmins} disabled={pending} className="rounded-xl border border-orange-500/30 bg-orange-500/10 px-4 py-2 text-xs font-bold text-orange-300 hover:bg-orange-500/20 disabled:opacity-40 transition-colors">
             Remover Admins
           </button>
@@ -2132,7 +1824,7 @@ function AdminTab({ data, refresh }: { data: PageData; refresh: () => void }) {
       {data.currentLeague && (
         <div className="rounded-xl border border-red-600/30 bg-red-600/5 p-4 space-y-3">
           <p className="text-xs font-bold text-red-300">⚡ Zerar Tabela e Resimular Tudo</p>
-          <p className="text-[10px] text-slate-400">Zera TODOS os pontos/vitórias/derrotas, remove inativos, gera nova chave diversificada e simula os 3 rounds com as equipes registradas.</p>
+          <p className="text-xs text-slate-400">Zera TODOS os pontos/vitórias/derrotas, remove inativos, gera nova chave diversificada e simula os 3 rounds com as equipes registradas.</p>
           <button
             onClick={() => {
               if (!confirm("ATENÇÃO: Isso vai zerar TODA a tabela e resimular os 3 rounds do zero. Continuar?")) return;
@@ -2157,7 +1849,7 @@ function AdminTab({ data, refresh }: { data: PageData; refresh: () => void }) {
       {data.currentLeague && (
         <div className="rounded-xl border border-orange-500/20 bg-orange-500/5 p-4 space-y-3">
           <p className="text-xs font-bold text-orange-300">Limpar Jogadores Inativos</p>
-          <p className="text-[10px] text-slate-400">Remove jogadores deletados, suspensos ou inativos da liga atual (partidas, times, stats).</p>
+          <p className="text-xs text-slate-400">Remove jogadores deletados, suspensos ou inativos da liga atual (partidas, times, stats).</p>
           <button
             onClick={() => {
               startTransition(async () => {
@@ -2181,7 +1873,7 @@ function AdminTab({ data, refresh }: { data: PageData; refresh: () => void }) {
       {data.currentLeague && (
         <div className="rounded-xl border border-pink-500/20 bg-pink-500/5 p-4 space-y-3">
           <p className="text-xs font-bold text-pink-300">Resetar e Resimular Rodadas</p>
-          <p className="text-[10px] text-slate-400">Reverte stats, deleta partidas dos slots selecionados e re-simula os combates.</p>
+          <p className="text-xs text-slate-400">Reverte stats, deleta partidas dos slots selecionados e re-simula os combates.</p>
           <div className="flex gap-2">
             {[1, 2, 3].map(slot => (
               <label key={slot} className="flex items-center gap-1.5 cursor-pointer">
@@ -2196,7 +1888,7 @@ function AdminTab({ data, refresh }: { data: PageData; refresh: () => void }) {
                   })}
                   className="rounded border-slate-600"
                 />
-                <span className="text-[10px] text-slate-300">Slot {slot} ({BATTLE_TIMES_BRT[slot - 1]})</span>
+                <span className="text-xs text-slate-300">Slot {slot} ({BATTLE_TIMES_BRT[slot - 1]})</span>
               </label>
             ))}
           </div>
@@ -2226,7 +1918,7 @@ function AdminTab({ data, refresh }: { data: PageData; refresh: () => void }) {
       {data.currentLeague && data.currentLeague.status !== "FINISHED" && (
         <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-4 space-y-3">
           <p className="text-xs font-bold text-red-300">Cancelar / Excluir Liga</p>
-          <p className="text-[10px] text-slate-400">Cancelar mantém o registro mas remove dados. Excluir apaga tudo permanentemente.</p>
+          <p className="text-xs text-slate-400">Cancelar mantém o registro mas remove dados. Excluir apaga tudo permanentemente.</p>
           <div className="flex gap-2">
             <button onClick={cancelLeague} disabled={pending} className="flex-1 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-bold text-red-300 hover:bg-red-500/20 disabled:opacity-40 transition-colors">
               Cancelar Liga
@@ -2244,7 +1936,7 @@ function AdminTab({ data, refresh }: { data: PageData; refresh: () => void }) {
           <div className="rounded-xl border border-slate-600/30 bg-slate-800/30 p-4 flex items-center justify-between">
             <div>
               <p className="text-xs font-bold text-slate-200">Apostas da Liga no ZikaBet</p>
-              <p className="text-[10px] text-slate-500">{betsOn ? "Jogadores podem apostar nos combates da liga." : "Apostas desabilitadas. Combates não aparecem no ZikaBet."}</p>
+              <p className="text-xs text-slate-500">{betsOn ? "Jogadores podem apostar nos combates da liga." : "Apostas desabilitadas. Combates não aparecem no ZikaBet."}</p>
             </div>
             <button
               onClick={() => {
@@ -2269,12 +1961,12 @@ function AdminTab({ data, refresh }: { data: PageData; refresh: () => void }) {
       {/* Create league */}
       <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-4 space-y-3">
         <p className="text-xs font-bold text-blue-300">Contingência do cron</p>
-        <p className="text-[10px] text-slate-400">Cria ou completa a semana, inscreve todos os jogadores ativos, sorteia o modificador do dia e ativa a Liga.</p>
+        <p className="text-xs text-slate-400">Cria ou completa a semana, inscreve todos os jogadores ativos, sorteia o modificador do dia e ativa a Liga.</p>
         <button onClick={createLeague} disabled={pending || data.currentLeague?.status === "FINISHED"} className="rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-2 text-xs font-bold text-blue-300 hover:bg-blue-500/20 disabled:opacity-40 transition-colors">
           {pending ? "Processando..." : data.currentLeague ? "Sincronizar Liga Automática Agora" : "Iniciar Liga Automática Agora"}
         </button>
         {lastResult && (
-          <p className={`text-[10px] mt-1 ${lastResult.startsWith("Erro") || lastResult.startsWith("Exceção") ? "text-red-400" : "text-green-400"}`}>
+          <p className={`text-xs mt-1 ${lastResult.startsWith("Erro") || lastResult.startsWith("Exceção") ? "text-red-400" : "text-green-400"}`}>
             {lastResult}
           </p>
         )}
@@ -2296,7 +1988,7 @@ function AdminTab({ data, refresh }: { data: PageData; refresh: () => void }) {
       {/* Generate matchups */}
       <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/5 p-4 space-y-3">
         <p className="text-xs font-bold text-cyan-300">Gerar Confrontos do Dia</p>
-        <p className="text-[10px] text-slate-400">Gera os 3 rounds do dia com odds automáticas. Os jogadores poderão ver os confrontos antes dos combates.</p>
+        <p className="text-xs text-slate-400">Gera os 3 rounds do dia com odds automáticas. Os jogadores poderão ver os confrontos antes dos combates.</p>
         <div className="flex gap-2">
           <button onClick={() => genMatchups(false)} disabled={pending} className="flex-1 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-2 text-xs font-bold text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-40 transition-colors">
             Gerar Matchups + Odds
@@ -2311,7 +2003,7 @@ function AdminTab({ data, refresh }: { data: PageData; refresh: () => void }) {
       {data.currentLeague && (
         <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-4 space-y-3">
           <p className="text-xs font-bold text-indigo-300">Regenerar Replays</p>
-          <p className="text-[10px] text-slate-400">Resimula os combates de hoje apenas para atualizar as animações de replay. Ranking e resultados não são alterados.</p>
+          <p className="text-xs text-slate-400">Resimula os combates de hoje apenas para atualizar as animações de replay. Ranking e resultados não são alterados.</p>
           <button
             onClick={() => {
               startTransition(async () => {
@@ -2334,7 +2026,7 @@ function AdminTab({ data, refresh }: { data: PageData; refresh: () => void }) {
       {/* Simulate round */}
       <div className="rounded-xl border border-green-500/20 bg-green-500/5 p-4 space-y-3">
         <p className="text-xs font-bold text-green-300">Simular Rodada</p>
-        <p className="text-[10px] text-slate-400">Roda uma rodada de combates para o slot selecionado. Todos os participantes jogam.</p>
+        <p className="text-xs text-slate-400">Roda uma rodada de combates para o slot selecionado. Todos os participantes jogam.</p>
         <div className="flex gap-2">
           {[1, 2, 3].map(slot => (
             <button key={slot} onClick={() => simRound(slot)} disabled={pending} className="flex-1 rounded-xl border border-green-500/30 bg-green-500/10 py-2 text-xs font-bold text-green-300 hover:bg-green-500/20 disabled:opacity-40 transition-colors">
@@ -2357,9 +2049,9 @@ function AdminTab({ data, refresh }: { data: PageData; refresh: () => void }) {
         <p className="text-xs font-bold text-slate-300">Catálogo de Modificadores ({WEEKLY_MODIFIERS.length})</p>
         <div className="space-y-1 max-h-48 overflow-y-auto">
           {WEEKLY_MODIFIERS.map(m => (
-            <div key={m.id} className="text-[10px]">
+            <div key={m.id} className="text-xs">
               <span className="font-semibold text-slate-300">{m.name}</span>
-              <span className="ml-1 text-slate-500">— {m.description}</span>
+              <span className="ml-1 text-slate-500">— {m.example}</span>
             </div>
           ))}
         </div>

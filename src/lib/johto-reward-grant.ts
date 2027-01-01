@@ -30,9 +30,9 @@ export async function createJohtoPrizeGifts(tx: Prisma.TransactionClient, input:
   });
 }
 
-const EGG_BY_ID: Record<string, EggType> = { "event-egg": EggType.EVENT, "special-egg": EggType.SPECIAL, "lab-egg": EggType.LAB };
+const EGG_BY_ID: Record<string, EggType> = { "rare-egg": EggType.RARE, "event-egg": EggType.EVENT, "special-egg": EggType.SPECIAL, "lab-egg": EggType.LAB };
 const FEATHER_TIER_BY_ID: Record<string, string> = { "rare-feather": "RARE", "special-feather": "SPECIAL", "lab-feather": "LAB" };
-const ITEM_TYPE_BY_ID: Record<string, ShopItemType> = { loot: "ZIKALOOT_TICKET", vacation: "VACATION_TICKET", protein: "MASCOT_BUFF_STAT" };
+const ITEM_TYPE_BY_ID: Record<string, ShopItemType> = { loot: "ZIKALOOT_TICKET", vacation: "VACATION_TICKET", protein: "MASCOT_BUFF_STAT", luck: "MASCOT_BUFF_LUCK", exp: "MASCOT_BUFF_EXP" };
 
 async function addShopItem(tx: Prisma.TransactionClient, playerId: string, where: Prisma.ShopItemWhereInput, quantity: number, label: string) {
   // active: true exclui variantes só de admin (ex.: Ticket da Torre, Pena Primordial).

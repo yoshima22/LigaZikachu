@@ -13,6 +13,8 @@ export type JohtoGiftView = { id: string; title: string; message: string; tier: 
 export function JohtoPrizeSection({ gifts }: { gifts: JohtoGiftView[] }) {
   const router = useRouter();
   const [opening, setOpening] = useState<JohtoGiftView | null>(null);
+  // O resgate já atualiza a página: a seção continua montada até a janela fechar.
+  if (!gifts.length && !opening) return null;
   const prize = gifts.find((g) => !g.tier);
   const boxes = gifts.filter((g) => g.tier);
   const message = (prize ?? boxes[boxes.length - 1])?.message;
