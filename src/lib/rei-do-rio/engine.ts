@@ -98,6 +98,12 @@ function buildLineup(rt: Runtime, pct: number): { mascots: LeagueMascot[]; fight
   return { mascots, fighters, abilities };
 }
 
+/** Compara o placar como ele é exibido (1 casa): diferença de centésimo vem só do rateio e é EMPATE. */
+export function pointsWinner(a: number, b: number): "A" | "B" | "DRAW" {
+  const shown = (v: number) => Math.round((v * 10) / PT);
+  return shown(a) === shown(b) ? "DRAW" : shown(a) > shown(b) ? "A" : "B";
+}
+
 const dmgOf = (s: TeamMatchStats) => s.damageDealt;
 
 function applySide(rt: Runtime, stats: MascotMatchStats[], outcome: "W" | "L" | "D", day: number) {
@@ -139,7 +145,7 @@ export function runMatch(a: Runtime, b: Runtime, ctx: { roundIndex: number; dayI
       const probe = analyzeBattle({ log, sideA: la.fighters, sideB: lb.fighters, finalHp, rounds: Math.max(1, rounds), winner: "DRAW", cfg, topStreak: { A: 0, B: 0 } }); // sem vitória (DRAW) e sem Permanência no topo: são bônus pós-combate
       const pa = probe.teams.A.pointsTotal, pb = probe.teams.B.pointsTotal;
       decisionPoints = { A: pa, B: pb };
-      if (pa !== pb) winner = pa > pb ? "A" : "B"; // empate de pontos: mantém o critério de HP total do motor
+      winner = pointsWinner(pa, pb);
     }
     const notes: string[] = [];
     const why = (p: number, row?: StandRow) => (p > 0 ? `Calor da Lareira +${p}% (${row?.lossStreak ?? 0} derrotas seguidas)` : `Pressão do Trono ${p}% (${row?.winStreak ?? 0} vitórias seguidas)`);

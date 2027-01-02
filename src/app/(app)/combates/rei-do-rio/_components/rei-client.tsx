@@ -25,6 +25,7 @@ import { MascotRanking, ScoringExplainer, StandingsTable, TeamsGrid } from "./st
 function decisionNote(r: { playerAName: string; playerBName: string; decision: { kind: string; rounds: number; pointsA: number; pointsB: number } }) {
   const { kind, rounds, pointsA, pointsB } = r.decision;
   const placar = `${r.playerAName} ${fmtPts(pointsA)} × ${fmtPts(pointsB)} ${r.playerBName}`;
+  if (kind === "points" && fmtPts(pointsA) === fmtPts(pointsB)) return `Ninguém foi eliminado em ${rounds} rodadas e os dois fizeram os mesmos pontos no combate: empate. Pontos: ${placar}.`;
   if (kind === "points") return `Ninguém foi eliminado em ${rounds} rodadas, então venceu quem fez mais pontos no combate (dano, KOs, suporte e resistência; vitória e Permanência no topo são bônus pós-combate e não entram). Pontos: ${placar}.`;
   if (kind === "hp") return `Ninguém foi eliminado em ${rounds} rodadas. Nos combates anteriores à regra de pontos, vencia quem tinha mais HP total somado. Pontos do combate: ${placar}.`;
   if (kind === "walkover") return "Um dos lados não tinha mascotes em condições de lutar.";

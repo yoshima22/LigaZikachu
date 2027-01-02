@@ -9,7 +9,7 @@ import { megaOverflow, repairMegaSlots, typeChoiceOf, applyBattleToState, choose
 import { sumAggs } from "./scoring";
 import { buildStandings, modifierPct, type Result, type StandRow } from "./standings";
 import { isReiDoRioOpen, mergeConfig } from "./config";
-import { initialStandings } from "./engine";
+import { initialStandings, pointsWinner } from "./engine";
 
 const roster = makeBotRoster("t", "MEDIO", 20);
 const pool = new Map(roster.map((m) => [m.id, m]));
@@ -322,4 +322,11 @@ test("classificação inicial não dá Permanência no topo a ninguém antes da 
 test("página e resgate ficam abertos até 10/01/2027 23:59 BRT", () => {
   assert.equal(isReiDoRioOpen(new Date("2027-01-10T23:59:59-03:00")), true);
   assert.equal(isReiDoRioOpen(new Date("2027-01-11T00:00:00-03:00")), false);
+});
+
+test("placar igual na casa exibida é empate (Drake 59,09 x Glauco 59,08)", () => {
+  assert.equal(pointsWinner(5909, 5908), "DRAW");
+  assert.equal(pointsWinner(5900, 5900), "DRAW");
+  assert.equal(pointsWinner(5920, 5908), "A");
+  assert.equal(pointsWinner(5845, 5893), "B");
 });
