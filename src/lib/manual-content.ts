@@ -17,7 +17,7 @@ export const MANUAL_DEFAULTS: ManualContentMap = {
   "evolucoes.eggs":
     "Ovos são obtidos em expedições, como recompensa de partidas e pelo bazar. Ao receber um ovo, ele entra automaticamente na incubadora (duração: 10 minutos). Ao chocar, você recebe um mascote aleatório do pool correspondente.",
   "evolucoes.note":
-    "Ovos são o item mais valioso das expedições longas (6h modo Itens). Em expedições de 6h no modo Itens, ovos são o drop dominante.",
+    "O modo Itens de 6h é o melhor para ovos: lá eles nunca são Comuns, e a chance de cair um ovo cresce com o Instinto.",
 
   // ── Interações ──────────────────────────────────────────────────────────────
   "interacoes.social":
@@ -29,15 +29,15 @@ export const MANUAL_DEFAULTS: ManualContentMap = {
   "expedicoes.modos":
     "A Arena Z possui salas com limite máximo de nível. Mascotes acima do limite não podem entrar. Cada sala tem uma atmosfera diferente e influencia o tipo de adversário.",
   "expedicoes.formula":
-    "EXP final = Base (50) × multiplicador de duração × (1 + bônus de nível) × (1 + bônus de aliados)",
+    "EXP final = Base (50) × multiplicador de duração × (1 + 25% a cada 20 níveis) × (1 + 10% por amigo) × bônus de rival, itens, personalidade e eventos",
   "expedicoes.qualidade.note":
-    "Instinto efetivo = statInstinct + floor(nível/5). Com Amuleto da Sorte ativo, o valor dobra e os drops ainda podem vir melhores (ovo de raridade maior, quantidade dobrada).",
+    "Sorte = Instinto + nível ÷ 5 (arredondado para baixo). Com Amuleto da Sorte ativo, o valor dobra e os drops ainda podem vir melhores (ovo de raridade maior, quantidade dobrada).",
   "expedicoes.especiais.note":
     "Percentuais dentro do pool de \"Item Especial\" (aproximados, depois de Antídoto e itens de liga). O Ovo da Sorte só cai em 6h; a Política de Fraqueza cai em todas as durações.",
   "expedicoes.padrao.note":
-    "Pesos aproximados para mascote nível 10, sem buff de sorte, sem aliados.",
+    "Chances para um mascote de nível 10 com 10 de Instinto, sem Amuleto e sem amigos. Há ainda cerca de 5% de chance de voltar sem nada, que some com 3 ou mais amigos.",
   "expedicoes.itens.note":
-    "Ovos são o drop mais frequente em expedições longas (6h).",
+    "Mesmo mascote do exemplo acima. Com mais Instinto, o ovo passa a ser o drop mais frequente nas 6h.",
 
   // ── Itens & Buffs ────────────────────────────────────────────────────────────
   "itens.buffs.note":
@@ -51,7 +51,7 @@ export const MANUAL_DEFAULTS: ManualContentMap = {
   "arena.intro":
     "A Arena Z possui salas com limite máximo de nível. Mascotes acima do limite não podem entrar. Cada sala tem uma atmosfera diferente e influencia o tipo de adversário.",
   "arena.batalha":
-    "O dano é calculado com base nos atributos do mascote: Força, Agilidade, Carisma, Instinto e Vitalidade. Vantagens de tipo (como Fogo > Grama) concedem multiplicador de 1.5× no ataque.",
+    "O dano é calculado com base nos atributos do mascote: Força, Agilidade, Carisma, Instinto e Vitalidade. Cada vantagem de tipo (como Fogo > Grama) dá +20% de dano e cada resistência tira 20%, com limite de ±40%. A conta completa está em Atributos & Combate.",
   "arena.pve.note":
     "Existe um limite de ZikaCoins que pode ser ganho via PvE por dia. O contador reseta automaticamente à meia-noite (horário de Brasília).",
   "arena.note":

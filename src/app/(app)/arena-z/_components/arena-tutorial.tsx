@@ -18,31 +18,31 @@ const STEPS = [
   {
     icon: "🐾",
     title: "Montando sua Equipe",
-    body: "Selecione de 1 a 6 mascotes livres e escolha o tipo: PvE (contra bots), PvP (contra jogadores) ou ambos. Mascotes na Arena ficam bloqueados para outras atividades.",
+    body: "Selecione de 1 a 6 mascotes livres e uma sala. A equipe pode lutar contra bots (PvE) e contra jogadores (PvP), e também pode ser atacada. Mascotes na Arena ficam bloqueados para outras atividades.",
     tip: "Prof. Enguiça: Comece com mascotes de níveis parecidos — sinergia de equipe faz diferença!",
   },
   {
     icon: "🤖",
     title: "Arena Bots (PvE)",
-    body: "Escolha dificuldade Fácil, Normal ou Difícil e enfrente bots automáticos. Vencer acumula ZC, EXP e itens no cofre. Cooldown de 3 min entre batalhas.",
-    tip: "Prof. Enguiça: Dificuldade Difícil dá 1.8× mais loot — vale o risco se a equipe for forte!",
+    body: "Escolha dificuldade Fácil, Normal ou Difícil e enfrente bots automáticos. Vencer acumula ZC, EXP e itens no cofre. Cooldown de 5 min por equipe.",
+    tip: "Prof. Enguiça: A dificuldade Difícil dá ×2.0 de loot, contra ×1.2 da Normal — vale o risco se a equipe for forte!",
   },
   {
     icon: "⚔️",
     title: "Arena PvP",
-    body: "Ataque equipes ativas de outros jogadores! Vencer rouba 30% do cofre adversário. Perder = mascotes feridos + 40% do cofre perdido. Cooldown de 10 min entre ataques.",
+    body: "Ataque equipes ativas de outros jogadores! Vencer leva 27% do cofre adversário. Quem perde fica com os mascotes feridos, tem a equipe desfeita e recebe só 63% do próprio cofre. Cooldown de 5 min entre ataques.",
     tip: "Prof. Enguiça: Atacar e retirar o próprio time logo depois reduz 30% do bônus de tempo. Mantenha-o na Arena!",
   },
   {
     icon: "⏱️",
     title: "Multiplicador de Tempo",
-    body: "Quanto mais tempo a equipe fica na Arena, maior o bônus ao sair. Começa em ×1 e cresce até ×4 após 36 horas. Retirar cedo significa desperdiçar recompensas!",
-    tip: "Prof. Enguiça: Uma equipe que fica 36h sai com 4× mais recompensas. Planejar a retirada é parte da estratégia!",
+    body: "Quanto mais tempo a equipe fica na Arena, maior o bônus sobre a renda passiva ao sair. Começa em ×1 e cresce até ×4 após 36 horas. Em troca, a equipe perde 2% dos status por hora.",
+    tip: "Prof. Enguiça: Retirar entre 12h e 24h costuma equilibrar bônus e cansaço. Planejar a retirada é parte da estratégia!",
   },
   {
     icon: "🤕",
     title: "Ferimentos e Recuperação",
-    body: "Mascotes derrotados ficam Feridos. Use o Atendimento SUS (10 ZC) para curar. Após a cura, eles descansam 3h antes de voltar à ação.",
+    body: "Mascotes derrotados ficam Feridos. Use o Atendimento SUS (10 ZC) para curar. Após a cura, eles descansam até 1h30 (mínimo de 30 min, com bons status e amigos) antes de voltar à ação.",
     tip: "Prof. Enguiça: Sempre tenha ZC disponíveis para o SUS — um mascote ferido parado é prejuízo puro!",
   },
 ];

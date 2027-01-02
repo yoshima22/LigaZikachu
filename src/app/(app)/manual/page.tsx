@@ -4,8 +4,10 @@ import { getAppSession } from "@/lib/session";
 import { isAdmin } from "@/lib/auth/permissions";
 import { getManualContent } from "@/lib/manual-content";
 import { EditableText } from "./_components/EditableText";
+import { QuickGuide } from "./_components/quick-guide";
 import { CombatRoleHelpButton } from "@/components/combat-role-help";
 import { COMBAT_ROLE_OPTIONS } from "@/lib/combat-roles";
+import { ABILITIES } from "@/lib/abilities/data.generated";
 import { buildTrainingManualCopy } from "@/lib/training-milestones";
 import {
   PERSONALITY_DESIGN,
@@ -18,6 +20,8 @@ import {
   RARE_SWEET_EXP_MULTIPLIER,
   TRAINING_EXP_MULT,
   expForLevel,
+  getExpeditionEggRarityChances,
+  getExpeditionOdds,
   totalExpForLevel,
 } from "@/lib/mascot-data";
 
@@ -113,6 +117,26 @@ function Note({ children }: { children: React.ReactNode }) {
   );
 }
 
+// Tabelas de expedição calculadas pelas mesmas funções do jogo.
+const EXPEDITION_LABELS = [
+  ["30min", "30 min"],
+  ["1h", "1 hora"],
+  ["3h", "3 horas"],
+  ["6h", "6 horas"],
+] as const;
+const pct = (value: number) => (value > 0 ? `~${Math.round(value)}%` : "0%");
+const exampleOdds = (mode: "STANDARD" | "ITEMS", duration: (typeof EXPEDITION_LABELS)[number][0]) =>
+  getExpeditionOdds({ duration, mode, level: 10, instinct: 10 });
+const coinRange = (duration: (typeof EXPEDITION_LABELS)[number][0], level: number) => {
+  const odds = getExpeditionOdds({ duration, mode: "STANDARD", level, instinct: 10 });
+  return `${odds.coinMin}–${odds.coinMax} ZC`;
+};
+const eggQuality = (duration: (typeof EXPEDITION_LABELS)[number][0], luck: number) =>
+  getExpeditionEggRarityChances(duration, luck)
+    .filter((chance) => chance.pct > 0)
+    .map((chance) => `${chance.label} ${Math.round(chance.pct)}%`)
+    .join(" · ");
+
 const EXP_LEVEL_RANGES = [
   { label: "Níveis 2–25", start: 2, end: 25 },
   { label: "Níveis 26–50", start: 26, end: 50 },
@@ -207,6 +231,8 @@ export default async function ManualPage() {
           </p>
         </div>
       </div>
+
+      <QuickGuide />
 
       {/* Índice */}
       <nav className="rounded-2xl border border-border bg-slate-950/60 p-4">
@@ -328,15 +354,15 @@ export default async function ManualPage() {
           <Table
             headers={["Ação", "EXP base", "Felicidade", "Cooldown"]}
             rows={[
-              ["Brincar", "25 + nível", "8 + nível", "45 min"],
-              ["Acariciar", "10 + nível", "5 + nível", "25 min"],
+              ["Brincar", "25 + 3 por faixa", "8 + 2 por faixa", "45 min"],
+              ["Acariciar", "10 + 1 por faixa", "5 + 1 por faixa", "25 min"],
               ["Alimentar — Comida", 15, "+25", "2 h"],
               ["Alimentar — Doce", 35, "+35", "2 h"],
               ["Alimentar — Doce Raro", 280, "+35", "2 h"],
             ]}
           />
           <p className="text-[11px] text-slate-500">
-            Nos valores “+ nível”, o bônus é calculado a cada 10 níveis.
+            Cada faixa são 10 níveis completos do mascote.
             Personalidades podem alterar EXP, felicidade ou aceitação da
             interação.
           </p>
@@ -578,9 +604,9 @@ export default async function ManualPage() {
             headers={["Fator", "Bônus"]}
             rows={[
               ["Cada aliado (amigo)", "+10% EXP"],
-              ["Rival em expedição", "+5% EXP (Rival Direto: +10%)"],
-              ["Cap de aliados (itens)", "máx. +20% drop weight"],
-              ["3+ aliados", "Elimina chance de não-drop"],
+              ["Cada rival", "+5% EXP (+10% com Rival Direto), até +15% no total"],
+              ["Amigos no sorteio de itens", "+4 no peso de ovo e item especial por amigo, até +20"],
+              ["3+ amigos", "Elimina a chance de voltar sem nada"],
             ]}
           />
         </Sub>
@@ -596,12 +622,10 @@ export default async function ManualPage() {
               "Moedas",
               "Item Especial",
             ]}
-            rows={[
-              ["30 min", "~12%", "~11%", "~30%", "~47%", "0%"],
-              ["1 hora", "~16%", "~12%", "~29%", "~43%", "0%"],
-              ["3 horas", "~22%", "~14%", "~27%", "~37%", "0%"],
-              ["6 horas", "~29%", "~15%", "~25%", "~30%", "~3%"],
-            ]}
+            rows={EXPEDITION_LABELS.map(([duration, label]) => {
+              const odds = exampleOdds("STANDARD", duration);
+              return [label, pct(odds.egg), pct(odds.sweet), pct(odds.food), pct(odds.coins), pct(odds.specialItem)];
+            })}
           />
         </Sub>
 
@@ -609,26 +633,22 @@ export default async function ManualPage() {
           <Note>{ET("expedicoes.itens.note", "inline")}</Note>
           <Table
             headers={["Duração", "Ovo", "Doce", "Comida", "Item Especial"]}
-            rows={[
-              ["30 min", "~18%", "~28%", "~51%", "~3%"],
-              ["1 hora", "~21%", "~27%", "~48%", "~4%"],
-              ["3 horas", "~30%", "~25%", "~40%", "~5%"],
-              ["6 horas", "~44%", "~20%", "~29%", "~7%"],
-            ]}
+            rows={EXPEDITION_LABELS.map(([duration, label]) => {
+              const odds = exampleOdds("ITEMS", duration);
+              return [label, pct(odds.egg), pct(odds.sweet), pct(odds.food), pct(odds.specialItem)];
+            })}
           />
         </Sub>
 
         <Sub title="Qualidade dos ovos em expedição">
           <Table
-            headers={["Duração", "Condição", "Qualidade"]}
-            rows={[
-              ["6h", "Instinto > 9", "Especial"],
-              ["6h", "Instinto ≤ 9", "Raro"],
-              ["3h", "Instinto > 10", "Raro"],
-              ["3h", "Instinto ≤ 10", "Comum"],
-              ["1h / 30min", "Instinto > 22", "Raro"],
-              ["1h / 30min", "Instinto ≤ 22", "Comum"],
-            ]}
+            headers={["Sorte do mascote", "6 horas", "3 horas", "30 min e 1 hora"]}
+            rows={[40, 65, 90, 120].map((luck) => [
+              luck === 120 ? "120 ou mais" : luck,
+              eggQuality("6h", luck),
+              eggQuality("3h", luck),
+              eggQuality("1h", luck),
+            ])}
           />
           <Note>{ET("expedicoes.qualidade.note", "inline")}</Note>
         </Sub>
@@ -770,7 +790,7 @@ export default async function ManualPage() {
               ],
               [
                 "Mega Stone",
-                "Só cai em expedição de Itens de 6h, com 0,5% antes da rolagem normal de recompensa.",
+                "Só cai em expedição de Itens de 6h. A chance vai de 0,1% a 0,5% conforme o Instinto (máximo com 80) e sobe 50% com o Amuleto da Sorte.",
               ],
             ]}
           />
@@ -798,27 +818,27 @@ export default async function ManualPage() {
             rows={[
               [
                 "Força",
-                "Entra no dano base com peso 0,42. Também aumenta Atacante, Duelista e Especialista.",
+                "É o que mais pesa no dano: × 1,8. Também aumenta Atacante, Duelista e Especialista.",
                 "Atacante, Duelista, Especialista",
               ],
               [
                 "Agilidade",
-                "Entra no dano base com peso 0,18. Ajuda Flanco/Batedor a furar defesa e escolher alvos frágeis.",
+                "Não entra no dano. Define quem age primeiro e dá 2 ações por round com +60 sobre a média adversária, ou 3 com +140. Ajuda Flanco e Batedor.",
                 "Flanco, Batedor, Sabotador",
               ],
               [
                 "Instinto",
-                "Entra no dano base com peso 0,12. Ajuda efeitos de debuff, alvo oportunista e sobrevivência.",
+                "Entra no dano com peso × 0,7 e na chance de crítico. Fortalece debuffs e a resistência a eles.",
                 "Oportunista, Sabotador, Duelista, Sobrevivente",
               ],
               [
                 "Vitalidade",
-                "Entra na defesa com peso 0,28 e sustenta HP, redução de dano e proteção.",
+                "Cada ponto dá 4 de HP e corta 0,8 de cada golpe recebido. Sustenta redução de dano e proteção.",
                 "Defensor, Guardião, Sobrevivente",
               ],
               [
                 "Carisma",
-                "Entra na defesa com peso 0,08 e fortalece suporte, cura, provocação e bônus de equipe.",
+                "Entra na chance de crítico e fortalece suporte, cura, provocação e bônus de equipe.",
                 "Encorajador, Cuidador, Provocador, Guardião",
               ],
             ]}
@@ -829,22 +849,18 @@ export default async function ManualPage() {
           <Table
             headers={["Etapa", "Cálculo"]}
             rows={[
-              [
-                "Dano base",
-                "máx(5, Força × 0,42 + Agilidade × 0,18 + Instinto × 0,12)",
-              ],
-              ["Defesa do alvo", "Vitalidade × 0,28 + Carisma × 0,08"],
-              ["Dano bruto", "máx(1, Dano base - Defesa × 0,35)"],
-              [
-                "Dano final",
-                "Dano bruto × vantagem/resistência de tipo (±40%) × postura × variação aleatória de 0,85 a 1,15",
-              ],
+              ["HP máximo", "55 + nível × 6 + Vitalidade × 4"],
+              ["Ataque", "Força × 1,8 + nível × 2 + Instinto × 0,7 + sorteio de 0 a 12"],
+              ["Bônus do atacante", "Ataque × postura × bônus de equipe × personalidade × habilidade"],
+              ["Defesa do alvo", "Vitalidade × 0,8 + nível"],
+              ["Dano final", "(Ataque com bônus − Defesa) × tipo (até ±40%) × reduções do alvo, com mínimo de 1"],
+              ["Crítico", "+15% de dano no golpe"],
             ]}
           />
           <Note>
-            Modos especiais como Liga Semanal, Arena Sincronizada e Raid Boss
-            podem aplicar modificadores por cima dessa base, mas a lógica
-            principal parte desses atributos.
+            Na Arena Z, o tipo multiplica o ataque antes de descontar a defesa, o
+            que deixa o efeito um pouco maior. Liga Semanal, Arena Sincronizada e
+            Raid Boss podem aplicar modificadores por cima dessa base.
           </Note>
         </Sub>
 
@@ -852,19 +868,11 @@ export default async function ManualPage() {
           <Table
             headers={["Situação", "Resultado aproximado"]}
             rows={[
-              [
-                "Atacante: 120 Força, 80 Agilidade, 60 Instinto",
-                "Dano base = 50,4 + 14,4 + 7,2 = 72",
-              ],
-              ["Alvo: 100 Vitalidade, 50 Carisma", "Defesa = 28 + 4 = 32"],
-              [
-                "Sem postura e sem vantagem de tipo",
-                "Dano bruto = 72 - 11,2 = 60,8, então cerca de 61 antes da variação",
-              ],
-              [
-                "Mesmo mascote como Atacante",
-                "Postura adiciona até +26%; 61 vira cerca de 77 antes da variação",
-              ],
+              ["Atacante Nv.50: 120 Força, 60 Instinto", "Ataque = 216 + 100 + 42 = 358, mais o sorteio (média 6) = 364"],
+              ["Alvo Nv.50: 100 Vitalidade", "Defesa = 80 + 50 = 130 · HP = 755"],
+              ["Sem postura e sem vantagem de tipo", "364 − 130 = 234 de dano"],
+              ["Com vantagem simples de tipo", "234 × 1,2 = cerca de 281"],
+              ["Mesmo mascote na postura Atacante", "120 de Força dão +16,6%: 364 vira 425, e 425 − 130 = 295"],
             ]}
           />
         </Sub>
@@ -922,74 +930,8 @@ export default async function ManualPage() {
         </div>
         <Sub title="Efeitos por postura">
           <Table
-            headers={["Postura", "Atributos diretos", "Efeito em números"]}
-            rows={[
-              [
-                "Defensor",
-                "Vitalidade",
-                "Até 250: 8% a 35% de redução. Atrai 78% dos ataques, ou 62% contra Atacantes.",
-              ],
-              [
-                "Atacante",
-                "Força",
-                "Até 250: +8% a +26% de dano; +15% extra contra Defensores.",
-              ],
-              [
-                "Flanco",
-                "Agilidade",
-                "Até 250: +4% a +18% de dano e 35% a 82% de chance de furar defesa; +12% contra suportes.",
-              ],
-              [
-                "Oportunista",
-                "Instinto",
-                "Todo ataque reduz Agilidade e Vitalidade do alvo atacado (sem chance). Até 250 de Instinto: 8% a 40% de redução total, dividida quase igual entre os dois (ex.: 17% = 9% Agilidade + 8% Vitalidade). Instinto/Vitalidade do alvo reduzem o valor final; não acumula no mesmo inimigo (vale o maior).",
-              ],
-              [
-                "Encorajador",
-                "Carisma",
-                "Até 250: +4% a +18% de dano para a equipe. Somente o melhor bônus ativo prevalece.",
-              ],
-              [
-                "Guardião",
-                "Vitalidade + Carisma",
-                "Intercepta 15% a 40% do dano de aliados; recebe 5% a 20% menos dano; causa 10% menos dano.",
-              ],
-              [
-                "Duelista",
-                "Força + Instinto",
-                "+6% a +18% de dano base; +12% enquanto mantém duelo no mesmo alvo.",
-              ],
-              [
-                "Sabotador",
-                "Instinto + Agilidade",
-                "A média até 250 dá 18% a 55% de interferência e reduz 15% a 40% da eficácia dos suportes.",
-              ],
-              [
-                "Cuidador",
-                "Carisma + Vitalidade + nível",
-                "Cura individualmente o aliado vivo ferido de menor HP. Cada cura vale (35% do Carisma + 25% da Vitalidade + nível) × 2,5; a quantidade de curas também escala com os atributos.",
-              ],
-              [
-                "Batedor",
-                "Agilidade + Instinto",
-                "A média até 250 dá até +8% de dano à equipe; Agilidade dá 35% a 82% de foco no alvo frágil; causa 5% menos dano.",
-              ],
-              [
-                "Provocador",
-                "Carisma + Instinto",
-                "A média até 250 dá 20% a 55% de chance de redirecionar ataques; reduz 8% do golpe e causa 8% menos dano.",
-              ],
-              [
-                "Especialista",
-                "Maior atributo",
-                "+6% a +20% de dano usando o melhor atributo do mascote.",
-              ],
-              [
-                "Sobrevivente",
-                "Vitalidade + Instinto",
-                "Reduz até 15% de dano; abaixo de 30% HP ganha +15% dano e redução extra de 25%; sobrevive uma vez com 1 HP.",
-              ],
-            ]}
+            headers={["Postura", "Efeito em números"]}
+            rows={COMBAT_ROLE_OPTIONS.slice(0, 13).map((role) => [role.label, role.description])}
           />
         </Sub>
         <Sub title="Posturas desbloqueáveis — como funcionam na batalha">
@@ -1066,7 +1008,7 @@ export default async function ManualPage() {
             rows={[
               [
                 "Leal",
-                "Carinho dá +2 felicidade extra. No level-up, Carisma recebe peso ×1,15, então cresce melhor como suporte, Cuidador, Encorajador ou Provocador.",
+                "Carinho dá +2 felicidade extra. No level-up, Carisma recebe peso ×1,10, então cresce melhor como suporte, Cuidador, Encorajador ou Provocador.",
                 "Não melhora dano direto. Se o mascote tiver Força baixa, Leal não resolve isso sozinho.",
               ],
               [
@@ -1086,7 +1028,7 @@ export default async function ManualPage() {
               ],
               [
                 "Competitivo",
-                "Ganha 6 pontos brutos por nível em vez de 5 e favorece Força com peso ×1,15. Excelente para Atacante, Duelista e Especialista.",
+                "Ganha 6 pontos brutos por nível em vez de 5 e favorece Força com peso ×1,10. Excelente para Atacante, Duelista e Especialista.",
                 "Cresce ofensivamente, mas não dá defesa grátis. Se Vitalidade/Carisma forem baixos, pode bater forte e cair rápido.",
               ],
               [
@@ -1096,7 +1038,7 @@ export default async function ManualPage() {
               ],
               [
                 "Brincalhão",
-                "Brincar dá +3 felicidade extra e cerca de +10% EXP nessa interação. Muito bom para evoluir mantendo humor alto.",
+                "Brincar dá +3 felicidade extra e +10 de EXP nessa interação. Muito bom para evoluir mantendo humor alto.",
                 "Depende de interação frequente. Se ficar abandonado, perde parte do valor prático.",
               ],
               [
@@ -1107,7 +1049,7 @@ export default async function ManualPage() {
               [
                 "Tímido",
                 "Depois que ganha confiança, tende a criar laços fortes e consistentes. Bom para mascotes de longo prazo.",
-                "Se felicidade estiver abaixo de 40, pode recusar carinho. No começo exige mais paciência para estabilizar.",
+                "Se felicidade estiver abaixo de 30, pode recusar carinho. No começo exige mais paciência para estabilizar.",
               ],
               [
                 "Caótico",
@@ -1194,9 +1136,7 @@ export default async function ManualPage() {
             Liga Rush e Arena Sincronizada (os sorteios ficam gravados no
             replay). Foram adicionadas 3 novas personalidades (Curioso, Guloso,
             Sereno). Afinidades e atributos já existentes são preservados (nada
-            é recalculado retroativamente). Dica: no Laboratório, até{" "}
-            <strong>26/08/2026</strong>, mascotes Caóticos podem fazer um
-            <strong> re-roll caótico de status</strong> (uso único).
+            é recalculado retroativamente).
           </Note>
         </Sub>
 
@@ -1350,7 +1290,7 @@ export default async function ManualPage() {
             rows={[
               [
                 "Custo",
-                "Cada análise custa ZikaCoins e salva o resultado no mascote para consulta posterior.",
+                "A primeira análise de cada mascote custa 100 ZC (50 com Passe Apoiador). Depois disso, novas simulações dele são grátis.",
               ],
               [
                 "Nível-alvo",
@@ -1452,16 +1392,16 @@ export default async function ManualPage() {
             ]}
           />
           <Table
-            headers={["Duplicatas restantes da mesma espécie", "Multiplicador"]}
+            headers={["Cópias da mesma espécie recicladas juntas", "Multiplicador"]}
             rows={[
-              ["Nenhuma duplicata", "×1,0"],
-              ["1 duplicata", "×1,5"],
-              ["2 ou mais duplicatas", "×3,0"],
+              ["1 cópia", "×1,0"],
+              ["2 cópias", "×1,5"],
+              ["3 ou mais cópias", "×3,0"],
             ]}
           />
           <Note>
-            Exemplo: reciclar um mascote Especial com 2 duplicatas rende 3 × 3,0
-            = 9 Pó de Criação. Favoritos, mascotes em Liga Semanal, Arena,
+            Exemplo: reciclar juntos 3 mascotes Especiais da mesma espécie rende
+            3 × 3,0 = 9 Pó de Criação por mascote, 27 no total. Favoritos, mascotes em Liga Semanal, Arena,
             expedição ou bazar não devem aparecer como recicláveis.
           </Note>
         </Sub>
@@ -1473,14 +1413,14 @@ export default async function ManualPage() {
           <p className="text-xs leading-6 text-slate-400">
             Cada mascote usa uma <strong className="text-slate-200">habilidade passiva</strong> inspirada na que ele tem na Pokédex e adaptada ao combate.
             Ela dá identidade própria a cada espécie além de tipo e status: um Gyarados intimida os rivais, um Pikachu pode paralisar quem o ataca,
-            um Dragonite sofre menos dano no primeiro golpe. São <strong className="text-slate-200">306 habilidades</strong>, todas com um efeito útil para quem as usa.
+            um Dragonite sofre menos dano no primeiro golpe. São <strong className="text-slate-200">{Object.keys(ABILITIES).length} habilidades</strong>, todas com um efeito útil para quem as usa.
             Os nomes ficam em inglês, como na Pokédex; as descrições e os efeitos estão em português.
           </p>
           <Note>
-            As habilidades valem no <strong className="text-slate-200">Arena Draft</strong> e no <strong className="text-slate-200">Rei do Rio</strong>. Na{" "}
-            <strong className="text-slate-200">Arena Z</strong> elas passam a valer em <strong className="text-slate-200">todas as salas (PvE, PvP e treino) a partir de 23/11/2026</strong>,
-            e a Sala de Treinamento com Habilidades deixa de existir nesse dia (vira treino comum). Liga Semanal, Liga Rush, World Mode e Torre
-            continuam como antes por enquanto. Consulte tudo na aba <a href="/habilidades" className="text-cyan-400 underline">Habilidades</a> (menu Coleção).
+            As habilidades valem no <strong className="text-slate-200">Arena Draft</strong>, no <strong className="text-slate-200">Rei do Rio</strong>, nos{" "}
+            <strong className="text-slate-200">Desafios PvE</strong> e em <strong className="text-slate-200">todas as salas da Arena Z</strong>. Na{" "}
+            <strong className="text-slate-200">Liga Semanal</strong> e na <strong className="text-slate-200">Liga Rush</strong>, valem nas ligas que começam a partir de 04/01/2027.
+            A Arena Sincronizada ainda não usa habilidades. Consulte tudo na aba <a href="/habilidades" className="text-cyan-400 underline">Habilidades</a> (menu Coleção).
           </Note>
         </Sub>
         <Sub title="Características de cada habilidade">
@@ -1586,19 +1526,7 @@ export default async function ManualPage() {
             O ícone só aparece em lutas novas.
           </p>
         </Sub>
-        <Sub title="Estados alterados">
-          <p className="mb-2 text-xs leading-6 text-slate-400">
-            Algumas habilidades aplicam <strong className="text-slate-200">estados alterados</strong>. Um mascote só tem <strong className="text-slate-200">um estado por vez</strong> (o novo não entra se já houver outro), exceto o Maldito, que acumula com os demais. Estados duram poucas rodadas, têm imunidades por tipo e por habilidade e aparecem no replay com um ícone no texto da ação.
-          </p>
-          <ul className="list-disc space-y-1.5 pl-5 text-xs leading-6 text-slate-400">
-            <li><strong className="text-slate-200">🔥 Queimado</strong> (2 rodadas): perde 7% do HP máximo no início do turno. Imune: tipo Fogo.</li>
-            <li><strong className="text-slate-200">☠️ Envenenado</strong> (3 rodadas): perde 5% do HP máximo no fim do turno. Imunes: tipos Veneno e Metal.</li>
-            <li><strong className="text-slate-200">⚡ Paralisado</strong> (1 rodada): 30% de chance de perder a ação. Imune: tipo Elétrico.</li>
-            <li><strong className="text-slate-200">💤 Dormindo</strong> (1 a 2 rodadas): 70% de chance de acordar; senão, perde a ação. Imune: habilidades como Insomnia.</li>
-            <li><strong className="text-slate-200">😵 Confuso</strong> (1 a 3 rodadas): 20% de chance de se ferir (5% do HP máximo) em vez de atacar e 80% de chance de se curar a cada ação. Imune: tipo Psíquico.</li>
-            <li><strong className="text-slate-200">❄️ Congelado</strong> (2 rodadas): Agilidade −20%. Imune: tipo Gelo.</li>
-            <li><strong className="text-slate-200">👻 Maldito</strong> (até quem o causou cair): quem ataca o autor da maldição perde 5% do HP máximo. Acumula com outros estados. Imunes: tipos Fantasma e Sombrio.</li>
-          </ul>
+        <Sub title="Habilidades que interagem com estados">
           <p className="mt-2 text-xs leading-6 text-slate-400">
             Habilidades como Static, Flame Body, Poison Point, Effect Spore e Cursed Body aplicam estados ao serem atingidas; Poison Touch e Toxic Chain, ao atacar. Immunity, Insomnia, Own Tempo, Water Veil, Limber e Magma Armor bloqueiam um estado. Guts, Toxic Boost e Flare Boost ficam mais fortes sob estado; Early Bird, Shed Skin, Natural Cure e Healer removem estados.
           </p>
@@ -1645,7 +1573,7 @@ export default async function ManualPage() {
         </Sub>
         <Sub title="Perguntas frequentes">
           <ul className="list-disc space-y-1.5 pl-5 text-xs leading-6 text-slate-400">
-            <li><strong className="text-slate-200">Valem na Liga Semanal, Rush ou Arena Z?</strong> Não, por enquanto só no Arena Draft.</li>
+            <li><strong className="text-slate-200">Valem na Liga Semanal, Rush ou Arena Z?</strong> Na Arena Z, sim. Na Liga Semanal e na Rush, nas ligas que começam a partir de 04/01/2027.</li>
             <li><strong className="text-slate-200">Minha habilidade está desligada ou em 70%. Por quê?</strong> Já há mascotes em campo com habilidades da mesma categoria antes dele. Suba a prioridade dela na montagem de habilidades.</li>
             <li><strong className="text-slate-200">Perco o TM se o mascote evoluir?</strong> Não, o desbloqueio é permanente.</li>
             <li><strong className="text-slate-200">Posso usar um TM em qualquer mascote?</strong> Não, só em quem tem aquela habilidade como oculta; o botão “Quem pode usar” mostra antes de comprar.</li>
@@ -1707,7 +1635,7 @@ export default async function ManualPage() {
             rows={[
               [
                 "PvP (vs jogador)",
-                "Desafie times de outros jogadores. Usa mecânica de tipos e atributos.",
+                "Desafie times de outros jogadores. A sua equipe também pode ser atacada.",
               ],
               [
                 "PvE (vs bot)",
@@ -1725,9 +1653,10 @@ export default async function ManualPage() {
           <Table
             headers={["Evento", "Recompensa"]}
             rows={[
-              ["Vitória em PvP", "ZikaCoins + EXP ao mascote"],
-              ["Derrota em PvP", "EXP reduzido ao mascote"],
-              ["Vitória PvE", "ZikaCoins (com cap diário)"],
+              ["Vitória em PvP", "27% do cofre da equipe derrotada e chance de ovo"],
+              ["Derrota em PvP", "A equipe é desfeita e você recebe 63% do cofre"],
+              ["Vitória PvE", "ZikaCoins (com limite diário), EXP, comida e chance de ovo"],
+              ["Renda passiva", "7 ZC e 14 EXP por mascote por hora, até 24h"],
               [
                 "Espólios do chão",
                 "Chance aleatória de item extra ao vencer PvP",
@@ -1749,11 +1678,11 @@ export default async function ManualPage() {
           <Table
             headers={["Fonte", "Valor aproximado"]}
             rows={[
-              ["Expedição Padrão — 30min", "50–160 ZC"],
-              ["Expedição Padrão — 1h", "80–230 ZC"],
-              ["Expedição Padrão — 3h", "140–370 ZC"],
-              ["Expedição Padrão — 6h", "230–580 ZC"],
-              ["Vitória em Arena PvP", "variável por sala"],
+              ...EXPEDITION_LABELS.map(([duration, label]) => [
+                `Expedição Padrão — ${label}`,
+                `${coinRange(duration, 1)} no Nv.1 · ${coinRange(duration, 100)} no Nv.100`,
+              ]),
+              ["Vitória em Arena PvP", "27% do cofre adversário"],
               ["PvE (dentro do limite diário)", "variável"],
               ["Venda no Bazar", "livre negociação"],
               ["Código de resgate", "definido pelo admin"],
@@ -1819,7 +1748,7 @@ export default async function ManualPage() {
             <li><strong className="text-slate-200">Quando:</strong> só nos <strong className="text-slate-200">primeiros 25 minutos</strong> depois de cada rotação do Bazar (04:00, 10:00, 16:00 e 22:00). Passou esse tempo, os Rebotes desaparecem até a próxima rotação.</li>
             <li><strong className="text-slate-200">Quem pode:</strong> quem <strong className="text-slate-200">não comprou nenhum slot do Miauvadão</strong> naquela rotação. Comprar em qualquer um dos 3 slots (inclusive pela carga de compra) tira o direito ao Rebote. O slot exclusivo &quot;Só pra você&quot; e as TMs da Semana não contam.</li>
             <li><strong className="text-slate-200">Quanto custa:</strong> o mesmo item do slot com um desconto <strong className="text-slate-200">5 pontos percentuais menor</strong> que o do slot original. Dá para pagar em ZC ou LigaCash, e o desconto sai do cofre como nas compras normais.</li>
-            <li><strong className="text-slate-200">Limites:</strong> só <strong className="text-slate-200">1 cópia</strong> de cada item e no máximo <strong className="text-slate-200">2 Rebotes por rotação</strong>. Depois disso, só na próxima rotação. O Rebote não gasta o estoque do Miauvadão (o limite extra existe só para jogadores elegíveis), mas <strong className="text-slate-200">consome uma das suas 2 compras diárias</strong>, como qualquer compra do Miauvadão. Cada cartão mostra um timer até o fim da janela.</li>
+            <li><strong className="text-slate-200">Limites:</strong> só <strong className="text-slate-200">1 cópia</strong> de cada item e no máximo <strong className="text-slate-200">2 Rebotes por rotação</strong>. Depois disso, só na próxima rotação. O Rebote não gasta o estoque do Miauvadão (o limite extra existe só para jogadores elegíveis), mas <strong className="text-slate-200">consome uma das suas 2 cargas de compra</strong>, como qualquer compra do Miauvadão. Cada cartão mostra um timer até o fim da janela.</li>
             <li><strong className="text-slate-200">Vinculado à conta:</strong> o item comprado no Rebote traz a etiqueta <strong className="text-cyan-200">🔒 Vinculado à conta</strong>. Você pode usá-lo normalmente, mas ele <strong className="text-slate-200">não pode ser vendido, anunciado, leiloado, oferecido em proposta ou troca</strong> nem entrar na fusão de ovos.</li>
             <li><strong className="text-slate-200">Inventário:</strong> itens vinculados nunca se misturam com os comuns. Eles aparecem em um cartão separado (Itens Especiais), a comida e os doces têm um contador próprio e os ovos mostram a etiqueta. Se você tem unidades comuns e vinculadas do mesmo item, ao usar o item as comuns são gastas primeiro.</li>
           </ul>
@@ -1832,8 +1761,8 @@ export default async function ManualPage() {
           <Table
             headers={["Resultado", "Pontos", "EXP ao mascote"]}
             rows={[
-              ["Vitória", "+2 pontos + prêmios", "35 EXP"],
-              ["Derrota", "+0 pontos", "15 EXP"],
+              ["Vitória", "+3 pontos + prêmios", `${EXP_REWARDS.MATCH_PLAYED + EXP_REWARDS.MATCH_WIN} EXP`],
+              ["Derrota", "+0 pontos", `${EXP_REWARDS.MATCH_PLAYED} EXP`],
               [
                 "Partida jogada (qualquer)",
                 "contabiliza para streaks e conquistas",
@@ -1907,8 +1836,12 @@ export default async function ManualPage() {
                 "um dia de bônus por dia corrido",
               ],
               [
-                "Bônus de EXP global",
-                "+% em todas as fontes de EXP enquanto ativo",
+                "SUS grátis",
+                "o Atendimento SUS da Arena Z não custa ZC",
+              ],
+              [
+                "Laboratório mais barato",
+                "50% de desconto na primeira análise de cada mascote",
               ],
               [
                 "Itens exclusivos",

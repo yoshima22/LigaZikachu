@@ -41,12 +41,12 @@ const GUIDE_SECTIONS: Section[] = [
       <div className="space-y-2">
         <p>Selecione de <strong className="text-slate-200">1 a 6 mascotes</strong> livres para montar uma equipe. Mascotes feridos, em repouso, expedição ou Bazar não podem entrar.</p>
         <div className="rounded-lg border border-border/40 bg-slate-900/60 p-3 space-y-1.5">
-          <p className="font-semibold text-slate-300">Tipos de equipe:</p>
-          <p>🤖 <strong className="text-green-300">PvE</strong> — Batalha apenas contra bots. <span className="text-green-400">Seguro</span>: não pode ser atacado por outros jogadores.</p>
-          <p>⚔️ <strong className="text-red-300">PvP</strong> — Fica exposto a ataques. Não combate bots, mas gera <span className="text-[#FFCB05]">renda passiva</span> automática.</p>
-          <p>🏆 <strong className="text-[#FFCB05]">PvE + PvP</strong> — Pode lutar contra bots E fica exposto. Melhor dos dois mundos, maior risco.</p>
+          <p className="font-semibold text-slate-300">Toda equipe na Arena:</p>
+          <p>🤖 <strong className="text-green-300">PvE</strong> — pode lutar contra bots.</p>
+          <p>⚔️ <strong className="text-red-300">PvP</strong> — pode atacar e <span className="text-red-300">ser atacada</span> por outros jogadores.</p>
+          <p>🪙 <strong className="text-[#FFCB05]">Renda passiva</strong> — rende ZC e EXP por hora. Equipes de treino e do modo casual não rendem.</p>
         </div>
-        <p className="text-slate-500">⏳ Ao sair da arena, cada mascote fica em <strong className="text-orange-300">cooldown de 15–30 min</strong> antes de poder entrar novamente. Isso evita rotações instantâneas.</p>
+        <p className="text-slate-500">⏳ Ao sair da arena, cada mascote fica em <strong className="text-orange-300">cooldown de 10 min</strong> antes de poder entrar novamente. Isso evita rotações instantâneas.</p>
       </div>
     ),
   },
@@ -88,10 +88,10 @@ const GUIDE_SECTIONS: Section[] = [
         <div className="rounded-lg border border-border/40 bg-slate-900/60 p-3 space-y-1.5">
           <p className="font-semibold text-slate-300">Fontes de recurso:</p>
           <p>⚔️ <strong className="text-slate-200">Vitórias PvE</strong> — ZC, EXP e itens adicionados ao cofre após cada batalha.</p>
-          <p>🤝 <strong className="text-slate-200">Renda Passiva (PvP/BOTH)</strong> — <span className="text-[#FFCB05]">+5 ZC e +10 EXP por mascote por hora</span>, acumulada automaticamente no cofre. Máximo de 24h de acúmulo.</p>
-          <p>🏆 <strong className="text-slate-200">Vitória defensiva PvP</strong> — Além de guardar seu cofre, o defensor recebe bônus de ZC e pode dropar ovos.</p>
+          <p>🤝 <strong className="text-slate-200">Renda Passiva</strong> — <span className="text-[#FFCB05]">+7 ZC e +14 EXP por mascote por hora</span>, acumulada automaticamente no cofre. Máximo de 24h de acúmulo.</p>
+          <p>🏆 <strong className="text-slate-200">Vitória defensiva PvP</strong> — Além de guardar seu cofre e levar parte do cofre do atacante, o defensor recebe bônus de ZC e pode dropar ovos.</p>
         </div>
-        <p className="text-slate-500">O cofre fica visível para outros jogadores PvP — eles podem atacar para roubar uma parcela do que você acumulou.</p>
+        <p className="text-slate-500">O cofre fica visível para outros jogadores PvP — eles podem atacar para levar 27% do que você acumulou.</p>
       </div>
     ),
   },
@@ -100,7 +100,7 @@ const GUIDE_SECTIONS: Section[] = [
     title: "Multiplicador de Tempo",
     content: (
       <div className="space-y-2">
-        <p>Quanto mais tempo a equipe fica na Arena, <strong className="text-[#FFCB05]">maior o multiplicador</strong> aplicado ao cofre quando você retirar.</p>
+        <p>Quanto mais tempo a equipe fica na Arena, <strong className="text-[#FFCB05]">maior o multiplicador</strong> da renda passiva quando você retirar.</p>
         <div className="rounded-lg border border-[#FFCB05]/20 bg-[#FFCB05]/5 p-3">
           <div className="grid grid-cols-4 gap-1 text-center text-[10px]">
             {[
@@ -120,8 +120,8 @@ const GUIDE_SECTIONS: Section[] = [
         </div>
         <div className="rounded-lg border border-slate-700/40 bg-slate-900/40 p-2.5 space-y-1 text-[11px]">
           <p className="font-semibold text-slate-300">⚠️ Detalhes importantes:</p>
-          <p>• O multiplicador se aplica <strong>apenas sobre a renda passiva PvP</strong> (para equipes PvE+PvP). Ganhos de batalha PvE não são multiplicados.</p>
-          <p>• Retirar dentro de <strong className="text-red-300">2h após a última batalha PvP</strong> reduz o multiplicador pela metade (penalidade de saída rápida).</p>
+          <p>• O multiplicador se aplica <strong>apenas sobre a renda passiva</strong>. Ganhos de PvE, moedas tomadas em PvP e comida não são multiplicados.</p>
+          <p>• Retirar dentro de <strong className="text-red-300">2h após a última batalha PvP</strong> tira 30% do bônus (ex.: ×3.0 vira ×2.4).</p>
           <p>• O <span className="text-[#FFCB05]">debuff de estamina</span> e o multiplicador de tempo são independentes — convém sair entre 12h–24h para equilibrar os dois.</p>
         </div>
         <p className="text-slate-500 text-[11px]">💡 Ponto ideal: em torno de <strong className="text-slate-300">18–24h</strong> o multiplicador já está em ×2.5–×3.0 com debuff de -36%–-48%. Ficar além de 30h aumenta o multiplicador mas o debuff começa a pesar muito nos combates.</p>
@@ -138,7 +138,7 @@ const GUIDE_SECTIONS: Section[] = [
             {
               n: "1",
               title: "Você ataca",
-              body: "Escolha uma equipe adversária visível na seção PvP. Cooldown de 10 min entre ataques. Você não pode atacar o mesmo time por 30 min.",
+              body: "Escolha uma equipe adversária visível na seção PvP. Cooldown de 5 min entre ataques, e a equipe não pode sair da Arena nesses 5 min. Você não pode atacar o mesmo time por 30 min.",
               color: "border-blue-500/30 bg-blue-500/5 text-blue-300",
             },
             {
@@ -150,13 +150,13 @@ const GUIDE_SECTIONS: Section[] = [
             {
               n: "3a",
               title: "Atacante vence",
-              body: "Rouba 30% do cofre adversário (com multiplicador de tempo do defensor). O defensor perde mascotes feridos e 40% do cofre vai para o chão.",
+              body: "Leva 27% do cofre adversário (já com o multiplicador de tempo dele). Outros 10% caem no chão e 63% voltam para o dono. A equipe derrotada é desfeita, com os mascotes feridos.",
               color: "border-green-500/30 bg-green-500/5 text-green-300",
             },
             {
               n: "3b",
               title: "Defensor vence",
-              body: "Guarda o cofre intacto + recebe bônus de ZC (40–125 ZC base + bônus de rival/defesa perfeita) + possibilidade de dropar um ovo.",
+              body: "Guarda o cofre intacto e leva 27% do cofre do atacante, cuja equipe é desfeita. Ainda recebe bônus de ZC (40–125 ZC base + bônus de rival/defesa perfeita) e pode dropar um ovo.",
               color: "border-purple-500/30 bg-purple-500/5 text-purple-300",
             },
             {
@@ -168,7 +168,7 @@ const GUIDE_SECTIONS: Section[] = [
             {
               n: "5",
               title: "Ferimentos",
-              body: "O time perdedor pode ter mascotes feridos. Use Atendimento SUS (10 ZC) para curar — o mascote entra em repouso de 3h antes de voltar ao banco.",
+              body: "Quem cai em combate fica ferido, mesmo no time vencedor. Use Atendimento SUS (10 ZC) para curar — o repouso é de até 1h30 e diminui com Vitalidade, felicidade e amigos (mínimo de 30 min).",
               color: "border-red-500/30 bg-red-500/5 text-red-300",
             },
           ].map(step => (
@@ -192,13 +192,13 @@ const GUIDE_SECTIONS: Section[] = [
     title: "Batalhas PvE (Bots)",
     content: (
       <div className="space-y-2">
-        <p>Enfrente treinadores automáticos com dificuldades diferentes. Cooldown de <strong className="text-slate-200">3 min</strong> entre batalhas.</p>
+        <p>Enfrente treinadores automáticos com dificuldades diferentes. Cooldown de <strong className="text-slate-200">5 min</strong> por equipe.</p>
         <div className="rounded-lg border border-border/40 bg-slate-900/60 p-3">
           <div className="grid grid-cols-3 gap-2 text-center text-[10px]">
             {[
-              { diff: "Fácil", mult: "×0.7", reward: "Menor risco, menos loot", color: "text-green-400" },
-              { diff: "Normal", mult: "×1.0", reward: "Equilibrado", color: "text-blue-400" },
-              { diff: "Difícil", mult: "×1.8", reward: "Risco alto, +80% loot", color: "text-red-400" },
+              { diff: "Fácil", mult: "×0.8", reward: "Menor risco, menos loot", color: "text-green-400" },
+              { diff: "Normal", mult: "×1.2", reward: "Equilibrado", color: "text-blue-400" },
+              { diff: "Difícil", mult: "×2.0", reward: "Risco alto, maior loot", color: "text-red-400" },
             ].map(d => (
               <div key={d.diff} className="rounded bg-slate-800/60 p-2 space-y-1">
                 <p className={`font-bold ${d.color}`}>{d.diff}</p>
@@ -208,8 +208,8 @@ const GUIDE_SECTIONS: Section[] = [
             ))}
           </div>
         </div>
-        <p className="text-slate-500">O bot é <strong className="text-slate-300">gerado deterministicamente</strong> — o nível do bot muda a cada 10 min, mas é igual para todos que batalham no mesmo período. Use o preview antes de confirmar.</p>
-        <p className="text-slate-500">Recompensas PvE têm redução global de <strong className="text-slate-300">15%</strong> comparado ao base (para equilibrar com PvP passivo).</p>
+        <p className="text-slate-500">O bot tem o mesmo número de mascotes que a sua equipe e <strong className="text-slate-300">muda a cada 10 min</strong>. Cada equipe tem o seu adversário. Use o preview antes de confirmar.</p>
+        <p className="text-slate-500">Se a equipe inteira cair, ela é desfeita e você recebe <strong className="text-slate-300">63%</strong> do cofre. Os ganhos de ZC em PvE têm um limite diário.</p>
       </div>
     ),
   },
@@ -227,7 +227,7 @@ const GUIDE_SECTIONS: Section[] = [
                 <td>Comum</td>
                 <td>Raro</td>
                 <td>Especial</td>
-                <td>Lab</td>
+                <td>Evento</td>
               </tr>
             </thead>
             <tbody className="space-y-1">
@@ -249,7 +249,7 @@ const GUIDE_SECTIONS: Section[] = [
             </tbody>
           </table>
         </div>
-        <p className="text-slate-500 text-[11px]">Defesa perfeita = defensor mais fraco vencendo o atacante. Rival = existe relação de RIVAL entre os times.</p>
+        <p className="text-slate-500 text-[11px]">Defesa perfeita = vencer um atacante com soma de níveis mais de 25% maior que a sua. Rival = existe relação de RIVAL entre os times.</p>
       </div>
     ),
   },

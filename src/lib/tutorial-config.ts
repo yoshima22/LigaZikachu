@@ -123,11 +123,11 @@ export const TUTORIALS: Record<string, PageTutorial> = {
 
   // ── Combates ────────────────────────────────────────────────────────
   "arena-z": tut("arena-z", [
-    at("Montar Equipe", "Escolha mascotes saudáveis (não feridos, em expedição ou no Bazar) e o modo da equipe: só PvE (luta contra bots), só PvP (fica exposta a ataques de jogadores) ou misto.", "Montar Equipe"),
+    at("Montar Equipe", "Escolha mascotes saudáveis (não feridos, em expedição ou no Bazar) e uma sala. A equipe luta contra bots e jogadores, e também pode ser atacada.", "Montar Equipe"),
     at("Minhas Equipes", "Suas equipes na arena (máx. 3). Cada uma acumula ZC, EXP e itens num cofre; você só recebe ao retirar a equipe.", "Minhas Equipes"),
-    at("Salas", "Salas por nível. Escolha seu time e depois o alvo. Cooldown de 10 min entre ataques, e o mesmo time só pode ser atacado de novo após 30 min.", "Salas"),
-    note("Cofre e estamina", "Quanto mais tempo na arena, maior o multiplicador do cofre, mas a estamina cai e os mascotes lutam piores. Retirar entre 12h e 24h costuma equilibrar."),
-    at("SUS", "Mascote derrotado fica ferido. O Atendimento SUS (10 ZC) cura, e ele descansa 3h antes de voltar ao banco.", "SUS"),
+    at("Salas", "Salas por nível. Escolha seu time e depois o alvo. Cooldown de 5 min entre ataques, e o mesmo time só pode ser atacado de novo após 30 min.", "Salas"),
+    note("Cofre e estamina", "Quanto mais tempo na arena, maior o multiplicador da renda passiva, mas a estamina cai e os mascotes lutam piores. Retirar entre 12h e 24h costuma equilibrar."),
+    at("SUS", "Mascote derrotado fica ferido. O Atendimento SUS (10 ZC) cura, e ele descansa de 30 min a 1h30 antes de voltar ao banco.", "SUS"),
     at("Guia", "Regras completas: cofre, PvP, PvE, drops de ovos e mais. O Prof. Enguiça explica tudo.", "Guia"),
   ]),
   "arena-draft": tut("arena-draft", [
