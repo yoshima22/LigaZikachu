@@ -118,7 +118,7 @@ type PageData = {
     requiredGeneralClues: number;
     requiredSpecificClues: number;
   };
-  weekHighlights: Array<{ id: string; name: string; pokemonId: number; ownerId: string; ownerName: string; role: string; damageDealt: number; damageTaken: number; kosDealt: number; heals: number; attackActions: number; matches: number; wins: number }>;
+  weekHighlights: Array<{ id: string; name: string; pokemonId: number; ownerId: string; ownerName: string; role: string; damageDealt: number; damageTaken: number; kosDealt: number; heals: number; healed: number; attackActions: number; matches: number; wins: number; survived: number; crits: number; maxHit: number; guarded: number }>;
   opponentAnalyses: Record<string, OpponentAnalysis>;
   tierNotice?: TierNotice | null;
   nextTiers?: { playerId: string; tier: string | null; playerName: string }[];
@@ -426,6 +426,9 @@ function LeagueTab({ data }: { data: PageData }) {
 
 type HighlightEntry = PageData["weekHighlights"][number];
 
+// A cura média na liga é de ~400 HP: 40 pontos por cura + 1 a cada 10 HP dão peso parecido à quantidade e ao valor.
+const healPoints = (h: HighlightEntry) => h.heals * 40 + Math.round(h.healed / 10);
+
 const HIGHLIGHT_CATEGORIES: Array<{
   title: string;
   emoji: string;
@@ -437,12 +440,15 @@ const HIGHLIGHT_CATEGORIES: Array<{
   { title: "Maior Dano Causado", emoji: "⚔️", color: "text-red-400", sortFn: (a, b) => b.damageDealt - a.damageDealt, valueFn: h => `${h.damageDealt.toLocaleString()} dano` },
   { title: "Mais KOs", emoji: "💀", color: "text-orange-400", sortFn: (a, b) => b.kosDealt - a.kosDealt, valueFn: h => `${h.kosDealt} KOs`, filterFn: h => h.kosDealt > 0 },
   { title: "Mais Resistente", emoji: "🛡️", color: "text-green-400", sortFn: (a, b) => b.damageTaken - a.damageTaken, valueFn: h => `${h.damageTaken.toLocaleString()} dano absorvido` },
-  { title: "Melhor Cuidador", emoji: "💚", color: "text-cyan-400", sortFn: (a, b) => b.heals - a.heals, valueFn: h => `${h.heals} curas`, filterFn: h => h.heals > 0 },
+  { title: "Melhor Cuidador", emoji: "💚", color: "text-cyan-400", sortFn: (a, b) => healPoints(b) - healPoints(a) || b.healed - a.healed, valueFn: h => `${healPoints(h).toLocaleString("pt-BR")} pts · ${h.heals} ${h.heals === 1 ? "cura" : "curas"} · ${h.healed.toLocaleString("pt-BR")} HP`, filterFn: h => h.heals > 0 },
   { title: "Maior Taxa de Vitória", emoji: "🏆", color: "text-yellow-400", sortFn: (a, b) => (b.wins / Math.max(1, b.matches)) - (a.wins / Math.max(1, a.matches)) || (b.wins - a.wins), valueFn: h => `${Math.round((h.wins / Math.max(1, h.matches)) * 100)}% (${h.wins}V/${h.matches}P)`, filterFn: h => h.matches >= 2 && h.wins > 0 },
-  { title: "Mais Presente", emoji: "📅", color: "text-violet-400", sortFn: (a, b) => b.matches - a.matches, valueFn: h => `${h.matches} combates`, filterFn: h => h.matches > 0 },
   { title: "Maior Dano Médio", emoji: "📈", color: "text-pink-400", sortFn: (a, b) => (b.damageDealt / Math.max(1, b.matches)) - (a.damageDealt / Math.max(1, a.matches)), valueFn: h => `${Math.round(h.damageDealt / Math.max(1, h.matches)).toLocaleString()} por combate`, filterFn: h => h.matches >= 2 && h.damageDealt > 0 },
   { title: "Melhor Finalizador", emoji: "🎯", color: "text-amber-400", sortFn: (a, b) => (b.kosDealt / Math.max(1, b.matches)) - (a.kosDealt / Math.max(1, a.matches)), valueFn: h => `${(h.kosDealt / Math.max(1, h.matches)).toFixed(1)} KOs/combate`, filterFn: h => h.matches >= 2 && h.kosDealt > 0 },
   { title: "Atacante Ágil", emoji: "💨", color: "text-sky-400", sortFn: (a, b) => b.attackActions - a.attackActions, valueFn: h => `${h.attackActions} ataques`, filterFn: h => h.attackActions > 0 },
+  { title: "Golpe Mais Forte", emoji: "💥", color: "text-rose-400", sortFn: (a, b) => b.maxHit - a.maxHit, valueFn: h => `${h.maxHit.toLocaleString("pt-BR")} de dano em um golpe`, filterFn: h => h.maxHit > 0 },
+  { title: "Rei dos Críticos", emoji: "⚡", color: "text-yellow-300", sortFn: (a, b) => b.crits - a.crits || b.damageDealt - a.damageDealt, valueFn: h => `${h.crits} ${h.crits === 1 ? "crítico" : "críticos"}`, filterFn: h => h.crits > 0 },
+  { title: "Guarda-Costas", emoji: "🤝", color: "text-teal-400", sortFn: (a, b) => b.guarded - a.guarded, valueFn: h => `${h.guarded.toLocaleString("pt-BR")} de dano protegendo aliados`, filterFn: h => h.guarded > 0 },
+  { title: "Último de Pé", emoji: "🧗", color: "text-lime-400", sortFn: (a, b) => b.survived - a.survived || a.matches - b.matches, valueFn: h => `de pé em ${h.survived} de ${h.matches} combates`, filterFn: h => h.survived > 0 },
 ];
 
 function WeekHighlights({ highlights }: { highlights: HighlightEntry[] }) {
