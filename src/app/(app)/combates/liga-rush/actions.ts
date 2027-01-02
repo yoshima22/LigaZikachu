@@ -14,6 +14,7 @@ import { canSelectTrainingStance } from "@/lib/training-journey-state";
 import { runLeagueCombat, toLeagueMascot } from "@/lib/league-combat";
 import { recordLeagueBattleProgress } from "@/lib/training-journeys";
 import { loadLeagueAbilities } from "@/lib/league-abilities";
+import { tallyHighlights } from "@/lib/league-highlights";
 import { normalizeBattleDivision, validateBattleDivision, evaluateBattleTeam } from "@/lib/battle-divisions";
 import { swissPairSlot, type PairingPlayer } from "@/lib/league-pairing";
 import { MEGA_STONES } from "@/lib/mega-evolution";
@@ -234,7 +235,7 @@ export async function getRushDataAction() {
   const blockedFromRush = previousFinished
     ? (Array.isArray(ruleData(previousFinished.ruleJson).noShowPlayerIds) && (ruleData(previousFinished.ruleJson).noShowPlayerIds as string[]).includes(player.id))
     : false;
-  const weekHighlights = buildRushHighlights(league.matches, names);
+  const weekHighlights = tallyHighlights(league.matches).map((stat) => ({ ...stat, ownerName: names[stat.ownerId] ?? "Jogador" }));
   const rushTimes = await getRushTimes();
   const currentDate = brtDate();
   const firstBattleDate = brtDate(league.weekStart);
@@ -281,14 +282,6 @@ export async function getRushScoutingAnalysisAction(targetPlayerId:string, match
     const opponents=opponentIds.length?await prisma.player.findMany({where:{id:{in:opponentIds}},select:{id:true,displayName:true}}):[];const opponentNames=new Map(opponents.map(entry=>[entry.id,entry.displayName]));const matches=base.matches+rushMatches.length;const analysis={...base,matches,wins,losses,draws,score:wins*3+draws,winRate:matches?Math.round(wins/matches*100):0,averageDamage:matches?Math.round(totalDamage/matches):0,topMascots:[...mascotUsage.values()].sort((a,b)=>b.uses-a.uses).slice(0,6),typePreferences:[...typeUsage].sort((a,b)=>b[1]-a[1]).slice(0,6).map(([name,count])=>({name,count})),rolePreferences:[...roleUsage].sort((a,b)=>b[1]-a[1]).slice(0,6).map(([name,count])=>({name,count})),recentMatches:[...rushRecent.map(entry=>({...entry,opponentName:entry.opponentId?opponentNames.get(entry.opponentId)??"Jogador":"BYE"})),...base.recentMatches].sort((a,b)=>String(b.resolvedAt).localeCompare(String(a.resolvedAt))).slice(0,5)};
     return{analysis:JSON.parse(JSON.stringify(analysis))};
   }catch(error){console.error("[rush-scouting] Falha ao carregar análise",error);return{error:"Não foi possível carregar a análise. Tente novamente."};}
-}
-
-function buildRushHighlights(matches: Array<{ replayJson: unknown; resultJson: unknown; winnerId: string | null }>, names: Record<string,string>) {
-  type Stat = { id:string; name:string; pokemonId:number; ownerId:string; ownerName:string; role:string; damageDealt:number; damageTaken:number; kosDealt:number; heals:number; attackActions:number; matches:number; wins:number };
-  const stats = new Map<string,Stat>();
-  const blank = (turn:any, actor=true):Stat => ({ id:actor?turn.actorId:turn.targetId,name:actor?turn.actorName:turn.targetName,pokemonId:(actor?turn.actorPokemonId:turn.targetPokemonId)??0,ownerId:(actor?turn.actorOwnerId:turn.targetOwnerId)??"",ownerName:names[(actor?turn.actorOwnerId:turn.targetOwnerId)??""]??"Jogador",role:(actor?turn.actorRole:turn.targetRole)??"",damageDealt:0,damageTaken:0,kosDealt:0,heals:0,attackActions:0,matches:0,wins:0});
-  for (const match of matches) { if (!Array.isArray(match.replayJson)) continue; const seen=new Set<string>(); const hp=new Map<string,number>(); const result=ruleData(match.resultJson); for(const fighter of [...(Array.isArray(result.lineupA)?result.lineupA:[]),...(Array.isArray(result.lineupB)?result.lineupB:[])] as any[])if(fighter?.id)hp.set(fighter.id,Number(fighter.maxHp)||Number(fighter.hp)||0); for(const turn of match.replayJson as any[]){ if(!turn?.actorId||!turn?.targetId)continue; const actor=stats.get(turn.actorId)??blank(turn,true); const target=stats.get(turn.targetId)??blank(turn,false); seen.add(turn.actorId);seen.add(turn.targetId); if(turn.action==="ATTACK"){actor.attackActions++;const damage=Math.max(0,Number(turn.damage)||0);actor.damageDealt+=damage;target.damageTaken+=damage;const before=hp.get(turn.targetId)??0;const after=Math.max(0,before-damage);hp.set(turn.targetId,after);if(before>0&&after<=0)actor.kosDealt++;} if((turn.action==="HEAL"||turn.action==="DEFEND")&&String(turn.effect??"").toLowerCase().includes("cur"))actor.heals++; stats.set(actor.id,actor);stats.set(target.id,target);} for(const id of seen){const stat=stats.get(id);if(stat){stat.matches++;if(stat.ownerId===match.winnerId)stat.wins++;}} }
-  return [...stats.values()];
 }
 
 function buildRushBannedMascots(matches: Array<{ battleDate:string; battleSlot:number; status:string; playerAId:string; playerBId:string|null; resultJson:unknown }>, names:Record<string,string>) {
