@@ -2,8 +2,6 @@ import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getAppSession } from "@/lib/session";
-import { RetrospectivaButton } from "../../perfil/_components/retrospectiva-button";
-import { recapYear } from "@/lib/player-recap";
 import { prisma } from "@/lib/prisma";
 import { isStaff } from "@/lib/auth/permissions";
 import { loadTrainers } from "@/lib/trainer-creator/store";
@@ -327,7 +325,6 @@ export default async function PlayerDetailPage({
         trainer={trainers[playerId] ?? DEFAULT_TRAINER}
         trainerHref={isSelf ? "/personagem" : undefined}
       />
-      {isSelf && <RetrospectivaButton year={recapYear()} />}
       {process.env.NEXT_PUBLIC_SHOW_LEGACY_PROFILE_HERO === "1" && (
       (() => {
         const AVATAR = 80;
