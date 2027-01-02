@@ -8,7 +8,7 @@ import { makeBotRoster, makeSimPlayer, simulateWeek } from "./simulate";
 import { megaOverflow, repairMegaSlots, typeChoiceOf, applyBattleToState, chooseActives, freshDayState, validateFormation, type Formation, type MascotSnap } from "./team";
 import { sumAggs } from "./scoring";
 import { buildStandings, modifierPct, type Result, type StandRow } from "./standings";
-import { isReiDoRioOpen, mergeConfig } from "./config";
+import { isReiDoRioOpen, mergeConfig, zcForPoints } from "./config";
 import { initialStandings, pointsWinner } from "./engine";
 
 const roster = makeBotRoster("t", "MEDIO", 20);
@@ -329,4 +329,10 @@ test("placar igual na casa exibida é empate (Drake 59,09 x Glauco 59,08)", () =
   assert.equal(pointsWinner(5900, 5900), "DRAW");
   assert.equal(pointsWinner(5920, 5908), "A");
   assert.equal(pointsWinner(5845, 5893), "B");
+});
+
+test("troca por ZC: 1 ponto = 2 ZC, sobra menor que 1 ponto não vira ZC", () => {
+  assert.equal(zcForPoints(4786_82), 9572);
+  assert.equal(zcForPoints(199), 2);
+  assert.equal(zcForPoints(99), 0);
 });

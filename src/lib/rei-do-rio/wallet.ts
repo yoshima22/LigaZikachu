@@ -2,8 +2,9 @@
 // que acumula entre edições e paga as caixas de recompensa (1 resgate por caixa). Tudo idempotente e atômico.
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { creditCoins } from "@/lib/zikacoins";
 import { giftPayload, resolveItems, type ResolvedItem } from "@/lib/amigo-oculto/catalog-db";
-import { PT, REI_DO_RIO_LAST_DAY, isReiDoRioClosed } from "./config";
+import { PT, REI_DO_RIO_LAST_DAY, isReiDoRioClosed, zcForPoints } from "./config";
 import { REWARD_BOXES, boxByKey, optionOf } from "./rewards";
 
 type Tx = Prisma.TransactionClient;
@@ -75,5 +76,27 @@ export async function claimBox(playerId: string, boxKey: string, optionKey: stri
     return { ok: true, giftId };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Não foi possível resgatar." };
+  }
+}
+
+/** Troca TODO o saldo por ZC. Só pontos inteiros viram ZC; a sobra menor que 1 ponto é zerada. */
+export async function exchangePointsForCoins(playerId: string): Promise<{ ok: true; zc: number } | { ok: false; error: string }> {
+  if (isReiDoRioClosed()) return { ok: false, error: `A troca terminou em ${REI_DO_RIO_LAST_DAY}.` };
+  try {
+    const zc = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"rdr-wallet:" + playerId}))`;
+      const wallet = await tx.reiRioWallet.findUnique({ where: { playerId }, select: { balance: true } });
+      const balance = wallet?.balance ?? 0;
+      const amount = zcForPoints(balance);
+      if (amount < 1) throw new Error("Você precisa de pelo menos 1 ponto para trocar.");
+      // Só zera se o saldo ainda for o mesmo que foi convertido.
+      const debit = await tx.reiRioWallet.updateMany({ where: { playerId, balance }, data: { balance: 0, spent: { increment: balance } } });
+      if (debit.count !== 1) throw new Error("Seu saldo mudou. Tente de novo.");
+      await creditCoins(tx, { playerId, type: "PARTICIPATION_REWARD", amount, description: "Rei do Rio: troca de pontos por ZC" });
+      return amount;
+    });
+    return { ok: true, zc };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Não foi possível trocar." };
   }
 }

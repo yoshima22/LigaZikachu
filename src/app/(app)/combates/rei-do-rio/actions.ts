@@ -12,7 +12,7 @@ import {
 } from "@/lib/rei-do-rio/service";
 import { getEditionView, listEditions, loadDayMatches, loadReplay, loadReport } from "@/lib/rei-do-rio/view";
 import { prisma } from "@/lib/prisma";
-import { claimBox, loadBoxesView } from "@/lib/rei-do-rio/wallet";
+import { claimBox, exchangePointsForCoins, loadBoxesView } from "@/lib/rei-do-rio/wallet";
 import { sendRegistrationInvite } from "@/lib/rei-do-rio/notify";
 
 const DENIED = { ok: false as const, error: "Acesso restrito à equipe ADMIN." };
@@ -126,6 +126,14 @@ export async function claimBoxAction(boxKey: string, optionKey: string) {
   const r = await claimBox(me.playerId, boxKey, optionKey);
   revalidatePath(PATH);
   return r.ok ? { ok: true as const } : { ok: false as const, error: r.error };
+}
+
+export async function exchangePointsAction() {
+  const me = await getReiPlayer();
+  if (!me) return DENIED;
+  const r = await exchangePointsForCoins(me.playerId);
+  revalidatePath(PATH);
+  return r;
 }
 
 // ── Administração / testes ────────────────────────────────────────────────────

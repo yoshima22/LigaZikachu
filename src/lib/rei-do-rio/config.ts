@@ -84,4 +84,7 @@ export function mergeConfig(raw: unknown): ReiConfig {
 
 /** Pontos são guardados em centésimos (inteiros) para a soma nunca divergir. */
 export const PT = 100;
+export const ZC_PER_POINT = 2;
+/** ZC recebidos por um saldo em centésimos: só pontos inteiros contam. */
+export const zcForPoints = (centi: number) => Math.max(0, Math.floor(centi / PT)) * ZC_PER_POINT;
 export const fmtPts = (centi: number) => (centi / PT).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });

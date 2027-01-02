@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { JohtoRewardOpening } from "@/app/(app)/torneios/[slug]/admin/_components/johto-reward-opening";
-import { PT, REI_DO_RIO_LAST_DAY, fmtPts } from "@/lib/rei-do-rio/config";
+import { PT, REI_DO_RIO_LAST_DAY, ZC_PER_POINT, fmtPts, zcForPoints } from "@/lib/rei-do-rio/config";
 import type { BoxesView } from "@/lib/rei-do-rio/wallet";
 import { ItemIcon } from "@/app/(app)/amigo-oculto/_components/package-ui";
-import { claimBoxAction, loadBoxesAction } from "../actions";
+import { claimBoxAction, exchangePointsAction, loadBoxesAction } from "../actions";
 import { Card, Empty, Skeleton, Title } from "./rei-ui";
 
 const TIER_RING = ["", "border-emerald-400/30", "border-sky-400/30", "border-sky-300/40", "border-fuchsia-400/30", "border-fuchsia-300/40", "border-amber-400/40", "border-amber-300/50", "border-amber-200/70"];
@@ -18,6 +18,7 @@ export function BoxesView({ onToast }: { onToast: (ok: boolean, text: string) =>
   const [error, setError] = useState<string | null>(null);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [pick, setPick] = useState<Record<string, string>>({});
+  const [swapping, setSwapping] = useState(false);
   const [opening, setOpening] = useState<{ box: BoxesView["boxes"][number]; option: BoxesView["boxes"][number]["options"][number] } | null>(null);
 
   const load = useCallback(async () => {
@@ -37,6 +38,16 @@ export function BoxesView({ onToast }: { onToast: (ok: boolean, text: string) =>
     setOpening({ box, option });
   };
 
+  const zc = zcForPoints(data.balance);
+  const swap = async () => {
+    if (!confirm(`Trocar TODOS os seus ${fmtPts(data.balance)} pontos por ${zc.toLocaleString("pt-BR")} ZC? Você não poderá usar esses pontos nas caixas, e a sobra menor que 1 ponto é zerada. Não dá para desfazer.`)) return;
+    setSwapping(true);
+    const r = await exchangePointsAction();
+    if (r.ok) onToast(true, `💰 Você recebeu ${r.zc.toLocaleString("pt-BR")} ZC.`); else onToast(false, r.error ?? "Não foi possível trocar.");
+    await load();
+    setSwapping(false);
+  };
+
   return (
     <div className="space-y-4">
       <Card glow>
@@ -51,7 +62,9 @@ export function BoxesView({ onToast }: { onToast: (ok: boolean, text: string) =>
           <li>Cada caixa custa uma quantidade de pontos, pode ser resgatada <b className="text-white">uma única vez</b> e deixa você <b className="text-white">escolher 1 entre 3 prêmios</b>. Quanto mais cara, melhor o prêmio.</li>
           <li>Referência: uma semana rende em média <b className="text-white">~800 pontos</b> (de ~450 a ~1.500, conforme o desempenho). A temporada de dezembro tem 4 semanas.</li>
           <li>O resgate vai até <b className="text-white">{REI_DO_RIO_LAST_DAY}, às 23h59</b>. Pontos não usados até lá se perdem.</li>
+          <li>Sobrou ponto? Troque o saldo por ZikaCoins: <b className="text-white">1 ponto = {ZC_PER_POINT} ZC</b>.</li>
         </ul>
+        {zc > 0 && <button disabled={swapping} onClick={() => void swap()} className="mt-3 w-full rounded-xl border border-amber-300/60 bg-amber-300/10 px-4 py-2.5 text-sm font-black text-amber-200 hover:bg-amber-300/20 disabled:opacity-40 sm:w-auto">{swapping ? "Trocando..." : `💰 Trocar ${fmtPts(data.balance)} pontos por ${zc.toLocaleString("pt-BR")} ZC`}</button>}
       </Card>
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
