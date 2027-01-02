@@ -12,6 +12,8 @@ for (const file of readdirSync("public/mundo", { recursive: true, withFileTypes:
 const nextConfig = {
   env: {
     TZ: "America/Sao_Paulo",
+    // Gravada na página e na resposta do servidor: se diferem, a aba está desatualizada.
+    NEXT_PUBLIC_APP_VERSION: process.env.VERCEL_GIT_COMMIT_SHA ?? "dev",
     NEXT_PUBLIC_WORLD_ART: worldArt.digest("hex").slice(0, 10),
   },
   poweredByHeader: false,

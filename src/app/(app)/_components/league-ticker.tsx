@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { RefreshCw } from "lucide-react";
 
 type TickerEvent = {
   id: string;
@@ -14,6 +15,7 @@ type TickerEvent = {
 
 export function LeagueTicker({ initialEvents }: { initialEvents: TickerEvent[] }) {
   const [events, setEvents] = useState(initialEvents);
+  const [outdated, setOutdated] = useState(false);
   const current = events[0] ?? null;
 
   useEffect(() => {
@@ -30,11 +32,15 @@ export function LeagueTicker({ initialEvents }: { initialEvents: TickerEvent[] }
   }, [current]);
 
   useEffect(() => {
+    let lastCheck = Date.now();
     const refresh = async () => {
       if (document.visibilityState !== "visible") return;
+      lastCheck = Date.now();
       const response = await fetch("/api/league-ticker", { cache: "no-store" }).catch(() => null);
       if (!response?.ok) return;
-      const payload = await response.json().catch(() => null) as { events?: TickerEvent[] } | null;
+      const payload = await response.json().catch(() => null) as { events?: TickerEvent[]; version?: string } | null;
+      // O site foi publicado de novo depois que esta página abriu.
+      if (payload?.version) setOutdated(payload.version !== process.env.NEXT_PUBLIC_APP_VERSION);
       if (!payload?.events) return;
       setEvents((queued) => {
         const known = new Set(queued.map((event) => event.id));
@@ -43,9 +49,20 @@ export function LeagueTicker({ initialEvents }: { initialEvents: TickerEvent[] }
       });
     };
     const timer = window.setInterval(refresh, 60_000);
-    return () => window.clearInterval(timer);
+    // Ao voltar para uma aba parada há mais de um minuto, confere na hora.
+    const onReturn = () => { if (Date.now() - lastCheck > 60_000) void refresh(); };
+    document.addEventListener("visibilitychange", onReturn);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", onReturn); };
   }, []);
 
+  if (outdated) return (
+    <div role="alert" className="border-t border-[#FFCB05]/50 bg-[#2a2205]">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-3 py-2 sm:px-6">
+        <p className="text-xs text-amber-50 sm:text-sm"><strong className="text-[#FFCB05]">O site foi atualizado.</strong> Atualize a página antes de continuar, para não ter problemas com prêmios e batalhas.</p>
+        <button type="button" onClick={() => window.location.reload()} className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg bg-[#FFCB05] px-4 text-sm font-black text-slate-950 hover:bg-[#ffd83d]"><RefreshCw size={15} aria-hidden="true" />Atualizar</button>
+      </div>
+    </div>
+  );
   if (!current) return null;
   const text = (
     <span key={current.id} className="professor-ticker-text inline-block whitespace-nowrap font-semibold text-amber-50">

@@ -7,10 +7,11 @@ export async function GET() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ events: [] }, { status: 401 });
   const player = await peekSessionPlayer(user.id); // consulta automática a cada minuto
-  if (!player) return NextResponse.json({ events: [] });
+  const version = process.env.NEXT_PUBLIC_APP_VERSION;
+  if (!player) return NextResponse.json({ events: [], version });
   const events = await getPendingLeagueTickerEvents(player.id).catch(() => []);
   return NextResponse.json(
-    { events: events.map((event) => ({ ...event, createdAt: event.createdAt.toISOString() })) },
+    { version, events: events.map((event) => ({ ...event, createdAt: event.createdAt.toISOString() })) },
     { headers: { "Cache-Control": "private, max-age=30" } },
   );
 }
