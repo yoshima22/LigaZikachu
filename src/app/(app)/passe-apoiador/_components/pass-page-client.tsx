@@ -10,13 +10,16 @@ import type { DayReward } from "../schedule";
 import { claimPassDay } from "../actions";
 import { VipCelebration } from "./vip-celebration";
 import { RewardClaimModal } from "./reward-claim-modal";
+import { DayModal } from "./day-modal";
+import type { PassDayItem } from "@/lib/pass-day-items";
 
 interface Props {
   status: PassStatus;
   schedule: DayReward[];
+  dayItems: Record<number, PassDayItem[]>;
 }
 
-export function PassPageClient({ status, schedule }: Props) {
+export function PassPageClient({ status, schedule, dayItems }: Props) {
   const router     = useRouter();
   const searchParams = useSearchParams();
   const [pending, start] = useTransition();
@@ -41,12 +44,14 @@ export function PassPageClient({ status, schedule }: Props) {
   const selectedPassId    = status.pass?.id ?? null;
 
   const [stonePick, setStonePick] = useState<{ day: number; options: NonNullable<ClaimResult["stoneOptions"]> } | null>(null);
+  const [openDay, setOpenDay] = useState<number | null>(null);
   const [stoneSearch, setStoneSearch] = useState("");
 
   const handleClaim = (day: number, stoneItemId?: string) => {
     if (!status.pass) return;
     start(async () => {
       const result = await claimPassDay(status.pass!.id, day, stoneItemId);
+      setOpenDay(null);
       if (result.ok) {
         setStonePick(null);
         setClaimResult(result);
@@ -121,11 +126,22 @@ export function PassPageClient({ status, schedule }: Props) {
   const visibleSchedule = schedule.filter((reward) => reward.day <= totalDays);
   const claimedVisibleDays = new Set([...claimedDays].filter((day) => day >= 1 && day <= totalDays));
   const claimedCount = claimedVisibleDays.size;
+  const openReward = visibleSchedule.find((r) => r.day === openDay);
 
   return (
     <div className="space-y-6 pb-12">
       {showCelebration && <VipCelebration onDone={celebDone} />}
       {claimResult && <RewardClaimModal result={claimResult} onClose={() => setClaimResult(null)} />}
+      {openReward && (
+        <DayModal
+          reward={openReward}
+          items={dayItems[openReward.day] ?? []}
+          state={claimedDays.has(openReward.day) ? "claimed" : claimableDays.includes(openReward.day) ? "claimable" : today !== null && openReward.day > today ? "future" : "missed"}
+          pending={pending}
+          onClaim={() => handleClaim(openReward.day)}
+          onClose={() => setOpenDay(null)}
+        />
+      )}
       {stonePick && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setStonePick(null)}>
           <div className="w-full max-w-md space-y-3 rounded-2xl border border-border bg-slate-900 p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
@@ -299,7 +315,7 @@ export function PassPageClient({ status, schedule }: Props) {
                 isExpired={isExpired}
                 canClaim={(status.canClaimToday && isToday) || canClaimRetro}
                 pending={pending}
-                onClaim={() => handleClaim(reward.day)}
+                onOpen={() => setOpenDay(reward.day)}
               />
             );
           })}
@@ -368,10 +384,10 @@ interface DayCardProps {
   isExpired: boolean;
   canClaim: boolean;
   pending: boolean;
-  onClaim: () => void;
+  onOpen: () => void;
 }
 
-function DayCard({ reward, isClaimed, isToday, isFuture, canClaim, pending, onClaim }: DayCardProps) {
+function DayCard({ reward, isClaimed, isToday, isFuture, canClaim, pending, onOpen }: DayCardProps) {
   const bg = isClaimed
     ? "bg-green-950/30 border-green-500/20"
     : isToday
@@ -381,9 +397,11 @@ function DayCard({ reward, isClaimed, isToday, isFuture, canClaim, pending, onCl
     : "bg-slate-900/50 border-border/40";
 
   return (
-    <div
-      className={`relative rounded-xl border p-2 flex flex-col items-center gap-1 cursor-default ${bg} ${canClaim ? "cursor-pointer hover:border-yellow-400/70 transition-colors" : ""} ${reward.isMilestone && !isClaimed ? "ring-1 ring-purple-500/30" : ""}`}
-      onClick={canClaim ? onClaim : undefined}
+    <button
+      type="button"
+      className={`relative rounded-xl border p-2 flex flex-col items-center gap-1 cursor-pointer hover:border-yellow-400/70 transition-colors ${bg} ${reward.isMilestone && !isClaimed ? "ring-1 ring-purple-500/30" : ""}`}
+      onClick={onOpen}
+      aria-label={`Ver o conteúdo do dia ${reward.day}: ${reward.label}`}
       title={reward.label}
     >
       {/* Day number */}
@@ -417,6 +435,6 @@ function DayCard({ reward, isClaimed, isToday, isFuture, canClaim, pending, onCl
           <div className="w-3 h-3 border border-yellow-400 border-t-transparent rounded-full animate-spin" />
         </div>
       )}
-    </div>
+    </button>
   );
 }
