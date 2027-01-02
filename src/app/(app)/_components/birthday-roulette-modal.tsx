@@ -2,17 +2,17 @@
 
 import { useMemo, useState, useTransition, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { BIRTHDAY_KITS, getBirthdayKit } from "@/lib/birthday-roulette";
+import { BIRTHDAY_CHOICES, BIRTHDAY_KITS, birthdayKitLines, getBirthdayKit } from "@/lib/birthday-roulette";
 import {
   spinBirthdayRouletteAction,
-  chooseBirthdayMegaStoneAction,
+  chooseBirthdayItemAction,
   adminSimulateBirthdayRouletteAction,
   acknowledgeBirthdayRouletteReplayAction,
-  getBirthdayMegaOptionsAction,
+  getBirthdayChoiceOptionsAction,
+  type BirthdayChoiceOption,
 } from "./birthday-actions";
 
-type MegaOption = { type: string; stoneName: string; pokemonName: string };
-type Phase = "idle" | "spinning" | "revealed" | "choosingMega";
+type Phase = "idle" | "spinning" | "revealed" | "choosing";
 
 const SEG = 360 / BIRTHDAY_KITS.length;
 
@@ -32,13 +32,15 @@ export function BirthdayRouletteModal({
   const [phase, setPhase] = useState<Phase>("idle");
   const [rotation, setRotation] = useState(0);
   const [wonKitId, setWonKitId] = useState<string | null>(null);
-  const [megaOptions, setMegaOptions] = useState<MegaOption[]>([]);
-  const [megaSearch, setMegaSearch] = useState("");
+  const [options, setOptions] = useState<BirthdayChoiceOption[]>([]);
+  const [search, setSearch] = useState("");
   const [mustAcknowledge, setMustAcknowledge] = useState(Boolean(replayKitId));
   const [pending, startTransition] = useTransition();
   const animationKitRef = useRef<string | null>(null);
 
   const wonKit = wonKitId ? getBirthdayKit(wonKitId) : null;
+  const choice = wonKit?.choice ? BIRTHDAY_CHOICES[wonKit.choice] : null;
+  const choicePending = mode === "real" && Boolean(choice) && Boolean(pendingKitId);
 
   // Fundo cônico com as cores dos kits.
   const conic = useMemo(() => {
@@ -56,7 +58,7 @@ export function BirthdayRouletteModal({
     }
     if (pendingKitId) {
       setWonKitId(pendingKitId);
-      openMegaChoice();
+      openChoice(pendingKitId);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingKitId, replayKitId]);
@@ -115,29 +117,26 @@ export function BirthdayRouletteModal({
     onClose();
   };
 
-  function openMegaChoice() {
-    setPhase("choosingMega");
-    if (megaOptions.length === 0) {
-      getBirthdayMegaOptionsAction().then(setMegaOptions).catch(() => setMegaOptions([]));
+  function openChoice(kitId: string) {
+    const kind = getBirthdayKit(kitId)?.choice;
+    if (!kind) return;
+    setPhase("choosing");
+    if (options.length === 0) {
+      getBirthdayChoiceOptionsAction(kind).then(setOptions).catch(() => setOptions([]));
     }
   }
 
-  const chooseMega = (type: string) => {
-    if (mode === "debug") {
-      // No debug nada é concedido.
-      setPhase("revealed");
-      return;
-    }
+  const choose = (itemId: string) => {
     startTransition(async () => {
-      const res = await chooseBirthdayMegaStoneAction(type);
+      const res = await chooseBirthdayItemAction(itemId);
       if (!res.ok) { toast.error(res.error ?? "Não foi possível escolher."); return; }
-      toast.success("Pedra de mega escolhida! 🔮");
+      toast.success(choice?.done ?? "Presente entregue!");
       setPhase("revealed");
     });
   };
 
-  const filteredMega = megaOptions.filter((m) =>
-    `${m.stoneName} ${m.pokemonName}`.toLowerCase().includes(megaSearch.trim().toLowerCase()),
+  const filteredOptions = options.filter((m) =>
+    `${m.name} ${m.detail}`.toLowerCase().includes(search.trim().toLowerCase()),
   );
 
   return (
@@ -167,7 +166,7 @@ export function BirthdayRouletteModal({
           {mode === "debug" && <p className="mt-1 text-[10px] text-amber-300/70">Simulação: nada é entregue.</p>}
         </div>
 
-        {phase !== "choosingMega" && (
+        {phase !== "choosing" && (
           <div className="relative mx-auto mt-5 aspect-square w-[min(76vw,18rem)]">
             {/* ponteiro centralizado sobre a fatia vencedora */}
             <div className="absolute left-1/2 top-[-3px] z-20 h-0 w-0 -translate-x-1/2 border-l-[13px] border-r-[13px] border-t-[24px] border-l-transparent border-r-transparent border-t-[#FFCB05] drop-shadow-[0_3px_4px_rgba(0,0,0,0.7)]" />
@@ -223,17 +222,17 @@ export function BirthdayRouletteModal({
               <p className="text-2xl">{wonKit.emoji} 🎉</p>
               <p className="mt-1 text-sm font-black text-[#FFCB05]">{wonKit.label}</p>
               <ul className="mt-2 space-y-0.5 text-xs text-slate-200">
-                {wonKit.items.map((line) => <li key={line}>• {line}</li>)}
+                {birthdayKitLines(wonKit).map((line) => <li key={line}>• {line}</li>)}
               </ul>
               <p className="mt-3 text-[11px] text-slate-400">
-                {mode === "debug" ? "Simulação concluída." : "Presente entregue! Aproveite. 🥳"}
+                {mode === "debug" ? "Simulação concluída." : choicePending ? "Escolha seu item para receber o kit completo." : "Presente entregue! Aproveite. 🥳"}
               </p>
-              {mode === "real" && wonKit.isMegaChoice && pendingKitId ? (
+              {choicePending && choice ? (
                 <button
-                  onClick={openMegaChoice}
+                  onClick={() => openChoice(wonKit.id)}
                   className="mt-3 rounded-xl bg-cyan-400 px-6 py-2 text-sm font-black text-slate-950 hover:bg-cyan-300"
                 >
-                  Escolher minha pedra
+                  {choice.button}
                 </button>
               ) : (
                 <button
@@ -247,28 +246,28 @@ export function BirthdayRouletteModal({
             </div>
           )}
 
-          {phase === "choosingMega" && wonKit && (
+          {phase === "choosing" && wonKit && choice && (
             <div className="text-left">
-              <p className="text-center text-sm font-black text-[#06b6d4]">🔮 Escolha sua Pedra de Mega Evolução!</p>
+              <p className="text-center text-sm font-black text-[#06b6d4]">{choice.title}</p>
               <input
-                value={megaSearch}
-                onChange={(e) => setMegaSearch(e.target.value)}
-                placeholder="Buscar (nome da pedra ou Pokémon)…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar…"
                 className="mt-2 w-full rounded-lg border border-border bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-[#06b6d4]"
               />
               <div className="mt-2 grid max-h-56 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
-                {filteredMega.map((m) => (
+                {filteredOptions.map((m) => (
                   <button
-                    key={m.type}
+                    key={m.id}
                     disabled={pending}
-                    onClick={() => chooseMega(m.type)}
+                    onClick={() => choose(m.id)}
                     className="rounded-lg border border-cyan-500/25 bg-cyan-500/5 px-2 py-1.5 text-left text-[11px] text-slate-200 hover:bg-cyan-500/15 disabled:opacity-50"
                   >
-                    <span className="font-bold text-cyan-200">{m.stoneName}</span>
-                    <span className="block text-[9px] text-slate-500">{m.pokemonName}</span>
+                    <span className="font-bold text-cyan-200">{m.name}</span>
+                    <span className="block text-[9px] text-slate-500">{m.detail}</span>
                   </button>
                 ))}
-                {filteredMega.length === 0 && <p className="col-span-full py-4 text-center text-xs text-slate-500">Nenhuma pedra encontrada.</p>}
+                {filteredOptions.length === 0 && <p className="col-span-full py-4 text-center text-xs text-slate-500">Nenhum item encontrado.</p>}
               </div>
             </div>
           )}

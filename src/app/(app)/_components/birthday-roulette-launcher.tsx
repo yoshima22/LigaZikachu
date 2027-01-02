@@ -4,7 +4,7 @@ import { useState } from "react";
 import { BirthdayRouletteModal } from "./birthday-roulette-modal";
 
 // Abre a roleta de aniversário automaticamente ao carregar (quando elegível ou
-// com uma escolha de pedra de mega pendente).
+// com uma escolha de item pendente).
 export function BirthdayRouletteLauncher({
   pendingKitId,
   replayKitId,

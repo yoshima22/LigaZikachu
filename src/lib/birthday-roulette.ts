@@ -1,61 +1,65 @@
 // Kits da roleta de aniversário. Sem imports de servidor — pode ser usado no
-// cliente (exibição) e no servidor (mapa de concessão).
+// cliente (exibição) e no servidor (concessão).
+// Todos os kits valem cerca de 25.000 ZC a preço de loja (conferido em birthday-roulette.test.ts).
+
+export type BirthdayChoice = "MEGA" | "TM" | "MILESTONE";
+export type BirthdayEgg = "RARE" | "SPECIAL" | "LAB";
 
 export type BirthdayKit = {
   id: string;
   label: string;      // nome curto (fatia da roleta)
   emoji: string;
   color: string;      // cor da fatia
-  items: string[];    // linhas legíveis do prêmio (para revelação)
-  isMegaChoice?: boolean;
+  choice?: BirthdayChoice; // 1 item à escolha do jogador; o kit inteiro é entregue ao escolher
+  eggs?: Array<[type: BirthdayEgg, qty: number]>;
+  shop?: Array<[name: string, qty: number]>; // nome exato do item na loja
+  coins?: number;
+  food?: number;
+  sweet?: number;
 };
 
+export const BIRTHDAY_CHOICES: Record<BirthdayChoice, { item: string; title: string; button: string; done: string }> = {
+  MEGA: { item: "Pedra de Mega Evolução", title: "🔮 Escolha sua Pedra de Mega Evolução!", button: "Escolher minha pedra", done: "Pedra de mega escolhida! 🔮" },
+  TM: { item: "TM de habilidade oculta", title: "📀 Escolha seu TM de habilidade oculta!", button: "Escolher meu TM", done: "TM escolhido! 📀" },
+  MILESTONE: { item: "Marco de Postura", title: "🥋 Escolha seu Marco de Postura!", button: "Escolher meu Marco", done: "Marco de Postura escolhido! 🥋" },
+};
+
+const EGG_LABEL: Record<BirthdayEgg, string> = { RARE: "Ovo Raro", SPECIAL: "Ovo Especial", LAB: "Ovo de Laboratório" };
+
 export const BIRTHDAY_KITS: BirthdayKit[] = [
-  { id: "LAB_EGG_FEATHER", label: "Ovo de Lab + Pena de Lab", emoji: "🧪", color: "#a855f7",
-    items: ["1 Ovo de Laboratório", "1 Pena Arco-Íris de Laboratório"] },
-  { id: "SPECIAL_EGGS", label: "3 Ovos Especiais + 2 Vitaminas", emoji: "✨", color: "#f59e0b",
-    items: ["3 Ovos Especiais", "2 Vitaminas Chocantes"] },
-  { id: "SUPPORT_PACK", label: "Vitaminas, Amuletos, Balas e Políticas", emoji: "💊", color: "#22c55e",
-    items: ["3 Vitaminas Chocantes", "2 Amuletos da Sorte", "5 Balas de Mel", "5 Políticas de Fraqueza"] },
-  { id: "RARE_EGGS_PICNIC", label: "5 Ovos Raros + 2 Cestas", emoji: "🧺", color: "#3b82f6",
-    items: ["5 Ovos Raros", "2 Cestas de Piquenique Chocante"] },
-  { id: "FEATHERS", label: "Penas Arco-Íris variadas", emoji: "🌈", color: "#ec4899",
-    items: ["2 Penas Arco-Íris Raras", "2 Penas Arco-Íris de Evento", "1 Pena Arco-Íris Especial", "1 Pena Arco-Íris de Laboratório"] },
-  { id: "COINS_FOOD", label: "8.500 ZC + 50 Comidas + 50 Doces", emoji: "🪙", color: "#eab308",
-    items: ["8.500 ZikaCoins", "50 Comidas de Mascote", "50 Doces de Mascote"] },
-  { id: "MEGA_CHOICE", label: "Pedra de Mega à escolha", emoji: "🔮", color: "#06b6d4",
-    items: ["Escolha 1 Pedra de Mega Evolução (qualquer uma do jogo)"], isMegaChoice: true },
+  { id: "LAB_EGG_FEATHER", label: "Kit Laboratório", emoji: "🧪", color: "#a855f7",
+    eggs: [["LAB", 1], ["SPECIAL", 1]], shop: [["Pena Arco-Íris de Laboratório Potente", 1], ["Proteína Zika", 1]] },
+  { id: "SPECIAL_EGGS", label: "Ninhada Especial", emoji: "✨", color: "#f59e0b",
+    eggs: [["SPECIAL", 4]], shop: [["Pena Arco-Íris Especial Potente", 2]] },
+  { id: "TM_CHOICE", label: "TM à escolha", emoji: "📀", color: "#6366f1", choice: "TM",
+    eggs: [["SPECIAL", 1]], shop: [["Proteína Zika", 3]] },
+  { id: "SUPPORT_PACK", label: "Kit Academia", emoji: "💪", color: "#22c55e",
+    shop: [["Proteína Zika", 3], ["Vitamina Chocante", 5], ["Cesta de Piquenique Chocante", 2], ["Amuleto da Sorte", 2], ["Ovo da Sorte", 1]] },
+  { id: "RARE_EGGS_PICNIC", label: "Piquenique de Ovos Raros", emoji: "🧺", color: "#3b82f6",
+    eggs: [["RARE", 6]], shop: [["Cesta de Piquenique Chocante", 3], ["Amuleto da Sorte", 3], ["Vitamina Chocante", 1]] },
+  { id: "FEATHERS", label: "Penas Arco-Íris Potentes", emoji: "🌈", color: "#ec4899",
+    shop: [["Pena Arco-Íris de Laboratório Potente", 2], ["Pena Arco-Íris Especial Potente", 3], ["Pena Arco-Íris de Evento Potente", 2], ["Pena Arco-Íris Rara Potente", 1]] },
+  { id: "MILESTONE_CHOICE", label: "Marco de Postura à escolha", emoji: "🥋", color: "#ef4444", choice: "MILESTONE",
+    shop: [["Compartilhador Geral de XP", 1], ["Proteína Zika", 2], ["Vitamina Chocante", 4]] },
+  { id: "COINS_FOOD", label: "Chuva de ZikaCoins", emoji: "🪙", color: "#eab308",
+    coins: 15000, food: 100, sweet: 80 },
+  { id: "MEGA_CHOICE", label: "Pedra de Mega à escolha", emoji: "🔮", color: "#06b6d4", choice: "MEGA",
+    shop: [["Proteína Zika", 2], ["Vitamina Chocante", 1]] },
 ];
 
 export function getBirthdayKit(id: string): BirthdayKit | undefined {
   return BIRTHDAY_KITS.find((kit) => kit.id === id);
 }
 
-// Nome exato dos itens de loja usados nos kits (para concessão server-side).
-export const FEATHER_NAME_BY_TIER: Record<string, string> = {
-  RARE: "Pena Arco-Íris Rara Potente",
-  EVENT: "Pena Arco-Íris de Evento Potente",
-  SPECIAL: "Pena Arco-Íris Especial Potente",
-  LAB: "Pena Arco-Íris de Laboratório Potente",
-};
-
-// Especificação de concessão de cada kit.
-export type KitGrantSpec = {
-  eggs?: Array<[type: "COMMON" | "RARE" | "SPECIAL" | "LAB", qty: number]>;
-  shopByName?: Array<[name: string, qty: number]>;
-  feathers?: Array<[tier: "RARE" | "EVENT" | "SPECIAL" | "LAB", qty: number]>;
-  coins?: number;
-  food?: number;
-  sweet?: number;
-  megaChoice?: boolean;
-};
-
-export const KIT_GRANT_SPEC: Record<string, KitGrantSpec> = {
-  LAB_EGG_FEATHER: { eggs: [["LAB", 1]], feathers: [["LAB", 1]] },
-  SPECIAL_EGGS: { eggs: [["SPECIAL", 3]], shopByName: [["Vitamina Chocante", 2]] },
-  SUPPORT_PACK: { shopByName: [["Vitamina Chocante", 3], ["Amuleto da Sorte", 2], ["Bala de Mel", 5], ["Política de Fraqueza", 5]] },
-  RARE_EGGS_PICNIC: { eggs: [["RARE", 5]], shopByName: [["Cesta de Piquenique Chocante", 2]] },
-  FEATHERS: { feathers: [["RARE", 2], ["EVENT", 2], ["SPECIAL", 1], ["LAB", 1]] },
-  COINS_FOOD: { coins: 8500, food: 50, sweet: 50 },
-  MEGA_CHOICE: { megaChoice: true },
-};
+/** Linhas legíveis do prêmio, montadas do próprio conteúdo do kit. */
+export function birthdayKitLines(kit: BirthdayKit): string[] {
+  const line = (qty: number, name: string) => `${qty.toLocaleString("pt-BR")}x ${name}`;
+  return [
+    ...(kit.choice ? [`1x ${BIRTHDAY_CHOICES[kit.choice].item} à sua escolha`] : []),
+    ...(kit.coins ? [`${kit.coins.toLocaleString("pt-BR")} ZikaCoins`] : []),
+    ...(kit.eggs ?? []).map(([type, qty]) => line(qty, EGG_LABEL[type])),
+    ...(kit.shop ?? []).map(([name, qty]) => line(qty, name)),
+    ...(kit.food ? [line(kit.food, "Comida de Mascote")] : []),
+    ...(kit.sweet ? [line(kit.sweet, "Doce de Mascote")] : []),
+  ];
+}
