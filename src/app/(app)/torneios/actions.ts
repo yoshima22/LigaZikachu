@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, getSessionUser } from "@/lib/auth/permissions";
@@ -39,10 +39,13 @@ const createTournamentSchema = z.object({
   registrationOpensAt: z.string().datetime().nullish(),
   registrationClosesAt: z.string().datetime().nullish(),
   bannerImageUrl: z.string().url().nullish(),
-  themeMetadata: z.record(z.string()).nullish()
+  themeMetadata: z.record(z.string()).nullish(),
+  /** Só admin escolhe; null = sem temporada. Omitido, usa a temporada ativa. */
+  seasonId: z.string().nullish()
 });
 
-const updateTournamentSchema = createTournamentSchema.partial().extend({
+// A temporada de um torneio existente muda por updateTournamentSeason (leva partidas e decks junto).
+const updateTournamentSchema = createTournamentSchema.omit({ seasonId: true }).partial().extend({
   id: z.string().min(1)
 });
 
@@ -262,13 +265,16 @@ export async function createTournament(
     if (existing) return { error: "Já existe um torneio com este slug." };
 
     const code = await generateUniqueTournamentCode();
-    const activeSeason = data.format === TournamentFormat.IN_PERSON
-      ? await prisma.season.findFirst({
-          where: { status: SeasonStatus.ACTIVE },
+    // Jogador comum não escolhe: senão poderia mexer no ranking de uma temporada encerrada.
+    const chosenSeasonId = isAdmin ? data.seasonId : undefined;
+    const season = chosenSeasonId === null
+      ? null
+      : await prisma.season.findFirst({
+          where: chosenSeasonId ? { id: chosenSeasonId } : { status: SeasonStatus.ACTIVE },
           orderBy: { startDate: "desc" },
           select: { id: true }
-        })
-      : null;
+        });
+    if (chosenSeasonId && !season) return { error: "Temporada não encontrada." };
     const requiresDeckSubmission =
       data.format === TournamentFormat.ONLINE ? data.requiresDeckSubmission : false;
     const mascotMissionEnabled = isAdmin && requiresDeckSubmission && data.mascotMissionEnabled;
@@ -302,7 +308,7 @@ export async function createTournament(
           lossPoints: 0,
           tiebreakers: ["wins", "wo_count_asc", "defended_badges", "opponent_win_rate"]
         },
-        seasonId: activeSeason?.id ?? null,
+        seasonId: season?.id ?? null,
         createdById: actor.id
       }
     });
@@ -337,11 +343,11 @@ export async function createTournament(
           }
         });
 
-        if (activeSeason) {
+        if (season) {
           await prisma.seasonPlayer.upsert({
-            where: { seasonId_playerId: { seasonId: activeSeason.id, playerId: player.id } },
+            where: { seasonId_playerId: { seasonId: season.id, playerId: player.id } },
             update: { isActive: true, leftAt: null },
-            create: { seasonId: activeSeason.id, playerId: player.id }
+            create: { seasonId: season.id, playerId: player.id }
           });
         }
       }
@@ -355,6 +361,7 @@ export async function createTournament(
     });
 
     revalidatePath("/torneios");
+    revalidatePath("/temporadas");
     return { slug: tournament.slug, id: tournament.id };
   } catch (err) {
     if (err instanceof z.ZodError) return { error: err.issues.map((i) => i.message).join(", ") };
@@ -646,6 +653,8 @@ export async function updateTournamentSeason(
 
     revalidatePath("/torneios");
     revalidatePath("/temporadas");
+    revalidatePath("/ranking");
+    revalidateTag("ranking");
     revalidatePath("/torneios/" + tournament.slug);
     revalidatePath("/torneios/" + tournament.slug + "/admin");
     return {};

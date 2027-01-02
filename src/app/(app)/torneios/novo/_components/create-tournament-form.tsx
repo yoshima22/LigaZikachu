@@ -5,9 +5,14 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { seasonForDate } from "@/lib/tournament-season";
 import { createTournament, seedDefaultWeeks } from "../../actions";
 
-export function CreateTournamentForm({ canCreateOnline }: { canCreateOnline: boolean }) {
+export function CreateTournamentForm({ canCreateOnline, seasons }: {
+  canCreateOnline: boolean;
+  /** Vazio para quem não é admin: o torneio entra na temporada ativa. */
+  seasons: { id: string; name: string; startDate: Date }[];
+}) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -27,6 +32,12 @@ export function CreateTournamentForm({ canCreateOnline }: { canCreateOnline: boo
     registrationOpensAt: "",
     registrationClosesAt: ""
   });
+
+  // Enquanto o admin não escolhe, a temporada acompanha a data de início.
+  const [pickedSeasonId, setPickedSeasonId] = useState<string | null>(null);
+  const seasonId = pickedSeasonId
+    ?? seasonForDate(seasons, form.startDate ? new Date(form.startDate) : new Date())?.id
+    ?? "";
 
   function handleChange(e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) {
     const { name, value, type } = e.target;
@@ -66,7 +77,8 @@ export function CreateTournamentForm({ canCreateOnline }: { canCreateOnline: boo
           : null,
         registrationClosesAt: form.registrationClosesAt
           ? new Date(form.registrationClosesAt).toISOString()
-          : null
+          : null,
+        seasonId: canCreateOnline ? seasonId || null : undefined
       });
 
       if (result.error) {
@@ -191,6 +203,19 @@ export function CreateTournamentForm({ canCreateOnline }: { canCreateOnline: boo
             onChange={handleChange} className={inputCls} />
         </div>
       </div>
+
+      {seasons.length > 0 && (
+        <div>
+          <label htmlFor="seasonId" className={labelCls}>Temporada</label>
+          <select id="seasonId" value={seasonId} onChange={(e) => setPickedSeasonId(e.target.value)} className={inputCls}>
+            {seasons.map((season) => <option key={season.id} value={season.id}>{season.name}</option>)}
+            <option value="">Sem temporada</option>
+          </select>
+          <p className="mt-1 text-xs text-slate-500">
+            Sugerida pela data de início. As partidas contam no ranking da temporada escolhida; dá para trocar depois no painel do torneio.
+          </p>
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
