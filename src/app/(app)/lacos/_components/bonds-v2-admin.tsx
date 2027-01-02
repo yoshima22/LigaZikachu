@@ -1,3 +1,4 @@
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { Activity, Archive, Brain, HeartHandshake, LockKeyhole, Network, Sparkles, Users } from "lucide-react";
 import { publicRefugeWhere, refugeMemoryInclude } from "@/lib/refuge-history";
 import { refugeBackgroundUrl } from "@/lib/refuge-backgrounds";
@@ -65,7 +66,7 @@ export async function BondsV2Admin({ playerId }: { playerId: string }) {
   const since = new Date(Date.now() - 7 * 24 * 60 * 60_000);
   const [mascots, publicRoutines, relations, memoriesByLocation, pendingEvents, recentEvents, settings, bondInventory, socialInfluences, failedDistances] = await Promise.all([
     prisma.mascot.findMany({
-      where: { playerId, player: { user: { role: { notIn: ["ADMIN", "SUPER_ADMIN"] } } } },
+      where: { playerId, ...(await playerSeasonFilter(playerId)), player: { user: { role: { notIn: ["ADMIN", "SUPER_ADMIN"] } } } },
       orderBy: [{ isEquipped: "desc" }, { isFavorite: "desc" }, { level: "desc" }],
       take: 60,
       select: {

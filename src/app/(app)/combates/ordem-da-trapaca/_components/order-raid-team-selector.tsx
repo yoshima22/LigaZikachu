@@ -1,5 +1,6 @@
 "use client";
 
+import { useSeasonFilter } from "@/components/season-filter";
 import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -12,6 +13,7 @@ import { TeamCombatAnalysisButton } from "@/components/team-combat-analysis";
 
 type RaidMascot = {
   id: string;
+  season?: number;
   pokemonId: number;
   nickname: string | null;
   level: number;
@@ -208,12 +210,13 @@ export function OrderRaidTeamSelector({ mascots, cooldownText, recentAttempts = 
   }, [availableIds]);
 
   const selectedMascots = selected.map((id) => mascots.find((mascot) => mascot.id === id)).filter(Boolean) as RaidMascot[];
+  const [seasonMascots, seasonSelect] = useSeasonFilter(mascots, { className: "w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-200 outline-none" });
   const displayed = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return mascots
+    return seasonMascots
       .filter((mascot) => !query || nameOf(mascot).toLowerCase().includes(query))
       .sort((a, b) => b.level - a.level || total(b) - total(a));
-  }, [mascots, search]);
+  }, [seasonMascots, search]);
 
   function toggle(mascot: RaidMascot) {
     setSelected((raw) => {
@@ -296,6 +299,7 @@ export function OrderRaidTeamSelector({ mascots, cooldownText, recentAttempts = 
           </button>
         )}
 
+        {seasonSelect}
         <div className="relative">
           <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar mascote..." className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2 pl-8 pr-3 text-xs text-slate-200 outline-none focus:border-red-400/50" />

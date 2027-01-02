@@ -1,3 +1,4 @@
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { prisma } from "@/lib/prisma";
 
 const EXPIRED_REWARDS = { SHORT: 30, MEDIUM: 22, LONG: 16, WEEKLY: 50 } as const;
@@ -125,6 +126,7 @@ export async function getTracePageData(playerId: string, displayName: string) {
       prisma.mascot.findMany({
         where: {
           playerId,
+          ...(await playerSeasonFilter(playerId)),
           arenaState: "FREE",
           bazarListed: false,
           OR: [{ restingUntil: null }, { restingUntil: { lte: new Date() } }],

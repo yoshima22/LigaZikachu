@@ -1,5 +1,8 @@
 "use server";
 
+import { currentSeason } from "@/lib/season-mode";
+import { returnItems } from "@/lib/season-items";
+import { assertListingInSeason, listingsOutsideSeason, playerSeasonFilter } from "@/lib/season-mode-server";
 import { getEconomySettings } from "@/lib/economy-settings";
 import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -95,6 +98,8 @@ export type ProposalOfferItem = {
   eggBonusPct?: number;
   /** Temporada do ovo escolhido. */
   eggSeason?: number;
+  /** Quantas das unidades reservadas são de temporadas anteriores (usado na devolução). */
+  legacyQuantity?: number;
 };
 
 type DirectNegotiationState = {
@@ -506,6 +511,8 @@ export async function getListings(filters?: {
   sortBy?: "newest" | "cheapest" | "expensive";
   page?: number;
   premiumMode?: "exclude" | "only" | "all";
+  /** Esconde mascotes e ovos de outras temporadas; itens continuam. */
+  season?: number;
 }) {
   const page     = Math.max(1, filters?.page ?? 1);
   const skip     = (page - 1) * LISTINGS_PAGE_SIZE;
@@ -531,6 +538,9 @@ export async function getListings(filters?: {
     : filters?.premiumMode === "all"
       ? {}
       : { OR: [{ premiumUntil: null }, { premiumUntil: { lte: now } }] };
+  const outsideSeason = filters?.season
+    ? [...await listingsOutsideSeason(await prisma.bazarListing.findMany({ where: { status: "ACTIVE", expiresAt: { gt: now } }, select: { id: true, payload: true } }), filters.season)]
+    : [];
   // AND explícito evita que filtros com OR (busca, raridade e premium) se
   // sobrescrevam quando usados ao mesmo tempo.
   const where = {
@@ -542,6 +552,7 @@ export async function getListings(filters?: {
       filters?.maxPrice !== undefined ? { priceCoins: { lte: filters.maxPrice } } : {},
       mascotRarityListingFilter(filters?.rarity),
       searchFilter,
+      outsideSeason.length ? { id: { notIn: outsideSeason } } : {},
     ],
   };
 
@@ -990,10 +1001,11 @@ export async function createListing(input: CreateListingInput): Promise<{ error?
             where: { playerId_type: { playerId: player.id, type: input.itemType as "FOOD" | "SWEET" } },
           });
           if (!food || food.quantity - food.boundQuantity < qty) throw new Error(food && food.quantity >= qty ? BOUND_TRADE_ERROR : "Itens insuficientes no inventário.");
-          await tx.mascotFoodItem.update({
+          const left = await tx.mascotFoodItem.update({
             where: { playerId_type: { playerId: player.id, type: input.itemType as "FOOD" | "SWEET" } },
             data: { quantity: { decrement: qty } },
           });
+          payload = { ...payload, legacyQuantity: food.legacyQuantity - left.legacyQuantity };
         } else if (isEggOfferType(input.itemType)) {
           // Ovos — o jogador escolhe EXATAMENTE qual ovo anunciar (por tipo +
           // bônus de raridade). Ovos do mesmo tipo com bônus diferente são
@@ -1049,13 +1061,14 @@ export async function createListing(input: CreateListingInput): Promise<{ error?
           if (!inv || inv.quantity - inv.boundQuantity < qty) throw new Error(inv && inv.quantity >= qty ? BOUND_TRADE_ERROR : "Itens insuficientes no inventário.");
           if (inv.itemId === ADMIN_LAB_RAINBOW_FEATHER_ID) throw new Error("Este item administrativo não pode ser negociado.");
           // Desconta do inventário imediatamente (escrow — não pode usar durante o anúncio)
-          await tx.playerInventory.update({
+          const left = await tx.playerInventory.update({
             where: { id: inv.id },
             data: { quantity: { decrement: qty } },
           });
           // Armazena shopItemId e imageUrl no payload para devolução/transferência correta
           payload = {
             ...payload,
+            legacyQuantity: inv.legacyQuantity - left.legacyQuantity,
             shopItemId: inv.itemId,
             imageUrl: sanitizePayloadImageUrl(inv.item.imageUrl ?? input.imageUrl),
           };
@@ -1323,6 +1336,7 @@ export async function buyListing(listingId: string, currency: "ZC" | "LC" = "ZC"
     if (listing.status !== "ACTIVE") return { error: "Este anúncio não está mais disponível." };
     if (listing.playerId === player.id) return { error: "Você não pode comprar seu próprio anúncio." };
     await assertBazarPairAllowed(prisma, player.id, listing.playerId);
+    await assertListingInSeason(player.id, listing);
     const price = currency === "LC" ? listing.priceLigaCash : listing.priceCoins;
     if (!price) return { error: `Este anúncio não aceita pagamento em ${currency}.` };
     if (listing.listingType === "TRADE") return { error: "Este anúncio é somente troca. Envie uma proposta." };
@@ -1857,6 +1871,7 @@ export async function createProposal(
     if (!listing || listing.status !== "ACTIVE") return { error: "Anúncio indisponível." };
     if (listing.playerId === player.id) return { error: "Você não pode propor no seu próprio anúncio." };
     await assertBazarPairAllowed(prisma, player.id, listing.playerId);
+    await assertListingInSeason(player.id, listing);
 
     if (loanRequested && !listing.loanEnabled) return { error: "Este anúncio não aceita empréstimo." };
     if (loanRequested && (!listing.loanAmountCoins || listing.loanAmountCoins < 1)) return { error: "O empréstimo deste anúncio está inválido." };
@@ -3402,11 +3417,11 @@ async function _reserveProposalOffers(tx: TxClient, playerId: string, items: Pro
       if (!food || food.quantity - food.boundQuantity < quantity) {
         throw new Error(food && food.quantity >= quantity ? BOUND_TRADE_ERROR : `Você não tem ${normalized.displayName} suficiente para esta proposta.`);
       }
-      await tx.mascotFoodItem.update({
+      const left = await tx.mascotFoodItem.update({
         where: { playerId_type: { playerId, type: foodType } },
         data: { quantity: { decrement: quantity } },
       });
-      reserved.push({ ...normalized, escrowed: true });
+      reserved.push({ ...normalized, escrowed: true, legacyQuantity: food.legacyQuantity - left.legacyQuantity });
       continue;
     }
 
@@ -3457,13 +3472,13 @@ async function _reserveProposalOffers(tx: TxClient, playerId: string, items: Pro
           ...(item.shopItemId ? { itemId: item.shopItemId } : { item: { type: item.type as never } }),
           quantity: { gte: quantity },
         },
-        select: { itemId: true, quantity: true, boundQuantity: true },
+        select: { itemId: true, quantity: true, boundQuantity: true, legacyQuantity: true },
       });
       const inv = invRows.find((row) => row.quantity - row.boundQuantity >= quantity);
       if (!inv) {
         throw new Error(invRows.length > 0 ? BOUND_TRADE_ERROR : `Você não tem ${normalized.displayName} suficiente para esta proposta.`);
       }
-      await tx.playerInventory.update({
+      const left = await tx.playerInventory.update({
         where: { playerId_itemId: { playerId, itemId: inv.itemId } },
         data: { quantity: { decrement: quantity } },
       });
@@ -3471,7 +3486,7 @@ async function _reserveProposalOffers(tx: TxClient, playerId: string, items: Pro
         where: { id: inv.itemId },
         select: { name: true },
       });
-      reserved.push(canonicalizeReservedInventoryOffer(normalized, {
+      reserved.push(canonicalizeReservedInventoryOffer({ ...normalized, legacyQuantity: inv.legacyQuantity - left.legacyQuantity }, {
         itemId: inv.itemId,
         name: inventoryItem.name,
       }));
@@ -3515,12 +3530,7 @@ async function _releaseProposalOffers(tx: TxClient, items: ProposalOfferItem[] |
 
     if (item.type === "FOOD" || item.type === "SWEET") {
       if (!item.escrowed) continue;
-      const foodType = item.type as "FOOD" | "SWEET";
-      await tx.mascotFoodItem.upsert({
-        where: { playerId_type: { playerId: ownerId, type: foodType } },
-        update: { quantity: { increment: quantity } },
-        create: { playerId: ownerId, type: foodType, quantity },
-      });
+      await returnItems(tx, ownerId, item.type, quantity, item.legacyQuantity);
       continue;
     }
 
@@ -3536,11 +3546,7 @@ async function _releaseProposalOffers(tx: TxClient, items: ProposalOfferItem[] |
     }
 
     if (item.shopItemId) {
-      await tx.playerInventory.upsert({
-        where: { playerId_itemId: { playerId: ownerId, itemId: item.shopItemId } },
-        update: { quantity: { increment: quantity } },
-        create: { playerId: ownerId, itemId: item.shopItemId, quantity },
-      });
+      await returnItems(tx, ownerId, item.shopItemId, quantity, item.legacyQuantity);
     }
   }
 }
@@ -3727,11 +3733,7 @@ async function _returnEscrow(tx: TxClient, listing: { id: string; category: stri
     const qty = getListingQuantity(payload);
 
     if (itemType === "FOOD" || itemType === "SWEET") {
-      await tx.mascotFoodItem.upsert({
-        where: { playerId_type: { playerId: ownerId, type: itemType as "FOOD" | "SWEET" } },
-        update: { quantity: { increment: qty } },
-        create: { playerId: ownerId, type: itemType as "FOOD" | "SWEET", quantity: qty },
-      });
+      await returnItems(tx, ownerId, itemType, qty, payload.legacyQuantity);
     } else if (isEggOfferType(itemType)) {
       const eggIds = payload.escrowed_egg_ids as string[] | undefined;
       if (eggIds && eggIds.length > 0) {
@@ -3743,11 +3745,7 @@ async function _returnEscrow(tx: TxClient, listing: { id: string; category: stri
     } else {
       const itemId = payload.shopItemId as string | undefined;
       if (itemId) {
-        await tx.playerInventory.upsert({
-          where: { playerId_itemId: { playerId: ownerId, itemId } },
-          update: { quantity: { increment: qty } },
-          create: { playerId: ownerId, itemId, quantity: qty },
-        });
+        await returnItems(tx, ownerId, itemId, qty, payload.legacyQuantity);
       }
     }
   }
@@ -4210,7 +4208,8 @@ export async function createAuctionListing(input: CreateAuctionInput): Promise<{
         if (input.itemType === "FOOD" || input.itemType === "SWEET") {
           const food = await tx.mascotFoodItem.findUnique({ where: { playerId_type: { playerId: player.id, type: input.itemType as "FOOD" | "SWEET" } } });
           if (!food || food.quantity - food.boundQuantity < qty) throw new Error(food && food.quantity >= qty ? BOUND_TRADE_ERROR : "Itens insuficientes.");
-          await tx.mascotFoodItem.update({ where: { playerId_type: { playerId: player.id, type: input.itemType as "FOOD" | "SWEET" } }, data: { quantity: { decrement: qty } } });
+          const left = await tx.mascotFoodItem.update({ where: { playerId_type: { playerId: player.id, type: input.itemType as "FOOD" | "SWEET" } }, data: { quantity: { decrement: qty } } });
+          payload = { ...payload, legacyQuantity: food.legacyQuantity - left.legacyQuantity };
         } else if (isEggOfferType(input.itemType)) {
           const bonusPct = typeof input.eggBonusPct === "number" ? input.eggBonusPct : null;
           const season = typeof input.eggSeason === "number" ? input.eggSeason : null;
@@ -4231,8 +4230,8 @@ export async function createAuctionListing(input: CreateAuctionInput): Promise<{
             : await tx.playerInventory.findFirst({ where: { playerId: player.id, item: { type: input.itemType as never }, quantity: { gt: 0 } }, include: { item: { select: { id: true, name: true, type: true, imageUrl: true } } } });
           if (!inv || inv.quantity - inv.boundQuantity < qty) throw new Error(inv && inv.quantity >= qty ? BOUND_TRADE_ERROR : "Itens insuficientes no inventário.");
           if (inv.itemId === ADMIN_LAB_RAINBOW_FEATHER_ID) throw new Error("Este item administrativo não pode ser leiloado.");
-          await tx.playerInventory.update({ where: { id: inv.id }, data: { quantity: { decrement: qty } } });
-          payload = { ...payload, shopItemId: inv.itemId, imageUrl: sanitizePayloadImageUrl(inv.item.imageUrl ?? input.imageUrl) };
+          const left = await tx.playerInventory.update({ where: { id: inv.id }, data: { quantity: { decrement: qty } } });
+          payload = { ...payload, legacyQuantity: inv.legacyQuantity - left.legacyQuantity, shopItemId: inv.itemId, imageUrl: sanitizePayloadImageUrl(inv.item.imageUrl ?? input.imageUrl) };
           canonicalDisplayName = inv.item.name;
         }
         payload = { ...payload, itemType: input.itemType, quantity: qty, displayName: canonicalDisplayName };
@@ -4305,6 +4304,7 @@ export async function placeBid(listingId: string, amount: number): Promise<{ err
       if (listing.listingType !== "AUCTION") throw new Error("Este anúncio não é um leilão.");
       if (listing.status !== "ACTIVE") throw new Error("Este leilão não está mais ativo.");
       if (listing.playerId === player.id) throw new Error("Você não pode dar lance no próprio leilão.");
+      await assertListingInSeason(player.id, listing);
       await assertBazarPairAllowed(tx, player.id, listing.playerId);
 
       // Um bloqueio tambÃ©m impede que o par dispute o mesmo leilÃ£o por terceiros.
@@ -4893,6 +4893,7 @@ export async function getBuyOrderSellOptions(orderId: string): Promise<{
     });
     const mascots = await prisma.mascot.findMany({
       where: {
+        ...(await playerSeasonFilter(player.id)), ...(await playerSeasonFilter(order.buyerId)),
         playerId: player.id, pokemonId: order.pokemonId, level: { gte: order.minLevel },
         OR: [{ bazarListed: false }, { id: { in: listedIds } }],
         isEquipped: false, operationsLocked: false, primordialBoundPlayerId: null, arenaState: "FREE",
@@ -4936,8 +4937,9 @@ export async function sellToBuyOrder(orderId: string, mascotId?: string): Promis
     let price = order.priceCoins;
     if (order.kind === "MASCOT") {
       await prepareBazarMascotAvailability(player.id);
-      const mascot = mascotId ? await prisma.mascot.findUnique({ where: { id: mascotId }, select: { playerId: true, pokemonId: true, level: true, personality: true, hatchedFromEggType: true, statForce: true, statAgility: true, statCharisma: true, statInstinct: true, statVitality: true } }) : null;
+      const mascot = mascotId ? await prisma.mascot.findUnique({ where: { id: mascotId }, select: { playerId: true, season: true, pokemonId: true, level: true, personality: true, hatchedFromEggType: true, statForce: true, statAgility: true, statCharisma: true, statInstinct: true, statVitality: true } }) : null;
       if (!mascot || mascot.playerId !== player.id) return { error: "Mascote não encontrado." };
+      if ((await playerSeasonFilter(order.buyerId)).season && mascot.season !== currentSeason()) return { error: "Quem fez este pedido está no modo temporada atual e só recebe mascotes desta temporada." };
       if (mascot.pokemonId !== order.pokemonId) return { error: "Este mascote não é da espécie pedida." };
       if (mascot.level < order.minLevel) return { error: `O pedido exige nível ${order.minLevel} ou mais.` };
       if (!matchesMascotRequirements(order, mascot)) return { error: "Este mascote não atende aos requisitos do pedido (personalidade, ovo ou atributos)." };

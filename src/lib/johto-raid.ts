@@ -1,4 +1,5 @@
 // Raid dos Líderes de Johto: estado, ataque atômico, prêmios por líder e escolha de mascote. Dados/simulação em johto-raid-sim.ts.
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { memoTtl } from "@/lib/memo-ttl";
 import { revalidateTag, unstable_cache } from "next/cache";
 import { MascotPersonality, Prisma, ZikaCoinTxType } from "@prisma/client";
@@ -52,7 +53,7 @@ export type JohtoRecentFight = { id: string; playerName: string; leaderName: str
 
 export type JohtoRaidState = {
   event: {
-    id: string; name: string; active: boolean; defeatedAt: string | null; cooldownMinutes: number; damageScale: number; leaderDays: number;
+    id: string; name: string; active: boolean; startsAt: string; defeatedAt: string | null; cooldownMinutes: number; damageScale: number; leaderDays: number;
     rewards: ReturnType<typeof readRewardConfig>;
   } | null;
   leaders: JohtoLeaderState[];
@@ -275,7 +276,7 @@ export async function getJohtoRaidState(playerId?: string | null): Promise<Johto
   }
   return {
     event: {
-      id: fresh.id, name: fresh.name, active: fresh.active, defeatedAt: fresh.defeatedAt?.toISOString() ?? null, cooldownMinutes: fresh.cooldownMinutes,
+      id: fresh.id, name: fresh.name, active: fresh.active, startsAt: (fresh.startsAt ?? fresh.createdAt).toISOString(), defeatedAt: fresh.defeatedAt?.toISOString() ?? null, cooldownMinutes: fresh.cooldownMinutes,
       damageScale: fresh.damageScale, leaderDays: fresh.leaderDays, rewards: readRewardConfig(fresh.rewardConfigJson),
     },
     leaders, current,
@@ -365,7 +366,7 @@ export async function runJohtoRaidAttack(userId: string, selectedMascotIds: stri
   const ids = [...new Set(selectedMascotIds)].slice(0, 6);
   if (ids.length !== 6) return { ok: false, message: "Monte uma equipe completa com 6 mascotes." };
   const mascots = await prisma.mascot.findMany({
-    where: { id: { in: ids }, playerId: player.id, arenaState: "FREE", expeditions: { none: { status: "ACTIVE" } } }, select: PLAYER_MASCOT_SELECT,
+    where: { id: { in: ids }, playerId: player.id, ...(await playerSeasonFilter(player.id)), arenaState: "FREE", expeditions: { none: { status: "ACTIVE" } } }, select: PLAYER_MASCOT_SELECT,
   });
   if (mascots.length !== 6) return { ok: false, message: "A equipe precisa ter 6 mascotes livres." };
   const order = new Map(ids.map((id, index) => [id, index]));

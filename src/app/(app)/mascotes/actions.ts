@@ -1,5 +1,6 @@
 "use server";
 
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { claimEvolutions, type SeenEvolution } from "@/lib/evolution-seen";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { getSessionUser, requireAdmin } from "@/lib/auth/permissions";
@@ -130,7 +131,7 @@ export async function moveFavoriteAction(mascotId: string, direction: "up" | "do
 
   // Favoritos não-equipados, na ordem atual (favoriteOrder, depois nível como desempate).
   const favorites = await prisma.mascot.findMany({
-    where: { playerId: player.id, isFavorite: true, isEquipped: false },
+    where: { playerId: player.id, isFavorite: true, isEquipped: false, ...(await playerSeasonFilter(player.id)) },
     orderBy: [{ favoriteOrder: "asc" }, { level: "desc" }, { id: "asc" }],
     select: { id: true },
   });
@@ -1003,7 +1004,7 @@ export async function toggleFavoriteMascotAction(mascotId: string): Promise<{ er
             throw new Error("O mascote equipado precisa permanecer entre os favoritos. Desequipe-o antes de remover a estrela.");
           }
           if (!mascot.isFavorite) {
-            const favoriteCount = await tx.mascot.count({ where: { playerId: player.id, isFavorite: true } });
+            const favoriteCount = await tx.mascot.count({ where: { playerId: player.id, isFavorite: true, ...(await playerSeasonFilter(player.id, null, tx)) } });
             if (favoriteCount >= 6) {
               throw new Error("Não foi possível adicionar este mascote: os 6 slots de favoritos já estão ocupados. Remova um favorito antes.");
             }
@@ -1080,10 +1081,11 @@ export async function interactAllAction(
 
     if (!player) return { error: "Perfil não encontrado.", results: [] };
 
+    const seasonWhere = await playerSeasonFilter(player.id);
     const where =
       scope === "FAVORITES"
-        ? { playerId: player.id, isFavorite: true }
-        : { playerId: player.id };
+        ? { playerId: player.id, isFavorite: true, ...seasonWhere }
+        : { playerId: player.id, ...seasonWhere };
 
     const mascots = await prisma.mascot.findMany({
       where,
@@ -2218,6 +2220,7 @@ export async function getBankMascotsPageAction(input?: {
   rarity?: string;
   personality?: string;
   origin?: string;
+  season?: string;
   sort?: string;
   focusMascotId?: string;
 }): Promise<{
@@ -2286,11 +2289,15 @@ export async function getBankMascotsPageAction(input?: {
     const focusMascotId = (input?.focusMascotId ?? "").trim();
     const now = new Date();
 
+    const seasonWhere = await playerSeasonFilter(player.id);
     const and: Prisma.MascotWhereInput[] = [
       { playerId: player.id },
       { isFavorite: false },
       { isEquipped: false },
+      seasonWhere,
     ];
+    const season = Number(input?.season);
+    if (Number.isInteger(season) && season > 0) and.push({ season });
     if (focusMascotId) and.push({ id: focusMascotId });
 
     // Filtro de análise/ranking do Laboratório
@@ -2427,7 +2434,7 @@ export async function getBankMascotsPageAction(input?: {
     // independente dos outros filtros ativos.
     const originGroups = await prisma.mascot.groupBy({
       by: ["hatchedFromEggType"],
-      where: { playerId: player.id, isFavorite: false, isEquipped: false },
+      where: { playerId: player.id, isFavorite: false, isEquipped: false, ...seasonWhere },
     });
     const originTypes = originGroups
       .map((g) => g.hatchedFromEggType)
@@ -2694,6 +2701,7 @@ export async function feedAllAction(
 
     const eligibility: Prisma.MascotWhereInput = {
       playerId: player.id,
+      ...(await playerSeasonFilter(player.id)),
       ...(scope === "FAVORITES" ? { isFavorite: true } : {}),
       arenaState: { notIn: ["INJURED", "ARENA"] },
       OR: [

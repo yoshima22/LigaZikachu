@@ -1,5 +1,6 @@
 "use client";
 
+import { useSeasonFilter } from "@/components/season-filter";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Lock, Search, Unlock, X, CheckCircle2, Clock } from "lucide-react";
@@ -18,6 +19,7 @@ interface LineupEntry {
 
 interface PlayerMascot {
   id: string;
+  season?: number;
   pokemonId: number;
   nickname: string | null;
   level: number;
@@ -56,7 +58,8 @@ export function SyncLineupPanel({
   const [search, setSearch] = useState("");
 
   const inLineup = new Set(myLineup.map((l) => l.mascotId));
-  const available = myMascots.filter(
+  const [seasonMascots, seasonSelect] = useSeasonFilter(myMascots, { className: "w-full rounded-lg border border-border bg-slate-900 px-3 py-2 text-xs text-slate-100 outline-none focus:border-[#FFCB05]" });
+  const available = seasonMascots.filter(
     (m) => !inLineup.has(m.id) &&
       (m.nickname ?? getPokemonName(m.pokemonId)).toLowerCase().includes(search.toLowerCase())
   );
@@ -193,6 +196,7 @@ export function SyncLineupPanel({
           {/* Seletor de mascotes */}
           {!myLocked && myLineup.length < SLOTS && (
             <div className="space-y-2">
+              {seasonSelect}
               <div className="relative">
                 <Search size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
                 <input

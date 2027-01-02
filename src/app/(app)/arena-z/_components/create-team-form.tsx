@@ -1,5 +1,6 @@
 "use client";
 
+import { useSeasonFilter } from "@/components/season-filter";
 import { useState, useTransition, useEffect, useCallback, useMemo } from "react";
 import { LabStarsBadge } from "@/components/mascot/lab-stars-badge";
 import { useRouter } from "next/navigation";
@@ -17,6 +18,7 @@ import { TeamCombatAnalysisButton } from "@/components/team-combat-analysis";
 
 export interface ValidMascot {
   id: string;
+  season?: number;
   pokemonId: number;
   hatchedFromEggType?: string | null;
   labStars?: number;
@@ -467,8 +469,9 @@ export function CreateTeamForm({ mascots, abilitiesLive = false, admin = false }
     all: mascots.length,
   }), [mascots, now]);
 
+  const [seasonMascots, seasonSelect] = useSeasonFilter(mascots, { className: "rounded-lg border border-border bg-slate-900 px-2 py-1 text-[10px] text-slate-400 outline-none" });
   const displayed = useMemo(() => {
-    let list = mascots.filter(m => {
+    let list = seasonMascots.filter(m => {
       if (filter === "available") return getBlock(m, now) === null;
       if (filter === "cooldown")  { const b = getBlock(m, now); return b?.type === "cooldown" || b?.type === "resting"; }
       return true;
@@ -486,7 +489,7 @@ export function CreateTeamForm({ mascots, abilitiesLive = false, admin = false }
     });
     return list;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mascots, filter, search, sort, typeFilter, now]);
+  }, [seasonMascots, filter, search, sort, typeFilter, now]);
 
   const overLevelSelected = useMemo(
     () => isTraining ? [] : mascots.filter(m => selected.has(m.id) && m.level > roomLevel),
@@ -702,6 +705,7 @@ export function CreateTeamForm({ mascots, abilitiesLive = false, admin = false }
           })}
 
           <div className="ml-auto flex items-center gap-1.5">
+            {seasonSelect}
             <div className="relative flex items-center gap-1 rounded-lg border border-border bg-slate-900 px-2 py-1">
               <ArrowUpDown size={10} className="text-slate-500 shrink-0" />
               <select

@@ -1,4 +1,5 @@
 "use client";
+import { useSeasonFilter } from "@/components/season-filter";
 import { hasAccountSeen, markAccountSeen } from "@/app/(app)/_components/account-seen";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
@@ -79,6 +80,7 @@ type Preset = {
 };
 type RealMascot = {
   id: string;
+  season?: number;
   speciesId: number;
   name: string;
   nickname: string | null;
@@ -1784,7 +1786,8 @@ function RealRosterBuilder({
     };
   }, []);
   const byId = new Map(mascots.map((m) => [m.id, m]));
-  const filtered = mascots.filter(
+  const [seasonMascots, seasonSelect] = useSeasonFilter(mascots, { onChange: () => setPage(1), className: "mt-2 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-sm outline-none" });
+  const filtered = seasonMascots.filter(
     (m) =>
       !search ||
       m.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -2004,6 +2007,7 @@ function RealRosterBuilder({
           placeholder="Buscar mascote por nome ou apelido…"
           className="mt-3 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-sm outline-none"
         />
+        {seasonSelect}
         {loading ? (
           <p className="py-12 text-center text-sm text-slate-500">
             Carregando seus mascotes…

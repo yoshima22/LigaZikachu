@@ -1,4 +1,5 @@
 // Quem entra na Liga Semanal. "Elegível" vale para continuar na liga; a inscrição automática ainda respeita a preferência do jogador.
+import { currentSeason, eventStart, seasonModeApplies } from "@/lib/season-mode";
 import { Role, UserStatus, type Prisma } from "@prisma/client";
 import { isStandbyActive } from "@/lib/account-standby";
 import { assignTiers, WEEKLY_TIERS_START } from "@/lib/weekly-league-tiers";
@@ -23,16 +24,22 @@ export function activeWeeklyPlayerWhere() {
   };
 }
 
-export async function findEligibleWeeklyPlayers(client: Pick<Prisma.TransactionClient, "player">, now = new Date()) {
+export async function findEligibleWeeklyPlayers(client: Pick<Prisma.TransactionClient, "player">, weekStart: Date, now = new Date()) {
   const players = await client.player.findMany({
     where: activeWeeklyPlayerWhere(),
-    select: { id: true, notes: true, _count: { select: { mascots: true } } },
+    select: { id: true, notes: true, seasonModeSince: true, _count: { select: { mascots: true } } },
   });
-  return players.filter((player) => !isStandbyActive(player.notes, now) && player._count.mascots >= MIN_WEEKLY_LEAGUE_MASCOTS);
+  // Quem começou a liga no modo temporada atual só conta os mascotes desta temporada.
+  const seasonal = players.filter((player) => seasonModeApplies(player.seasonModeSince, eventStart(weekStart))).map((player) => player.id);
+  const seasonCounts = new Map(seasonal.length ? (await client.player.findMany({
+    where: { id: { in: seasonal } },
+    select: { id: true, _count: { select: { mascots: { where: { season: currentSeason() } } } } },
+  })).map((player) => [player.id, player._count.mascots]) : []);
+  return players.filter((player) => !isStandbyActive(player.notes, now) && (seasonCounts.get(player.id) ?? player._count.mascots) >= MIN_WEEKLY_LEAGUE_MASCOTS);
 }
 
-export async function findAutoEnrollPlayers(client: Pick<Prisma.TransactionClient, "player">, now = new Date()) {
-  return (await findEligibleWeeklyPlayers(client, now)).filter((player) => !isAutoEnrollOff(player.notes)).map((player) => ({ id: player.id }));
+export async function findAutoEnrollPlayers(client: Pick<Prisma.TransactionClient, "player">, weekStart: Date, now = new Date()) {
+  return (await findEligibleWeeklyPlayers(client, weekStart, now)).filter((player) => !isAutoEnrollOff(player.notes)).map((player) => ({ id: player.id }));
 }
 
 /** Ordem oficial da tabela: divisão, pontos e desempates. */

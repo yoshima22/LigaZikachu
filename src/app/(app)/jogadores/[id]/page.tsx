@@ -1,3 +1,4 @@
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getAppSession } from "@/lib/session";
@@ -255,7 +256,7 @@ export default async function PlayerDetailPage({
 
   // Time principal — apenas os 6 favoritos, campos mínimos para o grid simplificado
   const favoriteMascots = await prisma.mascot.findMany({
-    where: { playerId, isFavorite: true },
+    where: { playerId, isFavorite: true, ...(await playerSeasonFilter(playerId)) },
     select: {
       id: true, pokemonId: true, nickname: true, level: true,
       mood: true, isEquipped: true, isShiny: true,

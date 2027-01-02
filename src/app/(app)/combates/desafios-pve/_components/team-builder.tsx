@@ -1,5 +1,6 @@
 "use client";
 
+import { useSeasonFilter } from "@/components/season-filter";
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Search, X } from "lucide-react";
 import { LabStarsBadge } from "@/components/mascot/lab-stars-badge";
@@ -54,9 +55,10 @@ export function TeamBuilder({
   const types = useMemo(() => [...new Set(mascots.flatMap((m) => m.types))].sort(), [mascots]);
   const eggs = useMemo(() => [...new Set(mascots.map((m) => m.eggType).filter((e): e is string => !!e))], [mascots]);
 
+  const [seasonMascots, seasonSelect] = useSeasonFilter(mascots, { onChange: () => setPage(0), className: "rounded-lg border border-slate-700 bg-black/40 px-2 py-2 text-xs text-slate-200" });
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = mascots.filter((m) =>
+    const list = seasonMascots.filter((m) =>
       (debug || !onlyReady || !m.block) &&
       (!q || m.name.toLowerCase().includes(q) || m.species.toLowerCase().includes(q)) &&
       (!type || m.types.includes(type)) &&
@@ -64,7 +66,7 @@ export function TeamBuilder({
     );
     list.sort((a, b) => sort === "level_asc" ? a.level - b.level : sort === "stats_desc" ? total(b) - total(a) : sort === "name_asc" ? a.name.localeCompare(b.name) : b.level - a.level);
     return list;
-  }, [mascots, search, sort, onlyReady, type, egg, debug]);
+  }, [seasonMascots, search, sort, onlyReady, type, egg, debug]);
 
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const cur = Math.min(page, pages - 1);
@@ -99,6 +101,7 @@ export function TeamBuilder({
           <select value={sort} onChange={(e) => reset(() => setSort(e.target.value as Sort))} className="rounded-lg border border-slate-700 bg-black/40 px-2 py-2 text-xs text-slate-200">
             {SORTS.map((s) => <option key={s.v} value={s.v}>{s.l}</option>)}
           </select>
+          {seasonSelect}
           <select value={egg} onChange={(e) => reset(() => setEgg(e.target.value))} className="rounded-lg border border-slate-700 bg-black/40 px-2 py-2 text-xs text-slate-200">
             <option value="">Todos os ovos</option>
             {eggs.map((e) => <option key={e} value={e}>{eggLabel(e)}</option>)}

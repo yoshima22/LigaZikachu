@@ -1,3 +1,5 @@
+import { SEASON_MODE_BLOCKED } from "@/lib/season-mode";
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { prisma } from "@/lib/prisma";
 import { susCostFor } from "@/lib/supporter-benefits";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -2306,6 +2308,8 @@ export async function validateArenaMascots(
   });
   if (mascots.length !== unique.length)
     throw new Error("Um ou mais mascotes nao pertencem ao jogador.");
+  const { season } = await playerSeasonFilter(playerId);
+  if (season && mascots.some((mascot) => mascot.season !== season)) throw new Error(SEASON_MODE_BLOCKED);
 
   const now = new Date();
   for (const m of mascots) {

@@ -1,3 +1,4 @@
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import Link from "next/link";
 import { getAppSession, getSessionPlayer } from "@/lib/session";
 import { getOrCreateWallet } from "@/lib/zikacoins";
@@ -118,6 +119,7 @@ async function JogosTab({ playerId, platformAdmin, balance }: { playerId: string
       ? prisma.mascotEgg.findMany({
           where: {
             playerId,
+            ...(await playerSeasonFilter(playerId)),
             type: { in: ["COMMON", "EVENT", "RARE", "SPECIAL"] },
             incubation: null,
             NOT: { origin: { startsWith: "bazar:" } },

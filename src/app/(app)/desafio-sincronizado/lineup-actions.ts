@@ -1,5 +1,7 @@
 "use server";
 
+import { SEASON_MODE_BLOCKED } from "@/lib/season-mode";
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth/permissions";
@@ -75,7 +77,7 @@ export async function addLineupMascotAction(
       prisma.mascot.findUnique({
         where: { id: mascotId },
         select: {
-          id: true, playerId: true, nickname: true, pokemonId: true, preferredCombatRole: true,
+          id: true, season: true, playerId: true, nickname: true, pokemonId: true, preferredCombatRole: true,
           megaEvolvedAt: true, megaEvolvedFromPokemonId: true,
           statForce: true, statAgility: true, statInstinct: true, statVitality: true, statCharisma: true,
           stanceUnlocks: { select: { stanceKey: true } },
@@ -91,6 +93,8 @@ export async function addLineupMascotAction(
     ]);
     if (!mascot) return { error: "Mascote não encontrado." };
     if (mascot.playerId !== player.id) return { error: "Este mascote não pertence a você." };
+    const { season } = await playerSeasonFilter(player.id);
+    if (season && mascot.season !== season) return { error: SEASON_MODE_BLOCKED };
     if (alreadyInLineup) return { error: "Este mascote já está em outra escalação ativa." };
 
     // Primeiro slot livre (não depende de a lista estar compactada).

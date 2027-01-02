@@ -1,5 +1,5 @@
 "use client";
-
+import { currentSeason } from "@/lib/season-mode";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Candy, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronUp, Loader2, Search, Utensils } from "lucide-react";
 import { toast } from "sonner";
@@ -594,6 +594,7 @@ export function MascotBankList({
   const [rarityFilter, setRarityFilter] = useState("");
   const [personalityFilter, setPersonalityFilter] = useState("");
   const [originFilter, setOriginFilter] = useState("");
+  const [seasonFilter, setSeasonFilter] = useState("");
   const [sortMode, setSortMode] = useState<"default" | "duplicates" | "total" | "force" | "agility" | "charisma" | "instinct" | "vitality">("default");
   const [originTypes, setOriginTypes] = useState<string[]>([]);
   const [hasUnknownOrigin, setHasUnknownOrigin] = useState(false);
@@ -619,6 +620,7 @@ export function MascotBankList({
           rarity: rarityFilter,
           personality: personalityFilter,
           origin: originFilter,
+          season: seasonFilter,
           sort: sortMode,
         });
         // Uma resposta antiga nao pode sobrescrever uma busca digitada depois.
@@ -644,7 +646,7 @@ export function MascotBankList({
         if (requestId === requestSequence.current) setLoadError("Não foi possível carregar o banco. Tente novamente.");
       }
     });
-  }, [ocup, search, typeFilter, rankFilter, perfFilter, rarityFilter, personalityFilter, originFilter, sortMode]);
+  }, [ocup, search, typeFilter, rankFilter, perfFilter, rarityFilter, personalityFilter, originFilter, seasonFilter, sortMode]);
 
 
   // Pesquisa enquanto o nome e digitado. O pequeno atraso evita uma chamada
@@ -669,7 +671,7 @@ export function MascotBankList({
   const locateXpShareHolder = () => {
     if (!xpShareHolder || xpShareHolder.isFeatured) return;
     setSearch(""); setOcup("all"); setTypeFilter(""); setRankFilter(""); setPerfFilter("");
-    setRarityFilter(""); setPersonalityFilter(""); setOriginFilter(""); setSortMode("default");
+    setRarityFilter(""); setPersonalityFilter(""); setOriginFilter(""); setSeasonFilter(""); setSortMode("default");
     loadPage(1, xpShareHolder.id);
   };
 
@@ -788,6 +790,15 @@ export function MascotBankList({
             {hasUnknownOrigin && <option value="__none__">Sem origem registrada</option>}
           </select>
         )}
+        <select
+          aria-label="Filtrar por temporada"
+          value={seasonFilter}
+          onChange={(event) => setSeasonFilter(event.target.value)}
+          className="shrink-0 rounded-lg border border-border bg-slate-900 px-1.5 py-1 text-[10px] text-slate-300 outline-none focus:border-[#FFCB05]"
+        >
+          <option value="">Temporada: todas</option>
+          {Array.from({ length: currentSeason() }, (_, i) => <option key={i} value={i + 1}>Temporada {i + 1}</option>)}
+        </select>
         <select
           value={sortMode}
           onChange={(event) => setSortMode(event.target.value as typeof sortMode)}

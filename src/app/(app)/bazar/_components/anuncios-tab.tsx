@@ -1,3 +1,5 @@
+import { currentSeason } from "@/lib/season-mode";
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { bfOffer } from "@/lib/black-friday-core";
 import { getEconomySettings } from "@/lib/economy-settings";
 import { Suspense } from "react";
@@ -37,7 +39,10 @@ export async function AnunciosTab({ searchParams, playerId, platformAdmin, balan
   ]) : [null, null];
   // Manutenção do Bazar — fire-and-forget: não bloqueia o carregamento da página
   // (rotação de ofertas do Miauvadão e limpeza de anúncios expirados)
+  const { season: lockedSeason } = playerId ? await playerSeasonFilter(playerId) : {};
   const listingFilters = {
+    // Com o modo temporada atual ligado, o filtro da tela não traz de volta as outras temporadas.
+    season: lockedSeason ?? Array.from({ length: currentSeason() }, (_, i) => i + 1).find((season) => String(season) === searchParams.season),
     category: searchParams.cat as BazarItemCategory | undefined,
     type: searchParams.type as BazarListingType | undefined,
     maxPrice: searchParams.maxPrice ? parseInt(searchParams.maxPrice) : undefined,

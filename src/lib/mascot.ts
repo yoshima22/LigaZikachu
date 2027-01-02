@@ -2,6 +2,8 @@
  * Serviço de mascotes — lógica de negócio do sistema.
  */
 
+import { SEASON_MODE_BLOCKED } from "@/lib/season-mode";
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { prisma } from "@/lib/prisma";
 import { isEggPityDue, recordEggPityResult } from "@/lib/egg-pity";
 import { creditCoins } from "@/lib/zikacoins";
@@ -401,7 +403,7 @@ export async function equipMascot(playerId: string, mascotId: string) {
         if (mascot.arenaState === "ARENA") throw new Error("Mascote registrado na Arena Z não pode ser equipado.");
 
         if (!mascot.isFavorite) {
-          const favoriteCount = await tx.mascot.count({ where: { playerId, isFavorite: true } });
+          const favoriteCount = await tx.mascot.count({ where: { playerId, isFavorite: true, ...(await playerSeasonFilter(playerId, null, tx)) } });
           if (favoriteCount >= 6) {
             throw new Error("Este mascote não é favorito e os 6 slots de favoritos já estão ocupados. Remova um favorito antes de equipá-lo.");
           }
@@ -1720,6 +1722,8 @@ export async function startExpedition(
 ) {
   const mascot = await prisma.mascot.findUnique({ where: { id: mascotId }, include: { routine: { select: { status: true, locationType: true } } } });
   if (!mascot || mascot.playerId !== playerId) throw new Error("Mascote nao encontrado.");
+  const { season } = await playerSeasonFilter(playerId);
+  if (season && mascot.season !== season) throw new Error(SEASON_MODE_BLOCKED);
   await assertNoXpShareToLeave(mascot, "sair em expedição");
   if (mascot.routine?.status === "ACTIVE") throw new Error("Mascote ocupado no Refugio. Retire-o da area publica antes de iniciar outra atividade.");
   if (mascot.arenaState === "ARENA") throw new Error("Mascote registrado na Arena Z nao pode sair em expedicao.");

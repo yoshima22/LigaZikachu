@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { useSeasonFilter } from "@/components/season-filter";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { LoaderCircle, MapPin, Search, Sparkles, Star, X } from "lucide-react";
@@ -235,6 +236,7 @@ export function MascotList({
   const [typeFilter, setTypeFilter] = useState("");
   const [expeditionFilter, setExpeditionFilter] = useState("ALL");
   const [companionOnly, setCompanionOnly] = useState(false);
+  const [seasonMascots, seasonSelect] = useSeasonFilter(mascots, { className: "rounded-xl border border-border bg-slate-900 px-3 py-2 text-xs text-slate-300 outline-none focus:border-[#FFCB05]" });
   const [expeditionReward, setExpeditionReward] = useState<ExpeditionRewardDisplay | null>(null);
   const [routineResults, setRoutineResults] = useState<ExpeditionRoutineResult[] | null>(null);
   const [routinePending, startRoutineTransition] = useTransition();
@@ -290,7 +292,7 @@ export function MascotList({
     !m.isEquipped && !m.isFavorite &&
     m.expeditions.some(e => e.status === "ACTIVE");
 
-  const filtered = mascots.filter(m => {
+  const filtered = seasonMascots.filter(m => {
     if (isExpeditionBankMascot(m)) return false;
     const displayName = (m.nickname ?? getPokemonName(m.pokemonId)).toLowerCase();
     const query = search.toLowerCase();
@@ -417,6 +419,7 @@ export function MascotList({
           <option value="">Todos os tipos</option>
           {TYPE_OPTIONS.map(o => <option key={o} value={o}>{TYPE_LABELS[o]}</option>)}
         </select>
+        {seasonSelect}
         <button type="button" onClick={() => setCompanionOnly(v => !v)}
           className={`rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${companionOnly ? "border-[#FFCB05]/50 bg-[#FFCB05]/10 text-[#FFCB05]" : "border-border text-slate-500 hover:text-slate-300"}`}>
           Só companheiro

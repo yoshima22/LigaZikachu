@@ -1,5 +1,7 @@
 "use server";
 
+import { eventStart, SEASON_MODE_BLOCKED } from "@/lib/season-mode";
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { revalidatePath, unstable_cache } from "next/cache";
 import { GiftType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -215,10 +217,10 @@ export async function getRushDataAction() {
   // Preferência compartilhada com a Liga Semanal (mesmo campo do jogador).
   const prefs = await prisma.player.findUnique({ where: { id: player.id }, select: { hideLeagueResults: true } });
   const mascots = joined || staff ? await prisma.mascot.findMany({
-    where: { playerId: player.id },
+    where: { playerId: player.id, ...(await playerSeasonFilter(player.id, eventStart(league.weekStart))) },
     orderBy: [{ level: "desc" }, { nickname: "asc" }],
     select: {
-      id: true, pokemonId: true, nickname: true, level: true, preferredCombatRole: true,
+      id: true, season: true, pokemonId: true, nickname: true, level: true, preferredCombatRole: true,
       personality: true,
       statForce: true, statAgility: true, statInstinct: true, statVitality: true, statCharisma: true, diseasedAt: true,
       megaEvolvedAt: true, megaEvolvedFromPokemonId: true, primaryTypeOverride: true, secondaryTypeOverride: true,
@@ -372,6 +374,8 @@ export async function saveRushTeamAction(input: { leagueId: string; battleDate: 
     if (input.mascotIds.length < 1 || input.mascotIds.length > league.teamSize || new Set(input.mascotIds).size !== input.mascotIds.length) return { error: `Selecione entre 1 e ${league.teamSize} mascotes diferentes.` };
     const mascots = await prisma.mascot.findMany({ where: { id: { in: input.mascotIds }, playerId: player.id }, include: { stanceUnlocks: { select: { stanceKey: true } } } });
     if (mascots.length !== input.mascotIds.length) return { error: "Um ou mais mascotes não pertencem à sua conta." };
+    const { season } = await playerSeasonFilter(player.id, eventStart(league.weekStart));
+    if (season && mascots.some((m) => m.season !== season)) return { error: SEASON_MODE_BLOCKED };
     if (league.maxLevel && mascots.some((m) => m.level > league.maxLevel!)) return { error: `Esta semana aceita apenas mascotes até o nível ${league.maxLevel}.` };
     if (league.requiredType && mascots.some((m) => !((m.primaryTypeOverride ? [m.primaryTypeOverride, m.secondaryTypeOverride].filter(Boolean) : getPokemonTypes(m.pokemonId)).includes(league.requiredType!)))) return { error: `Semana monotipo: todos precisam possuir o tipo ${league.requiredType}.` };
     const division = validateBattleDivision(mascots, normalizeBattleDivision(league.division));

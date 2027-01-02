@@ -1,3 +1,4 @@
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { NextResponse } from "next/server";
 import { getAppSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
@@ -42,12 +43,14 @@ export async function GET() {
 
     const weeklyLeagueLockedIds = await getWeeklyLeagueLockedMascotIds(prisma, player.id);
 
+    const seasonWhere = await playerSeasonFilter(player.id);
     const boundEggCount = await prisma.mascotEgg.count({ where: { playerId: player.id, accountBound: true, incubation: null } });
     const [mascots, eggs, foods, inventoryItems, wallet, config, premiumCounts] = await Promise.all([
       // Mascotes disponíveis (não feridos, não em expedição, não no bazar, não em equipe de arena)
       prisma.mascot.findMany({
         where: {
           playerId: player.id,
+          ...seasonWhere,
           bazarListed: false,
           operationsLocked: false,
           isEquipped: false,
@@ -57,7 +60,7 @@ export async function GET() {
           arenaTeamMembers: { none: { team: { status: "ACTIVE" } } },
         },
         select: {
-          id: true, pokemonId: true, nickname: true, level: true,
+          id: true, season: true, pokemonId: true, nickname: true, level: true,
           personality: true, isEquipped: true, bazarListed: true,
           arenaState: true,
           statForce: true, statAgility: true, statCharisma: true,
@@ -69,6 +72,7 @@ export async function GET() {
       prisma.mascotEgg.findMany({
         where: {
           playerId: player.id,
+          ...seasonWhere,
           incubation: null,
           // Ovos vinculados à conta (Rebote do Miauvadão) não podem ser negociados.
           accountBound: false,

@@ -1,3 +1,4 @@
+import { eventStart, seasonFilter, seasonModeApplies } from "@/lib/season-mode";
 import { Prisma } from "@prisma/client";
 import { getChampionHighlights, getWeeklyHighlights } from "@/lib/weekly-league-highlights";
 import { prisma } from "@/lib/prisma";
@@ -26,7 +27,7 @@ async function getTierNews(league: { id: string; status: string; weekStart: Date
   let tiers: Map<string, string | null>;
   let from: string | null;
   if (ended) {
-    const ids = (await findAutoEnrollPlayers(prisma)).map((p) => p.id);
+    const ids = (await findAutoEnrollPlayers(prisma, weekStart)).map((p) => p.id);
     tiers = await planWeeklyTiers(prisma, weekStart, ids);
     from = (await prisma.weeklyMascotLeagueParticipant.findUnique({ where: { leagueId_playerId: { leagueId: league.id, playerId } }, select: { tier: true } }))?.tier ?? null;
   } else {
@@ -65,7 +66,7 @@ async function ensureCurrentLeague() {
   try {
     return await prisma.$transaction(async (tx) => {
       const league = await tx.weeklyMascotLeague.create({ data: { weekKey, weekStart: monday, weekEnd: friday, status: "ACTIVE", modifierJson: { ...modifier, dailyDate: battleDate, dailyHistory: [modifier.id] } } });
-      const players = await findAutoEnrollPlayers(tx, now);
+      const players = await findAutoEnrollPlayers(tx, monday, now);
       await enrollWeeklyPlayers(tx, league, players.map((player) => player.id));
       return league;
     });
@@ -89,9 +90,11 @@ export async function getLeaguePageData(playerId: string, displayName: string, a
   let hideResults = false;
   let autoEnroll = true;
   let casualMode = false;
+  let seasonModeSince: Date | null = null;
   let revealedMatchIds: string[] = [];
   try {
-    const prefRow = await prisma.player.findUnique({ where: { id: playerId }, select: { hideLeagueResults: true, notes: true, casualMode: true } });
+    const prefRow = await prisma.player.findUnique({ where: { id: playerId }, select: { hideLeagueResults: true, notes: true, casualMode: true, seasonModeSince: true } });
+    seasonModeSince = prefRow?.seasonModeSince ?? null;
     hideResults = prefRow?.hideLeagueResults ?? false;
     autoEnroll = !isAutoEnrollOff(prefRow?.notes);
     casualMode = prefRow?.casualMode ?? false;
@@ -390,11 +393,12 @@ export async function getLeaguePageData(playerId: string, displayName: string, a
     } catch {}
   }
 
+  const seasonStart = currentLeague ? eventStart((currentLeague as any).weekStart) : null;
   try {
     const rows = await prisma.mascot.findMany({
-      where: { playerId },
+      where: { playerId, ...seasonFilter(seasonModeSince, seasonStart) },
       select: {
-        id: true, pokemonId: true, nickname: true, level: true, hatchedFromEggType: true, labStars: true,
+        id: true, season: true, pokemonId: true, nickname: true, level: true, hatchedFromEggType: true, labStars: true,
         statForce: true, statAgility: true, statInstinct: true, statVitality: true, statCharisma: true, diseasedAt: true,
         megaEvolvedAt: true, megaEvolvedFromPokemonId: true, preferredCombatRole: true,
         abilityChoice: true, abilityTypeChoice: true, hiddenAbilityUnlocked: true,
@@ -423,6 +427,8 @@ export async function getLeaguePageData(playerId: string, displayName: string, a
     previousMatches,
     availableMascots: allMascots,
     weeklyDivision,
+    // Ligou o modo temporada com a liga andando: nela os mascotes antigos seguem liberados.
+    seasonModeLate: Boolean(seasonStart && seasonModeSince) && (currentLeague as any)?.status !== "FINISHED" && !seasonModeApplies(seasonModeSince, seasonStart),
     leagueInventory,
     selectedBattleItems,
     orderSabotage,

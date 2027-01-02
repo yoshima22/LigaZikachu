@@ -1,5 +1,6 @@
 "use client";
 
+import { useSeasonFilter } from "@/components/season-filter";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Loader2, Search, Sparkles, X } from "lucide-react";
 import { fuseMascotsInLabAction, grantCreationDustAction, searchLabPlayersAction } from "../actions";
@@ -9,6 +10,7 @@ import { getOriginFusionRecipe, validateLabStarFusion } from "@/lib/lab-rarity-m
 
 export type MachineMascot = {
   id: string;
+  season?: number;
   pokemonId: number;
   name: string;
   nickname: string | null;
@@ -177,10 +179,11 @@ export function RarityMachine({
   const [anim, setAnim] = useState<null | { phase: "charge" | "reveal"; keep: MachineMascot; eaten: MachineMascot[]; summary: string; mode: "ORIGIN" | "STAR"; result?: FusedSnapshot }>(null);
 
   const pool = useMemo(() => mascots.filter((m) => m.recyclable), [mascots]);
+  const [seasonPool, seasonSelect] = useSeasonFilter(pool, { onChange: () => setPage(0), className: "w-full rounded-lg border border-slate-700 bg-slate-950/70 px-2 py-1.5 text-xs text-slate-200" });
   const keeper = pool.find((m) => m.id === ids[0]);
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = pool.filter((m) =>
+    const list = seasonPool.filter((m) =>
       (!keeper || m.id === keeper.id || canJoin(keeper, m)) &&
       (!q || label(m).toLowerCase().includes(q) || m.name.toLowerCase().includes(q)) &&
       (!origin || m.eggType === origin) && (!only100 || m.level === 100) &&
@@ -188,7 +191,7 @@ export function RarityMachine({
       (!starsF || (m.eggType === "LAB" && (m.labStars ?? 0) === Number(starsF))));
     const total = (m: MachineMascot) => (m.stats ? statsTotal(m.stats) : 0);
     return list.sort((a, b) => sort === "name" ? label(a).localeCompare(label(b)) : sort === "total" ? total(b) - total(a) : b.level - a.level);
-  }, [pool, keeper, search, origin, only100, tag, personality, starsF, sort]);
+  }, [seasonPool, keeper, search, origin, only100, tag, personality, starsF, sort]);
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const curPage = Math.min(page, pages - 1);
   const visible = filtered.slice(curPage * PAGE_SIZE, (curPage + 1) * PAGE_SIZE);
@@ -297,6 +300,7 @@ export function RarityMachine({
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar mascote…"
               className="w-full rounded-lg border border-slate-700 bg-slate-950/70 py-1.5 pl-8 pr-3 text-xs text-white outline-none focus:border-fuchsia-400" />
           </div>
+          {seasonSelect}
           <select value={origin} onChange={(e) => setOrigin(e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-950/70 px-2 py-1.5 text-xs text-slate-200">
             <option value="">Origem: todas</option>
             {Object.entries(ORIGIN_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}

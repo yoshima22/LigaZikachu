@@ -1,5 +1,6 @@
 "use client";
 
+import { useSeasonFilter } from "@/components/season-filter";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { MascotOption } from "./arena-online-lab";
@@ -206,7 +207,8 @@ export function ArenaOnlinePregame({
     () => [...new Set(mascots.map((mascot) => mascot.performanceTag))].sort(),
     [mascots],
   );
-  const filteredPool = pool.filter((mascot) => {
+  const [seasonPool, seasonSelect] = useSeasonFilter(pool, { onChange: () => setDraftPage(1), className: "rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white md:col-span-3" });
+  const filteredPool = seasonPool.filter((mascot) => {
     const query = draftSearch.trim().toLowerCase();
     return (
       (!query ||
@@ -758,6 +760,7 @@ export function ArenaOnlinePregame({
             mascote(s) · A {teamA.length}/6 · B {teamB.length}/6
           </p>
           <div className="mt-3 grid gap-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3 md:grid-cols-[1fr_180px_180px]">
+            {seasonSelect}
             <input
               value={draftSearch}
               onChange={(event) => setDraftSearch(event.target.value)}

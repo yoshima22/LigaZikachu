@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { activateAccountStandby, setCasualModeAction, updateOwnPassword, updatePlayerProfile } from "../actions";
+import { activateAccountStandby, setCasualModeAction, setSeasonModeAction, updateOwnPassword, updatePlayerProfile } from "../actions";
 import { AvatarUploader } from "./avatar-uploader";
+import { MIN_WEEKLY_LEAGUE_MASCOTS } from "@/app/(app)/combates/liga-semanal/constants";
 import { readDesktopChatPreference, writeDesktopChatPreference } from "@/lib/desktop-chat-preference";
 
 interface EditProfileFormProps {
@@ -17,6 +18,7 @@ interface EditProfileFormProps {
     avatarUrl: string | null;
     standbyUntil: Date | string | null;
     casualMode: boolean;
+    seasonMode: boolean;
     mascotSpritePreference: string | null;
     megaSpritePreference: string | null;
     nameChangeCount?: number;
@@ -40,6 +42,8 @@ export function EditProfileForm({ player }: EditProfileFormProps) {
   const [casualMode, setCasualMode] = useState(player.casualMode);
   const nameLocked = (player.nameChangeCount ?? 0) >= 1;
   const [casualLoading, setCasualLoading] = useState(false);
+  const [seasonMode, setSeasonMode] = useState(player.seasonMode);
+  const [seasonLoading, setSeasonLoading] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -120,6 +124,34 @@ export function EditProfileForm({ player }: EditProfileFormProps) {
       toast.error(err instanceof Error ? err.message : "Erro ao ativar standby");
     } finally {
       setStandbyLoading(false);
+    }
+  }
+
+  async function handleSeasonToggle(enabled: boolean) {
+    setSeasonLoading(true);
+    try {
+      let result = await setSeasonModeAction(enabled);
+      if (result.requiresConfirm) {
+        const parts = [
+          "Mascotes, ovos e itens de outras temporadas ficam invisíveis, sem sair da sua conta. Títulos, molduras e banners continuam aparecendo.",
+          result.expeditions
+            ? `${result.expeditions} expedição(ões) em andamento com mascotes de outras temporadas serão CANCELADAS, sem recompensa.`
+            : "Nenhuma expedição sua precisa ser cancelada.",
+          "Uma Liga Semanal já em andamento continua com todos os seus mascotes até o fim dela.",
+        ];
+        const owned = result.seasonMascots ?? 0;
+        if (owned < MIN_WEEKLY_LEAGUE_MASCOTS) parts.push(`A Liga Semanal exige ${MIN_WEEKLY_LEAGUE_MASCOTS} mascotes e você tem ${owned} desta temporada: até completar, você fica fora das próximas edições.`);
+        if (!window.confirm(`Ativar o modo temporada atual?\n\n• ${parts.join("\n• ")}\n\nDeseja continuar?`)) return;
+        result = await setSeasonModeAction(true, true);
+      }
+      if (result.error) { toast.error(result.error); return; }
+      setSeasonMode(enabled);
+      toast.success(enabled ? "Modo temporada atual ativado." : "Modo temporada atual desativado. Seus mascotes e itens voltaram a aparecer.");
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao mudar o modo temporada.");
+    } finally {
+      setSeasonLoading(false);
     }
   }
 
@@ -379,6 +411,28 @@ export function EditProfileForm({ player }: EditProfileFormProps) {
         </>
       )}
     </form>
+    <div className="rounded-2xl border border-sky-500/30 bg-slate-950/50 p-4 space-y-3">
+      <div>
+        <h3 className="text-sm font-semibold text-white">Modo temporada atual</h3>
+        <p className="mt-1 text-xs leading-relaxed text-slate-400">
+          Você passa a ver e usar só os mascotes, ovos e itens desta temporada. Os das outras ficam guardados e voltam quando você desligar. ZC, LC, passe de batalha, títulos, molduras e banners não mudam. A tag da temporada aparece ao lado do seu nome nas ligas e eventos que começarem com o modo ligado.
+        </p>
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-xs text-slate-300">{seasonMode ? "Modo temporada ativo" : "Modo temporada inativo"}</span>
+        <button
+          type="button"
+          disabled={seasonLoading}
+          onClick={() => handleSeasonToggle(!seasonMode)}
+          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-50 ${seasonMode ? "bg-sky-500" : "bg-slate-700"}`}
+          aria-checked={seasonMode}
+          aria-label="Modo temporada atual"
+          role="switch"
+        >
+          <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${seasonMode ? "translate-x-5" : "translate-x-0"}`} />
+        </button>
+      </div>
+    </div>
     <div className="rounded-2xl border border-slate-700/50 bg-slate-950/50 p-4 space-y-3">
       <div>
         <h3 className="text-sm font-semibold text-white">Modo Casual</h3>

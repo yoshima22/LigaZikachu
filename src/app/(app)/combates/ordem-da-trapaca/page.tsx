@@ -1,5 +1,6 @@
-﻿import { redirect } from "next/navigation";
-import { TrainerBadge } from "@/components/trainer/trainer-badge";
+﻿import { playerSeasonFilter } from "@/lib/season-mode-server";
+import { redirect } from "next/navigation";
+import { SeasonTagStart, TrainerBadge } from "@/components/trainer/trainer-badge";
 import type { ReactNode } from "react";
 import { AlertTriangle, Bug, Eye, Flag, Radar, ShieldAlert, Skull, Sparkles } from "lucide-react";
 import { getAppSession } from "@/lib/session";
@@ -102,6 +103,7 @@ export default async function OrdemDaTrapacaPage({
   }).catch(() => null);
   type RaidAvailableMascot = {
     id: string;
+    season: number;
     pokemonId: number;
     nickname: string | null;
     level: number;
@@ -128,11 +130,13 @@ export default async function OrdemDaTrapacaPage({
     prisma.mascot.findMany({
       where: {
         playerId: player.id,
+        ...(await playerSeasonFilter(player.id)),
         arenaState: "FREE",
         expeditions: { none: { status: "ACTIVE" } },
       },
       select: {
         id: true,
+        season: true,
         pokemonId: true,
         nickname: true,
         level: true,
@@ -169,6 +173,7 @@ export default async function OrdemDaTrapacaPage({
     }),
   ]) : [null, [], emptyRaidMascots, [], null];
   const raidCooldownUntil = lastRaidAttempt ? new Date(lastRaidAttempt.createdAt.getTime() + 30 * 60 * 1000) : null;
+  const tagStart = event?.startsAt ? new Date(event.startsAt).toISOString() : null;
   const raidOnCooldown = raidCooldownUntil ? raidCooldownUntil.getTime() > Date.now() : false;
 
   return (
@@ -492,7 +497,7 @@ export default async function OrdemDaTrapacaPage({
                     {data.rankings.map((row, index) => (
                       <tr key={row.id}>
                         <td className="px-3 py-2 font-bold text-[#FFCB05]">{index + 1}</td>
-                        <td className="px-3 py-2 font-semibold text-slate-100"><TrainerBadge playerId={row.playerId} /> {row.playerName}</td>
+                        <td className="px-3 py-2 font-semibold text-slate-100"><SeasonTagStart value={tagStart}><TrainerBadge playerId={row.playerId} /></SeasonTagStart> {row.playerName}</td>
                         <td className="px-3 py-2 text-right text-red-200">{row.totalDamage.toLocaleString("pt-BR")}</td>
                         <td className="px-3 py-2 text-right text-slate-300">{row.battleCount}</td>
                         <td className="px-3 py-2 text-right text-slate-300">{Math.round(row.totalDamage / Math.max(1, row.battleCount)).toLocaleString("pt-BR")}</td>
@@ -551,7 +556,7 @@ export default async function OrdemDaTrapacaPage({
                 <div key={row.playerId} className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-sm">
                   <div className="min-w-0">
                     <p className="truncate font-bold text-slate-100">
-                      <span className="mr-2 text-[#FFCB05]">#{index + 1}</span><TrainerBadge playerId={row.playerId} /> {row.playerName}
+                      <span className="mr-2 text-[#FFCB05]">#{index + 1}</span><SeasonTagStart value={tagStart}><TrainerBadge playerId={row.playerId} /></SeasonTagStart> {row.playerName}
                     </p>
                     <p className="text-[10px] text-slate-500">
                       Última pista: {row.lastDiscoveredAt ? new Date(row.lastDiscoveredAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "sem data"}

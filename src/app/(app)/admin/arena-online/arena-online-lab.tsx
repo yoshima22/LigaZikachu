@@ -13,6 +13,7 @@ import { TYPE_LABELS_PT } from "@/lib/mascot-data";
 type Side = "A" | "B";
 export type MascotOption = {
   id: string;
+  season?: number;
   ownerId?: string;
   pokemonId: number;
   name: string;

@@ -1,5 +1,6 @@
 "use client";
 
+import { currentSeason } from "@/lib/season-mode";
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { Search, SlidersHorizontal, X } from "lucide-react";
@@ -40,7 +41,7 @@ export function BazarFiltersClient() {
 
   const clearSearch = () => handleSearch("");
 
-  const hasFilters = params.get("cat") || params.get("type") || params.get("rarity") || params.get("maxPrice") || params.get("sort");
+  const hasFilters = params.get("cat") || params.get("type") || params.get("rarity") || params.get("maxPrice") || params.get("sort") || params.get("season");
 
   return (
     <div className="space-y-3">
@@ -81,14 +82,14 @@ export function BazarFiltersClient() {
           Filtros
           {hasFilters && (
             <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#FFCB05] text-[9px] font-bold text-[#1A1A2E]">
-              {[params.get("cat"), params.get("type"), params.get("rarity"), params.get("maxPrice"), params.get("sort")].filter(Boolean).length}
+              {[params.get("cat"), params.get("type"), params.get("rarity"), params.get("maxPrice"), params.get("sort"), params.get("season")].filter(Boolean).length}
             </span>
           )}
         </button>
       </div>
 
       {open && (
-        <div className="grid gap-3 sm:grid-cols-5 rounded-xl border border-border bg-slate-900/60 p-3">
+        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6 rounded-xl border border-border bg-slate-900/60 p-3">
           <div className="space-y-1">
             <label className="text-[10px] text-slate-500 uppercase tracking-wide">Categoria</label>
             <select
@@ -150,6 +151,18 @@ export function BazarFiltersClient() {
           </div>
 
           <div className="space-y-1">
+            <label className="text-[10px] text-slate-500 uppercase tracking-wide">Temporada</label>
+            <select
+              value={params.get("season") ?? ""}
+              onChange={e => update("season", e.target.value)}
+              className="w-full rounded-lg border border-border bg-slate-950 px-2 py-1.5 text-xs text-slate-200 outline-none"
+            >
+              <option value="">Todas</option>
+              {Array.from({ length: currentSeason() }, (_, i) => <option key={i} value={i + 1}>Mascotes e ovos da T{i + 1}</option>)}
+            </select>
+          </div>
+
+          <div className="space-y-1">
             <label className="text-[10px] text-slate-500 uppercase tracking-wide">Preço máx.</label>
             <input
               type="number"
@@ -163,7 +176,7 @@ export function BazarFiltersClient() {
 
           {/* Limpar todos os filtros */}
           {hasFilters && (
-            <div className="sm:col-span-5 flex justify-end">
+            <div className="sm:col-span-3 lg:col-span-6 flex justify-end">
               <button
                 onClick={() => {
                   const p = new URLSearchParams();

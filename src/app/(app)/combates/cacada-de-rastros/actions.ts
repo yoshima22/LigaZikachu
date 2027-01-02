@@ -1,5 +1,6 @@
 "use server";
 
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getAppSession, getSessionPlayer } from "@/lib/session";
@@ -82,7 +83,7 @@ function traceStateLabel(state: string) {
 
 async function ensureMascotAvailableForTrace(mascotId: string, playerId: string) {
   const mascot = await prisma.mascot.findFirst({
-    where: { id: mascotId, playerId },
+    where: { id: mascotId, playerId, ...(await playerSeasonFilter(playerId)) },
     include: {
       expeditions: { where: { status: "ACTIVE" }, take: 1 },
       buffs: { where: { type: "VACATION", expiresAt: { gt: new Date() } }, take: 1 },

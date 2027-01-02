@@ -1,5 +1,6 @@
 "use client";
 
+import { useSeasonFilter } from "@/components/season-filter";
 import { SeasonTag } from "@/components/season-tag";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -28,7 +29,7 @@ interface InventoryItem {
 
 interface InventoryData {
   mascots: Array<{
-    id: string; pokemonId: number; nickname: string | null; level: number;
+    id: string; season: number; pokemonId: number; nickname: string | null; level: number;
     personality: string; isEquipped: boolean; bazarListed: boolean;
     arenaState: string;
     statForce: number; statAgility: number; statCharisma: number;
@@ -201,6 +202,7 @@ function CreateListingForm() {
     : [];
 
   // Itens do inventário que são negociáveis
+  const [seasonMascots, seasonSelect] = useSeasonFilter(inventory?.mascots ?? [], { onChange: () => setMascotPage(0), className: "w-full rounded-lg border border-border bg-slate-900 px-3 py-2 text-sm text-slate-200 outline-none" });
   const tradeableInventory = (inventory?.inventoryItems ?? []).filter(i => TRADEABLE_TYPES.has(i.type));
 
   return (
@@ -296,7 +298,7 @@ function CreateListingForm() {
             {loadingInventory ? <p className="text-xs text-slate-500">Carregando…</p>
              : !inventory ? <button onClick={() => loadInventory()} className="text-xs text-[#FFCB05] underline">Carregar meus mascotes</button>
              : (() => {
-                 const available = inventory.mascots.filter(m => !m.bazarListed && !m.isEquipped && m.arenaState === "FREE");
+                 const available = seasonMascots.filter(m => !m.bazarListed && !m.isEquipped && m.arenaState === "FREE");
                  if (available.length === 0) {
                    return <p className="text-xs text-slate-500">Nenhum mascote disponível (desequipe, remova da Arena e de expedições primeiro).</p>;
                  }
@@ -314,6 +316,7 @@ function CreateListingForm() {
                  const paged = filtered.slice(page * PER_PAGE, (page + 1) * PER_PAGE);
                  return (
                    <div className="space-y-2">
+                     {seasonSelect}
                      {/* Busca */}
                      <div className="relative">
                        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />

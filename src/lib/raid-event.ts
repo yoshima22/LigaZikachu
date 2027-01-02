@@ -1,3 +1,4 @@
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { createHash, randomInt } from "crypto";
 import { absorbWithShield, getSurvivorThreshold, resolveHealWithShield } from "@/lib/combat-roles";
 import { ZikaCoinTxType, type Prisma } from "@prisma/client";
@@ -1384,6 +1385,7 @@ export async function runOrderRaidBattle(userId: string, selectedMascotIds: stri
     where: {
       id: { in: uniqueMascotIds },
       playerId: player.id,
+      ...(await playerSeasonFilter(player.id)),
       arenaState: "FREE",
       expeditions: { none: { status: "ACTIVE" } },
     },

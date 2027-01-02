@@ -1,5 +1,6 @@
 "use client";
 
+import { useSeasonFilter } from "@/components/season-filter";
 import { useState, useTransition, useMemo, useRef } from "react";
 import { Search, Sparkles, Loader2, ArrowRight, TrendingUp, Eye, Swords, Shield, History, GitCompareArrows, CalendarClock, DatabaseZap } from "lucide-react";
 import { analyzeMascotAction, getStoredAnalysisAction, getMascotGrowthHistoryAction } from "../actions";
@@ -10,6 +11,7 @@ import { CodeChip, EggChip, StatStrip, TagChip, type MascotStats } from "./masco
 
 type AnalyzerMascot = {
   id: string;
+  season?: number;
   pokemonId: number;
   name: string;
   nickname: string | null;
@@ -123,11 +125,12 @@ export function MascotAnalyzer({
   // trocar de aba), até o jogador dispensar naquela visita.
   const [showDisclaimer, setShowDisclaimer] = useState(true);
 
+  const [seasonMascots, seasonSelect] = useSeasonFilter(mascots, { onChange: () => setPage(0), className: "mb-3 w-full rounded-xl border border-border bg-slate-950 px-3 py-2 text-sm text-slate-200 focus:outline-none" });
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const base = q ? mascots.filter(m => m.name.toLowerCase().includes(q) || (m.nickname ?? "").toLowerCase().includes(q)) : mascots;
+    const base = q ? seasonMascots.filter(m => m.name.toLowerCase().includes(q) || (m.nickname ?? "").toLowerCase().includes(q)) : seasonMascots;
     return base;
-  }, [mascots, search]);
+  }, [seasonMascots, search]);
 
   const totalPages = Math.ceil(filtered.length / PAGE);
   const paged = filtered.slice(page * PAGE, (page + 1) * PAGE);
@@ -229,6 +232,7 @@ export function MascotAnalyzer({
 
       {/* Seletor de mascote */}
       <div className="rounded-2xl border border-border bg-slate-900/60 p-4">
+        {seasonSelect}
         <div className="relative mb-3">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
           <input

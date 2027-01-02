@@ -1,5 +1,7 @@
 "use server";
 
+import { SEASON_MODE_BLOCKED } from "@/lib/season-mode";
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
@@ -45,7 +47,7 @@ async function currentPlayer() {
 export async function getMyDraftMascotsAction() {
   const player = await currentPlayer();
   const mascots = await prisma.mascot.findMany({
-    where: { playerId: player.id },
+    where: { playerId: player.id, ...(await playerSeasonFilter(player.id)) },
     orderBy: [
       { isEquipped: "desc" },
       { isFavorite: "desc" },
@@ -54,6 +56,7 @@ export async function getMyDraftMascotsAction() {
     take: 300,
     select: {
       id: true,
+      season: true,
       pokemonId: true,
       nickname: true,
       level: true,
@@ -79,6 +82,7 @@ export async function getMyDraftMascotsAction() {
     abilityOptions: availableAbilities(mascot.pokemonId, mascot.hiddenAbilityUnlocked, "REAL"),
     ability: resolveAbilitySlug({ pokemonId: mascot.pokemonId, choice: mascot.abilityChoice, hiddenUnlocked: mascot.hiddenAbilityUnlocked, mode: "REAL" }),
     id: mascot.id,
+    season: mascot.season,
     speciesId: mascot.pokemonId,
     name: getPokemonName(mascot.pokemonId),
     nickname: mascot.nickname,
@@ -106,6 +110,14 @@ export async function getMyDraftMascotsAction() {
       vitality: Math.max(1, Math.floor(mascot.statVitality * (mascot.diseasedAt ? 0.6 : 1))),
     },
   }));
+}
+
+/** Time salvo antes do modo temporada atual não entra em partida com mascote de outra temporada. */
+async function assertPresetSeason(playerId: string, petsJson: unknown) {
+  const { season } = await playerSeasonFilter(playerId);
+  if (!season) return;
+  const ids = (petsJson as { id: string }[]).map((pet) => pet.id);
+  if (await prisma.mascot.count({ where: { id: { in: ids }, season: { not: season } } })) throw new Error(SEASON_MODE_BLOCKED);
 }
 
 // Nomes de time são únicos por jogador (sem diferenciar maiúsculas).
@@ -152,7 +164,7 @@ export async function saveRealRosterAction(input: {
         `Selecione exatamente ${ARENA_DRAFT_RULES.teamSize} mascotes diferentes.`,
       );
     const mascots = await prisma.mascot.findMany({
-      where: { id: { in: uniqueIds }, playerId: player.id },
+      where: { id: { in: uniqueIds }, playerId: player.id, ...(await playerSeasonFilter(player.id)) },
       select: {
         id: true,
         pokemonId: true,
@@ -503,6 +515,7 @@ export async function joinDraftQueueAction(presetId: string) {
       await assertPresetMegasEnabled(
         validateArenaDraftPets(preset.petsJson, mode).pets,
       );
+    else await assertPresetSeason(player.id, preset.petsJson);
     const snapshot = preset.petsJson as Prisma.InputJsonValue;
     const match = await prisma.$transaction(async (tx) => {
       // Bloqueia apenas se o jogador já está numa partida EM ANDAMENTO (além de
@@ -763,6 +776,7 @@ export async function createDraftChallengeAction(
       await assertPresetMegasEnabled(
         validateArenaDraftPets(preset.petsJson, mode).pets,
       );
+    else await assertPresetSeason(player.id, preset.petsJson);
     if (!target) throw new Error("Jogador indisponível.");
     if (occupied) throw new Error("Esse jogador já está em uma sala.");
     const recentPair = await prisma.arenaDraftMatch.findFirst({
@@ -845,6 +859,7 @@ export async function answerDraftChallengeAction(
       );
     if (!validateArenaDraftPets(preset.petsJson, matchMode).valid)
       throw new Error("Este time precisa ser ajustado para as regras atuais.");
+    if (matchMode === "REAL") await assertPresetSeason(player.id, preset.petsJson);
     if (matchMode === "CUSTOM")
       await assertPresetMegasEnabled(
         validateArenaDraftPets(preset.petsJson, matchMode).pets,

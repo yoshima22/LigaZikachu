@@ -240,6 +240,7 @@ model Player {
   lastAckedNoticeVersion      Int                            @default(0) // versão do aviso com confirmação já lido pelo jogador
   lastActiveAt                DateTime? // última atividade própria (1 gravação por dia, BRT); pública no perfil
   welcomeBackAt               DateTime? // voltou após 35+ dias e ainda não viu o banner do passe de retorno
+  seasonModeSince             DateTime? // modo temporada atual: desde quando está ligado (null = desligado)
   disableProfileIntro         Boolean                        @default(false) // espectador desligou a animação de intro dos perfis
   avatarUrl                   String?
   active                      Boolean                        @default(true)
@@ -292,6 +293,7 @@ model Player {
   mascotEggs                  MascotEgg[]
   mascotIncubator             MascotIncubator?
   mascotFoods                 MascotFoodItem[]
+  seasonItemStash SeasonItemStash[]
   arenaTeams                  ArenaTeam[]
   arenaBattlesAsAttacker      ArenaBattle[]                  @relation("ArenaBattleAttacker")
   arenaBattlesAsDefender      ArenaBattle[]                  @relation("ArenaBattleDefender")
@@ -2401,6 +2403,8 @@ model PlayerInventory {
   source      String?
   // Unidades vinculadas à conta (Rebote do Miauvadão): subconjunto de quantity, não negociável.
   boundQuantity Int    @default(0)
+  // Unidades de temporadas anteriores: subconjunto de quantity, mantido por trigger.
+  legacyQuantity Int   @default(0)
   player      Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
   item        ShopItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
 
@@ -3314,6 +3318,19 @@ model MascotBuff {
   @@map("mascot_buffs")
 }
 
+/// Modo temporada atual: unidades de temporadas anteriores guardadas enquanto o modo está ligado.
+model SeasonItemStash {
+  playerId      String
+  /// ShopItem.id ou FoodType
+  itemKey       String
+  quantity      Int
+  boundQuantity Int    @default(0)
+  player        Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, itemKey])
+  @@map("season_item_stash")
+}
+
 model MascotFoodItem {
   id       String   @id @default(cuid())
   playerId String
@@ -3321,6 +3338,8 @@ model MascotFoodItem {
   quantity Int      @default(1)
   // Unidades vinculadas à conta (subconjunto de quantity, não negociável).
   boundQuantity Int @default(0)
+  // Unidades de temporadas anteriores: subconjunto de quantity, mantido por trigger.
+  legacyQuantity Int @default(0)
   player   Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
 
   @@unique([playerId, type])

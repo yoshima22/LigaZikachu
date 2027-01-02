@@ -1,3 +1,4 @@
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import Image from "next/image";
 import { Clock, Flame, Send, ShieldBan, Sparkles, Swords, Ticket, Waves } from "lucide-react";
 import { SyncTicketSide } from "@prisma/client";
@@ -183,9 +184,10 @@ export default async function DesafioSincronizadoPage() {
   });
 
   const myMascots = activeTeam ? await prisma.mascot.findMany({
-    where: { playerId: player.id },
+    where: { playerId: player.id, ...(await playerSeasonFilter(player.id)) },
     select: {
       id: true,
+      season: true,
       pokemonId: true,
       nickname: true,
       level: true,

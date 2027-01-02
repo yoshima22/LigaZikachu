@@ -1,6 +1,9 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { cancelExpedition } from "@/lib/mascot";
+import { currentSeason } from "@/lib/season-mode";
+import { restoreOldItems, stashOldItems } from "@/lib/season-items";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/permissions";
@@ -189,6 +192,43 @@ export async function setCasualModeAction(
   revalidatePath("/perfil");
   revalidatePath("/arena-z");
   revalidatePath("/desafio-sincronizado");
+  return { success: true };
+}
+
+/** Liga ou desliga o modo temporada atual. Ao ligar, volta quem está em expedição e é de outra temporada. */
+export async function setSeasonModeAction(enabled: boolean, force?: boolean): Promise<{ error?: string; success?: boolean; requiresConfirm?: boolean; expeditions?: number; seasonMascots?: number }> {
+  const user = await getSessionUser();
+  if (!user) return { error: "Não autenticado." };
+  const player = await prisma.player.findUnique({ where: { userId: user.id }, select: { id: true, seasonModeSince: true } });
+  if (!player) return { error: "Jogador não encontrado." };
+
+  // Religar sem ter desligado não pode reiniciar a data: ela decide a regra da liga em andamento.
+  if (enabled && !player.seasonModeSince) {
+    const season = currentSeason();
+    // Só as que ainda estão correndo: as terminadas têm prêmio para coletar e continuam na página de mascotes.
+    const running = await prisma.mascotExpedition.findMany({
+      where: { status: "ACTIVE", finishAt: { gt: new Date() }, mascot: { playerId: player.id, season: { not: season } } },
+      select: { id: true },
+    });
+    if (!force) {
+      const seasonMascots = await prisma.mascot.count({ where: { playerId: player.id, season } });
+      return { requiresConfirm: true, expeditions: running.length, seasonMascots };
+    }
+    for (const expedition of running) await cancelExpedition(player.id, expedition.id);
+    await prisma.$transaction(async (tx) => {
+      // O filtro por null trava a linha e faz clique duplo guardar os itens uma vez só.
+      const on = await tx.player.updateMany({ where: { id: player.id, seasonModeSince: null }, data: { seasonModeSince: new Date() } });
+      if (on.count) await stashOldItems(tx, player.id);
+    }, { timeout: 20_000 });
+  } else if (!enabled) {
+    await prisma.$transaction(async (tx) => {
+      const off = await tx.player.updateMany({ where: { id: player.id, seasonModeSince: { not: null } }, data: { seasonModeSince: null } });
+      if (off.count) await restoreOldItems(tx, player.id);
+    }, { timeout: 20_000 });
+  }
+
+  revalidateTag(`player-mascots-${player.id}`);
+  revalidatePath("/", "layout");
   return { success: true };
 }
 

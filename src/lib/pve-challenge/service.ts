@@ -3,6 +3,7 @@
  * Uma luta por chamada, em transação com lock por jogador. Nada é gravado em
  * arena_battles (gargalo conhecido); o estado da run vive em pve_challenge_runs.
  */
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { UPDATE_1209_AT_MS } from "@/lib/update-2026-12-09";
 import { susCostFor } from "@/lib/supporter-benefits";
 import { Prisma } from "@prisma/client";
@@ -55,6 +56,7 @@ const lock = (tx: Tx, playerId: string) => tx.$executeRaw`SELECT pg_advisory_xac
 
 export type PveMascotCard = {
   id: string;
+  season: number;
   pokemonId: number;
   name: string;
   species: string;
@@ -129,7 +131,7 @@ export async function getPveState(playerId: string) {
     // A tentativa só é consumida ao ENCERRAR (conta no dia em que terminou).
     prisma.pveChallengeRun.count({ where: { playerId, dayKey: today, countsDaily: true, status: "ENDED" } }),
     prisma.mascot.findMany({
-      where: { playerId, bazarListed: false },
+      where: { playerId, bazarListed: false, ...(await playerSeasonFilter(playerId)) },
       orderBy: [{ level: "desc" }],
       take: 600,
       include: { expeditions: { where: { status: "ACTIVE" }, take: 1, select: { id: true } }, routine: { select: { status: true } } },
@@ -179,6 +181,7 @@ export async function getPveState(playerId: string) {
         : null;
       return {
         id: m.id,
+        season: m.season,
         pokemonId: m.pokemonId,
         name: m.nickname ?? m.speciesNameOverride ?? getPokemonName(m.pokemonId),
         species: m.speciesNameOverride ?? getPokemonName(m.pokemonId),

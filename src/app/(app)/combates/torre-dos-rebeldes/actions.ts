@@ -3,6 +3,7 @@
 // Teste fechado da Torre: ações de jogo exigem admin ou conta liberada no servidor.
 // As ações administrativas continuam exigindo ADMIN/SUPER_ADMIN.
 
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { randomBytes } from "crypto";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { getSessionUser, isAdmin } from "@/lib/auth/permissions";
@@ -614,6 +615,7 @@ export async function getTowerLobbyDataAction() {
   const mascots = await prisma.mascot.findMany({
     where: {
       playerId: player.id,
+      ...(await playerSeasonFilter(player.id)),
       id: { notIn: lostMascotIds },
       arenaState: "FREE",
       bazarListed: false,
@@ -623,6 +625,7 @@ export async function getTowerLobbyDataAction() {
     take: 300,
     select: {
       id: true,
+      season: true,
       pokemonId: true,
       nickname: true,
       level: true,
@@ -1146,6 +1149,7 @@ export async function createTowerRunAction(input: {
     where: {
       id: { in: ids },
       playerId: player.id,
+      ...(await playerSeasonFilter(player.id)),
       arenaState: "FREE",
       bazarListed: false,
       expeditions: { none: { status: "ACTIVE" } },
@@ -1255,6 +1259,7 @@ export async function joinTowerRoomAction(input: {
     where: {
       id: { in: ids },
       playerId: player.id,
+      ...(await playerSeasonFilter(player.id)),
       arenaState: "FREE",
       bazarListed: false,
       expeditions: { none: { status: "ACTIVE" } },
@@ -1528,6 +1533,7 @@ export async function updateTowerLobbyMascotsAction(
     where: {
       id: { in: ids },
       playerId: player.id,
+      ...(await playerSeasonFilter(player.id)),
       arenaState: "FREE",
       bazarListed: false,
       expeditions: { none: { status: "ACTIVE" } },

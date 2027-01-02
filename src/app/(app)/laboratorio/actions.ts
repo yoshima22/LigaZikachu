@@ -1,5 +1,6 @@
 "use server";
 
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { isUpdate1209Live } from "@/lib/update-2026-12-09";
 import { LAB_KEEP_STATS_COST, LAB_KEEP_STATS_COST_SUPPORTER, supporterPerks } from "@/lib/supporter-benefits";
 import { prisma } from "@/lib/prisma";
@@ -122,9 +123,9 @@ export async function getLabDataAction() {
       select: { creationDust: true },
     }),
     prisma.mascot.findMany({
-      where: { playerId: me.id },
+      where: { playerId: me.id, ...(await playerSeasonFilter(me.id)) },
       select: {
-        id: true, pokemonId: true, nickname: true, level: true, isShiny: true,
+        id: true, season: true, pokemonId: true, nickname: true, level: true, isShiny: true,
         isFavorite: true, arenaState: true, bazarListed: true,
         operationsLocked: true, primordialBoundPlayerId: true,
         analyzedAt: true, ivRating: true, ivScore: true, performanceTag: true,
@@ -156,6 +157,7 @@ export async function getLabDataAction() {
 
     return {
       id: m.id,
+      season: m.season,
       pokemonId: m.pokemonId,
       name: getPokemonName(m.pokemonId),
       nickname: m.nickname,
@@ -890,7 +892,7 @@ export async function getChaoticRerollStateAction() {
   const me = await requirePlayer();
   const open = Date.now() < CHAOTIC_REROLL_CUTOFF.getTime();
   const candidates = open ? await prisma.mascot.findMany({
-    where: { playerId: me.id, personality: "CHAOTIC", chaoticRerollUsedAt: null, arenaState: "FREE", bazarListed: false, hatchedAt: { lt: CHAOTIC_REROLL_BORN_BEFORE } },
+    where: { playerId: me.id, ...(await playerSeasonFilter(me.id)), personality: "CHAOTIC", chaoticRerollUsedAt: null, arenaState: "FREE", bazarListed: false, hatchedAt: { lt: CHAOTIC_REROLL_BORN_BEFORE } },
     orderBy: [{ level: "desc" }, { nickname: "asc" }],
     select: { id: true, pokemonId: true, nickname: true, level: true, statForce: true, statAgility: true, statCharisma: true, statInstinct: true, statVitality: true },
   }) : [];

@@ -1,3 +1,5 @@
+import { currentSeason } from "@/lib/season-mode";
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { unstable_cache } from "next/cache";
 import { getAppSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
@@ -70,6 +72,7 @@ async function retryMascotLoad<T>(load: () => Promise<T>, attempts = 2): Promise
 }
 
 async function fetchMascotPageData(playerId: string) {
+  const seasonWhere = await playerSeasonFilter(playerId);
   const [
     featuredMascots,
     bankMascotCount,
@@ -86,8 +89,8 @@ async function fetchMascotPageData(playerId: string) {
       where: {
         playerId,
         OR: [
-          { isFavorite: true },
-          { isEquipped: true },
+          { isFavorite: true, ...seasonWhere },
+          { isEquipped: true, ...seasonWhere },
           // Toda expedição ativa aparece nos atalhos, mesmo com o mascote no banco.
           { expeditions: { some: { status: "ACTIVE" } } },
         ],
@@ -120,10 +123,10 @@ async function fetchMascotPageData(playerId: string) {
       orderBy: [{ isEquipped: "desc" }, { isFavorite: "desc" }, { favoriteOrder: "asc" }, { level: "desc" }, { id: "asc" }],
     }),
     prisma.mascot.count({
-      where: { playerId, isFavorite: false, isEquipped: false },
+      where: { playerId, isFavorite: false, isEquipped: false, ...seasonWhere },
     }),
     prisma.mascotEgg.findMany({
-      where: { playerId, incubation: null, NOT: { origin: { startsWith: "bazar:" } } },
+      where: { playerId, ...seasonWhere, incubation: null, NOT: { origin: { startsWith: "bazar:" } } },
       select: { id: true, type: true, obtainedAt: true, origin: true, hatchRarityBonusPct: true, accountBound: true, season: true },
       orderBy: { obtainedAt: "asc" }
     }),
@@ -165,6 +168,7 @@ async function fetchMascotPageData(playerId: string) {
     prisma.mascot.findMany({
       where: {
         playerId,
+        ...seasonWhere,
         OR: [
           { arenaState: "INJURED" },
           { arenaState: "RESTING" },
@@ -189,7 +193,7 @@ async function fetchMascotPageData(playerId: string) {
       orderBy: [{ arenaState: "asc" }, { level: "desc" }, { id: "asc" }],
     }),
     prisma.mascotBuff.findFirst({
-      where: { type: { in: ["XP_SHARE", "XP_SHARE_TEAM"] }, expiresAt: { gt: new Date("2090-01-01") }, mascot: { playerId } },
+      where: { type: { in: ["XP_SHARE", "XP_SHARE_TEAM"] }, expiresAt: { gt: new Date("2090-01-01") }, mascot: { playerId, ...seasonWhere } },
       select: { type: true, mascot: { select: { id: true, pokemonId: true, nickname: true, isFavorite: true, isEquipped: true } } },
     }),
   ]));
@@ -300,7 +304,7 @@ export default async function MascotesPage() {
 
   const player = await prisma.player.findUnique({
     where: { userId: session.user.id },
-    select: { id: true, mascotSpritePreference: true, megaSpritePreference: true }
+    select: { id: true, mascotSpritePreference: true, megaSpritePreference: true, seasonModeSince: true }
   }).catch((error) => {
     console.error("[Mascotes] player lookup failed", { userId: session.user.id, error });
     return null;
@@ -477,6 +481,15 @@ export default async function MascotesPage() {
   return (
     <div className="space-y-8">
       <EvolutionWatcher mascots={featuredMascots.map((m) => ({ id: m.id, pokemonId: m.pokemonId }))} />
+      {player.seasonModeSince && (
+        <div className="rounded-2xl border border-sky-500/40 bg-sky-950/30 p-4 text-sm text-sky-200">
+          <p className="font-bold">Sua conta está no modo temporada atual (T{currentSeason()})</p>
+          <p className="mt-1 text-xs leading-relaxed text-sky-200/80">
+            Existem mascotes, ovos e itens de outras temporadas guardados na sua conta. Eles voltam a aparecer quando você desligar o modo.{" "}
+            <Link href="/perfil" className="font-semibold underline">Desligar no perfil</Link>
+          </p>
+        </div>
+      )}
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-[#FFCB05]/20 bg-gradient-to-r from-[#1A1A2E] via-[#201d38] to-[#1A1A2E] p-6">
         <div>
@@ -770,7 +783,7 @@ export default async function MascotesPage() {
         {featuredMascots.length === 0 && bankMascotCount === 0 ? (
           <div className="rounded-2xl border border-dashed border-border p-12 text-center space-y-3">
             <Egg size={36} className="mx-auto text-slate-600" />
-            <p className="text-sm text-slate-500">Você ainda não tem mascotes.</p>
+            <p className="text-sm text-slate-500">{player.seasonModeSince ? "Você ainda não tem mascotes desta temporada." : "Você ainda não tem mascotes."}</p>
             <p className="text-xs text-slate-600">Consiga um ovo na ZikaShop ou em eventos e coloque na incubadora!</p>
             <Link href="/shop" className="inline-flex items-center gap-1.5 rounded-xl bg-[#FFCB05] px-4 py-2 text-xs font-bold text-[#1A1A2E] hover:bg-[#FFD700]">
               <ShoppingBag size={12}/> Ver Ovos na Loja

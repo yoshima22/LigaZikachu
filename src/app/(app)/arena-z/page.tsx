@@ -1,3 +1,4 @@
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { redirect } from "next/navigation";
 import { susCostFor } from "@/lib/supporter-benefits";
 import Link from "next/link";
@@ -199,13 +200,14 @@ ALTER TABLE arena_teams ADD COLUMN IF NOT EXISTS "lastPveBattleAt" TIMESTAMPTZ;`
   // Usa o vinculado só quando todas as unidades restantes são vinculadas (mantém boundQuantity <= quantity).
   const policyBound = policyInv ? policyInv.boundQuantity >= policyInv.quantity : false;
 
+  const seasonWhere = await playerSeasonFilter(player.id);
   const [wallet, mascots, injuredMascotCount, teams, allActiveTeams, battles, recentIncomingBattle, arenaRankingData, lastRetiredTeam, injuredRivalData, roomsData, topPlayers] = await Promise.all([
     prisma.zikaCoinWallet.findUnique({ where: { playerId: player.id }, select: { balance: true } }),
     needsMascotRoster
       ? prisma.mascot.findMany({
-          where: { playerId: player.id },
+          where: { playerId: player.id, ...seasonWhere },
           select: {
-            id: true, pokemonId: true, nickname: true, level: true, isShiny: true,
+            id: true, season: true, pokemonId: true, nickname: true, level: true, isShiny: true,
             hatchedFromEggType: true, labStars: true,
             primaryTypeOverride: true, secondaryTypeOverride: true,
             arenaState: true, restingUntil: true, injuredAt: true,
@@ -218,7 +220,7 @@ ALTER TABLE arena_teams ADD COLUMN IF NOT EXISTS "lastPveBattleAt" TIMESTAMPTZ;`
           orderBy: [{ level: "desc" }],
         })
       : Promise.resolve([]),
-    prisma.mascot.count({ where: { playerId: player.id, arenaState: "INJURED" } }),
+    prisma.mascot.count({ where: { playerId: player.id, arenaState: "INJURED", ...seasonWhere } }),
     prisma.arenaTeam.findMany({
       where: { playerId: player.id, status: { in: ["ACTIVE", "DEFEATED"] } },
       include: {
@@ -1119,7 +1121,7 @@ ALTER TABLE arena_teams ADD COLUMN IF NOT EXISTS "lastPveBattleAt" TIMESTAMPTZ;`
                     teamId={team.id}
                     mascots={availableMascots.map(m => ({
                       id: m.id, pokemonId: m.pokemonId, nickname: m.nickname,
-                      hatchedFromEggType: m.hatchedFromEggType, labStars: m.labStars,
+                      season: m.season, hatchedFromEggType: m.hatchedFromEggType, labStars: m.labStars,
                       level: m.level, statForce: m.statForce, statAgility: m.statAgility,
                       statVitality: m.statVitality, statInstinct: m.statInstinct, statCharisma: m.statCharisma,
                       preferredCombatRole: m.preferredCombatRole,
@@ -1225,7 +1227,7 @@ ALTER TABLE arena_teams ADD COLUMN IF NOT EXISTS "lastPveBattleAt" TIMESTAMPTZ;`
                 m.routine?.status !== "ACTIVE"
               ).map(m => ({
                 id: m.id, pokemonId: m.pokemonId, nickname: m.nickname,
-                hatchedFromEggType: m.hatchedFromEggType, labStars: m.labStars,
+                season: m.season, hatchedFromEggType: m.hatchedFromEggType, labStars: m.labStars,
                 primaryTypeOverride: m.primaryTypeOverride, secondaryTypeOverride: m.secondaryTypeOverride,
                 level: m.level, statForce: m.statForce, statAgility: m.statAgility,
                 statVitality: m.statVitality, statInstinct: m.statInstinct, statCharisma: m.statCharisma,

@@ -1,5 +1,6 @@
 "use server";
 
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth/permissions";
 import { getSessionPlayer } from "@/lib/session";
@@ -371,7 +372,7 @@ export async function getMyAttachablesAction() {
 
   const [mascots, inventoryItems] = await Promise.all([
     prisma.mascot.findMany({
-      where: { playerId: me.id },
+      where: { playerId: me.id, ...(await playerSeasonFilter(me.id)) },
       select: {
         id: true, pokemonId: true, nickname: true, level: true, isShiny: true,
         personality: true,

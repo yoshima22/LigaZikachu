@@ -1,5 +1,6 @@
 "use client";
 
+import { useSeasonFilter } from "@/components/season-filter";
 import { FRESH_WATER_IMAGE } from "@/lib/item-image-assets";
 import { useState, useTransition, useMemo, useEffect } from "react";
 import { Search, Loader2, FlaskConical, ShoppingBag, X, ChevronDown, ChevronUp, Plus, Microscope } from "lucide-react";
@@ -15,6 +16,7 @@ import { DraCleideLabHeader } from "./dra-cleide-lab-header";
 
 type LabMascot = {
   id: string;
+  season?: number;
   pokemonId: number;
   name: string;
   nickname: string | null;
@@ -150,9 +152,10 @@ export function LabClient({ initialDust, initialMascots, initialWeeklyUsage, ini
   const filledSlots = slots.filter((s): s is LabMascot => s !== null);
   const { total: previewTotal, breakdown } = useMemo(() => calcSlotDust(filledSlots), [filledSlots]);
 
+  const [seasonMascots, seasonSelect] = useSeasonFilter(mascots, { onChange: () => setPage(0), className: "rounded-xl border border-border bg-slate-900 px-3 py-2 text-sm text-slate-300 outline-none focus:border-[#FFCB05]" });
   const filtered = useMemo(() => {
     const inSlots = new Set(filledSlots.map((m) => m.id));
-    let base = mascots.filter((m) => m.recyclable && !inSlots.has(m.id));
+    let base = seasonMascots.filter((m) => m.recyclable && !inSlots.has(m.id));
     if (perfFilter) base = base.filter((m) => (m.performanceTag ?? "NEUTRO") === perfFilter);
     if (rarityFilter) base = base.filter((m) => m.rarity === rarityFilter);
     const q = search.trim().toLowerCase();
@@ -163,7 +166,7 @@ export function LabClient({ initialDust, initialMascots, initialWeeklyUsage, ini
     return [...base].sort((a, b) =>
       a.name.localeCompare(b.name, "pt-BR") || a.pokemonId - b.pokemonId || b.level - a.level || a.id.localeCompare(b.id),
     );
-  }, [mascots, filledSlots, search, perfFilter, rarityFilter]);
+  }, [seasonMascots, filledSlots, search, perfFilter, rarityFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   // Se a lista encolher (ao adicionar mascotes) e a página atual sair do intervalo,
@@ -511,6 +514,7 @@ export function LabClient({ initialDust, initialMascots, initialWeeklyUsage, ini
                   </button>
                 )}
               </div>
+              {seasonSelect}
               <select
                 value={rarityFilter}
                 onChange={(e) => { setRarityFilter(e.target.value as "" | MascotRarity); setPage(0); }}

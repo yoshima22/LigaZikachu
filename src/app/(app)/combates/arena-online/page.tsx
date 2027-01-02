@@ -1,3 +1,4 @@
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { redirect } from "next/navigation";
 import { getAppSession, getSessionPlayer } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
@@ -13,11 +14,12 @@ export default async function LivePvpPage() {
   const player = await getSessionPlayer(session.user.id);
   if (!player) redirect("/dashboard");
   const mascots = await prisma.mascot.findMany({
-    where: { playerId: player.id },
+    where: { playerId: player.id, ...(await playerSeasonFilter(player.id)) },
     orderBy: [{ level: "desc" }, { nickname: "asc" }],
     take: 500,
     select: {
       id: true,
+      season: true,
       pokemonId: true,
       primaryTypeOverride: true,
       secondaryTypeOverride: true,
@@ -55,6 +57,7 @@ export default async function LivePvpPage() {
         onlineIdentity={{ playerId: player.id, playerName: player.displayName }}
         mascots={mascots.map((mascot) => ({
           id: mascot.id,
+          season: mascot.season,
           pokemonId: mascot.pokemonId,
           name: mascot.nickname ?? getPokemonName(mascot.pokemonId),
           ownerName: mascot.player.displayName,

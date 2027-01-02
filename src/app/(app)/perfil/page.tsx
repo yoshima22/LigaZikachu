@@ -1,3 +1,4 @@
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import Link from "next/link";
 import { MatchStatus } from "@prisma/client";
 import { BookOpen, CheckCircle2, ExternalLink, Sparkles, Star, Swords, Trophy } from "lucide-react";
@@ -211,6 +212,7 @@ export default async function PerfilPage() {
       nameChangeCount: true,
       disableProfileIntro: true,
       casualMode: true,
+      seasonModeSince: true,
       replayStyle: true,
       mascotSpritePreference: true,
       megaSpritePreference: true,
@@ -307,7 +309,7 @@ export default async function PerfilPage() {
       include: { item: { select: { type: true, name: true, imageUrl: true, metadata: true, rarity: true, theme: true, flavorText: true, entranceEffect: true } } }
     }),
     prisma.mascot.findMany({
-      where: { playerId: player.id },
+      where: { playerId: player.id, ...(await playerSeasonFilter(player.id)) },
       select: {
         id: true, pokemonId: true, nickname: true, level: true, happiness: true, mood: true,
         isEquipped: true, isFavorite: true, isShiny: true, lastFedAt: true,
@@ -524,7 +526,7 @@ export default async function PerfilPage() {
 
       <Card className="p-6">
         <h2 className="mb-4 text-sm font-semibold text-white">Editar perfil e senha</h2>
-        <EditProfileForm player={{ ...player, standbyUntil: getStandbyUntilFromNotes(player.notes), casualMode: player.casualMode }} />
+        <EditProfileForm player={{ ...player, standbyUntil: getStandbyUntilFromNotes(player.notes), casualMode: player.casualMode, seasonMode: Boolean(player.seasonModeSince) }} />
       </Card>
 
       <SiteThemeSettings />

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSeasonFilter } from "@/components/season-filter";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -89,6 +90,7 @@ export function TowerLobby() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [mascotPage, setMascotPage] = useState(1);
+  const [seasonMascots, seasonSelect] = useSeasonFilter(data?.mascots ?? [], { onChange: () => setMascotPage(1), className: "rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white sm:col-span-2" });
   const [introKey, setIntroKey] = useState(0);
   const [view, setView] = useState<"OVERVIEW" | "ROOMS" | "ARCHIVE" | "LEGACY">(
     "OVERVIEW",
@@ -182,7 +184,7 @@ export function TowerLobby() {
   }
 
   const selectedRole = data.roles.find((r) => r.key === role) ?? null;
-  const filteredMascots = data.mascots.filter(
+  const filteredMascots = seasonMascots.filter(
     (m) =>
       (!search || m.name.toLowerCase().includes(search.toLowerCase())) &&
       (typeFilter === "ALL" ||
@@ -1183,6 +1185,7 @@ export function TowerLobby() {
               {partyProfile === "SOLO" ? "A ordem importa: slots 1–2 lutam primeiro; slots 3–4 aguardam na reserva. HP e K.O. persistem na run." : "Os dois lutam juntos e carregam HP e K.O. entre combates."}
             </p>
             <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_220px]">
+              {seasonSelect}
               <input
                 value={search}
                 onChange={(e) => {

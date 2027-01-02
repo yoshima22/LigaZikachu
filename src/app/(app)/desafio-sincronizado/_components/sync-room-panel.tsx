@@ -1,6 +1,7 @@
 "use client";
 
-import { TrainerBadge } from "@/components/trainer/trainer-badge";
+import { SeasonTagStart, TrainerBadge } from "@/components/trainer/trainer-badge";
+import { eventStart } from "@/lib/season-mode";
 import { useState, useTransition } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -87,6 +88,7 @@ interface Team {
 
 interface Room {
   id: string;
+  date: string;
   roomIndex: number;
   status: string;
   teams: Team[];
@@ -167,7 +169,7 @@ export function SyncRoomPanel({ room, playerId, isAdmin, myLineupMascots }: Prop
       </div>
 
       {/* Ranking ao vivo */}
-      <RankingTable ranking={ranking} playerId={playerId} />
+      <SeasonTagStart value={eventStart(room.date).toISOString()}><RankingTable ranking={ranking} playerId={playerId} /></SeasonTagStart>
 
       {/* Rodadas */}
       {room.rounds

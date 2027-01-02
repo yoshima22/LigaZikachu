@@ -3,7 +3,9 @@
 import { weeklyPrizesOf } from "@/lib/weekly-league-prizes";
 import { TierReveal, type TierNotice } from "./tier-reveal";
 import { isQualifierWeek, WEEKLY_TIERS, WEEKLY_TIERS_START } from "@/lib/weekly-league-tiers";
-import { TrainerBadge } from "@/components/trainer/trainer-badge";
+import { SeasonTagStart, TrainerBadge } from "@/components/trainer/trainer-badge";
+import { useSeasonFilter } from "@/components/season-filter";
+import { eventStart } from "@/lib/season-mode";
 import React, { useState, useTransition, useEffect, useCallback } from "react";
 import { LabStarsBadge } from "@/components/mascot/lab-stars-badge";
 import { toast } from "sonner";
@@ -97,6 +99,7 @@ type PageData = {
   previousMatches?: any[];
   availableMascots: any[];
   weeklyDivision?: "LIMITED" | "UNLIMITED";
+  seasonModeLate?: boolean;
   leagueInventory: { type: string; quantity: number }[];
   selectedBattleItems: { battleSlot: number; effectType: string }[];
   orderSabotage: {
@@ -215,6 +218,11 @@ export function LeagueClient({ initialData, replayStyle = "classic" }: { initial
         </div>
       )}
       <TierReveal notice={data.tierNotice ?? null} />
+      {data.seasonModeLate && (
+        <div className="rounded-2xl border border-sky-500/40 bg-sky-950/30 p-4 text-sm text-sky-200">
+          Você ativou o modo temporada após o início de uma liga semanal. Os mascotes de temporada 1 continuarão disponíveis nesse modo até o final dessa liga.
+        </div>
+      )}
       {data.casualForcedNotice && (
         <div className="rounded-2xl border border-amber-500/40 bg-amber-950/30 p-4 text-sm text-amber-200">
           <p className="font-black">⚠️ Seu modo casual foi ativado</p>
@@ -241,7 +249,7 @@ export function LeagueClient({ initialData, replayStyle = "classic" }: { initial
         ))}
       </nav>
 
-      <div>
+      <SeasonTagStart value={data.currentLeague ? eventStart(data.currentLeague.weekStart).toISOString() : null}>
         {tab === "liga" && <div className="space-y-5"><LeagueTab data={data} />{!data.player.isAdmin && <AutoEnrollCard data={data} refresh={refresh} />}</div>}
         {tab === "times" && <TeamsTab data={data} refresh={refresh} />}
         {tab === "resultados" && <ResultsTab data={data} replayStyle={replayStyle} />}
@@ -249,7 +257,7 @@ export function LeagueClient({ initialData, replayStyle = "classic" }: { initial
         {tab === "colinha" && <ColinhaTab tiered={data.participants.some((p: any) => p.tier)} />}
         {tab === "itens" && <ItemsTab leagueId={data.currentLeague?.id ?? null} balance={data.player.walletBalance} inventory={data.leagueInventory} equipped={data.selectedBattleItems} games={semanalDayGames(data.todayMatches ?? [], data.player.id)} refresh={refresh} />}
         {tab === "admin" && data.player.isAdmin && <AdminTab data={data} refresh={refresh} />}
-      </div>
+      </SeasonTagStart>
     </div>
   );
 }
@@ -408,7 +416,7 @@ function LeagueTab({ data }: { data: PageData }) {
       {league && <PlayerDayGames games={semanalDayGames(data.todayMatches ?? [], data.player.id)} accent="yellow" columns />}
       {!!data.nextTiers?.length && <NextTiers players={data.nextTiers} playerId={data.player.id} />}
       {league && <Standings participants={data.participants} playerId={data.player.id} qualifier={league.status !== "FINISHED" && isQualifierWeek(league.weekStart)} />}
-      {data.lastChampion && <LastPodium champion={data.lastChampion} />}
+      {data.lastChampion && <SeasonTagStart value={null}><LastPodium champion={data.lastChampion} /></SeasonTagStart>}
       {league && data.weekHighlights.length > 0 && <WeekHighlights highlights={data.weekHighlights} />}
     </div>
   );
@@ -641,6 +649,7 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
   const [roles, setRoles] = useState<Record<string, string>>({});
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<string | null>(null);
+  const [seasonMascots, seasonSelect] = useSeasonFilter<any>(data.availableMascots, { onChange: () => setPage(0), className: "mt-2 w-full rounded-lg border border-border bg-slate-900 px-3 py-2 text-sm text-slate-100 outline-none focus:border-[#FFCB05]" });
   const [page, setPage] = useState(0);
   const [year, month, day] = data.teamSelection.battleDate.split("-");
   const selectionDateLabel = `${day}/${month}/${year}`;
@@ -812,7 +821,7 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
   // ── Editing mode ─────────────────────────────────────────────
   if (editingSlot) {
     const used = usedInOtherSlots(editingSlot);
-    const allAvailable = data.availableMascots.filter((m: any) => !used.has(m.id));
+    const allAvailable = seasonMascots.filter((m: any) => !used.has(m.id));
 
     const filtered = allAvailable.filter((m: any) => {
       const name = (m.nickname ?? getPokemonName(m.pokemonId)).toLowerCase();
@@ -913,6 +922,7 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
             <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} placeholder="Buscar mascote por nome..."
               className="w-full rounded-lg border border-border bg-slate-900 pl-3 pr-3 py-2.5 text-sm text-slate-100 outline-none focus:border-[#FFCB05] placeholder:text-slate-500" />
           </div>
+          {seasonSelect}
           <div className="flex flex-wrap gap-1.5">
             <button onClick={() => { setTypeFilter(null); setPage(0); }} className={`rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${!typeFilter ? "bg-yellow-500/20 text-yellow-300" : "bg-slate-800 text-slate-500 hover:text-slate-300"}`}>Todos</button>
             {ALL_TYPES.map(t => (

@@ -1,5 +1,7 @@
 "use server";
 
+import { eventStart, SEASON_MODE_BLOCKED, seasonFilter } from "@/lib/season-mode";
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { weeklyLeagueKey } from "@/lib/weekly-league-key";
@@ -134,7 +136,7 @@ export async function getLeagueDataAction() {
   // foi registrado na liga ativa por ter menos de 18 mascotes. A janela é
   // mostrada uma vez por campeonato (controle no cliente via weekKey).
   let exclusionNotice: { weekKey: string; mascotCount: number; min: number } | null = null;
-  const activeLeague = await prisma.weeklyMascotLeague.findFirst({ where: { status: "ACTIVE" }, orderBy: { createdAt: "desc" }, select: { id: true, weekKey: true } });
+  const activeLeague = await prisma.weeklyMascotLeague.findFirst({ where: { status: "ACTIVE" }, orderBy: { createdAt: "desc" }, select: { id: true, weekKey: true, weekStart: true } });
   if (activeLeague) {
     const isParticipant = await prisma.weeklyMascotLeagueParticipant.findFirst({ where: { leagueId: activeLeague.id, playerId: player.id }, select: { id: true } });
     if (!isParticipant) {
@@ -143,7 +145,7 @@ export async function getLeagueDataAction() {
         && pf?.user?.role !== Role.ADMIN && pf?.user?.role !== Role.SUPER_ADMIN
         && pf?.user?.status === UserStatus.ACTIVE && !isStandbyActive(pf?.notes ?? null) && !isAutoEnrollOff(pf?.notes);
       if (eligible) {
-        const mascotCount = await prisma.mascot.count({ where: { playerId: player.id } });
+        const mascotCount = await prisma.mascot.count({ where: { playerId: player.id, ...(await playerSeasonFilter(player.id, eventStart(activeLeague.weekStart))) } });
         if (mascotCount < MIN_WEEKLY_LEAGUE_MASCOTS) {
           exclusionNotice = { weekKey: activeLeague.weekKey, mascotCount, min: MIN_WEEKLY_LEAGUE_MASCOTS };
         }
@@ -182,7 +184,7 @@ export async function createLeagueAction() {
         },
       });
 
-      const allPlayers = await findAutoEnrollPlayers(tx);
+      const allPlayers = await findAutoEnrollPlayers(tx, league.weekStart);
 
       await enrollWeeklyPlayers(tx, league, allPlayers.map((p) => p.id));
     });
@@ -220,7 +222,7 @@ export async function startWeeklyLeagueNowAction() {
         const stored = (league.modifierJson ?? {}) as Record<string, unknown>;
         league = await tx.weeklyMascotLeague.update({ where: { id: league.id }, data: { status: "ACTIVE", modifierJson: stored.dailyDate === battleDate ? undefined : { ...modifier, dailyDate: battleDate, dailyHistory: [...(Array.isArray(stored.dailyHistory) ? stored.dailyHistory : []), modifier.id].slice(-5) }, updatedAt: new Date() } });
       }
-      const activePlayers = await findAutoEnrollPlayers(tx);
+      const activePlayers = await findAutoEnrollPlayers(tx, league.weekStart);
       await enrollWeeklyPlayers(tx, league, activePlayers.map((player) => player.id));
       return { leagueId: league.id, participants: activePlayers.length, modifier: modifier.name };
     });
@@ -418,7 +420,7 @@ export async function joinLeagueAction(leagueId: string) {
   });
   if (existing) return { error: "Você já participa desta liga" };
 
-  const mascotCount = await prisma.mascot.count({ where: { playerId: player.id } });
+  const mascotCount = await prisma.mascot.count({ where: { playerId: player.id, ...(await playerSeasonFilter(player.id, eventStart(league.weekStart))) } });
   if (mascotCount < MIN_WEEKLY_LEAGUE_MASCOTS) {
     return { error: `É preciso ter ao menos ${MIN_WEEKLY_LEAGUE_MASCOTS} mascotes para disputar a Liga Semanal (você tem ${mascotCount}).` };
   }
@@ -636,9 +638,10 @@ export async function saveDailyTeamAction(
     // Verify mascots belong to player
     const owned = await prisma.mascot.findMany({
       where: { id: { in: mascotIds }, playerId: player.id },
-      select: { id: true, pokemonId: true, megaEvolvedAt: true, megaEvolvedFromPokemonId: true },
+      select: { id: true, pokemonId: true, season: true, megaEvolvedAt: true, megaEvolvedFromPokemonId: true },
     });
     if (owned.length !== 6) return { error: "Algum mascote selecionado não pertence a você." };
+    if (await hasBlockedSeason(leagueId, player.id, owned)) return { error: SEASON_MODE_BLOCKED };
     const [{ getBattleModeDivision }, { validateBattleDivision }] = await Promise.all([import("@/lib/battle-division-settings"), import("@/lib/battle-divisions")]);
     const divisionCheck = validateBattleDivision(owned, await getBattleModeDivision("WEEKLY_LEAGUE")); if (!divisionCheck.valid) return { error: divisionCheck.message };
 
@@ -679,7 +682,7 @@ export async function saveDailyTeamAction(
 const MAX_WEEKLY_PRESETS = 10;
 
 type PresetMascot = {
-  id: string; pokemonId: number; nickname: string | null; preferredCombatRole: string | null;
+  id: string; season: number; pokemonId: number; nickname: string | null; preferredCombatRole: string | null;
   stanceUnlocks: { stanceKey: string }[];
   megaEvolvedAt: Date | null; megaEvolvedFromPokemonId: number | null;
   statForce: number; statAgility: number; statInstinct: number; statVitality: number; statCharisma: number;
@@ -691,6 +694,13 @@ type PresetMascot = {
 // Presets aceitam de 1 a 6 mascotes: a Liga Semanal usa times de 6, mas o Arena Z
 // (que compartilha os mesmos presets) permite equipes menores. A exigência de 6
 // da Liga Semanal é aplicada no momento de equipar/salvar o time diário.
+/** O jogador está no modo temporada atual desde o início desta liga e escolheu mascote de outra temporada? */
+async function hasBlockedSeason(leagueId: string, playerId: string, mascots: { season: number }[]) {
+  const league = await prisma.weeklyMascotLeague.findUniqueOrThrow({ where: { id: leagueId }, select: { weekStart: true } });
+  const { season } = await playerSeasonFilter(playerId, eventStart(league.weekStart));
+  return Boolean(season) && mascots.some((mascot) => mascot.season !== season);
+}
+
 async function validatePresetMascots(playerId: string, mascotIds: unknown, roles: Record<string, string>) {
   if (!Array.isArray(mascotIds) || mascotIds.length < 1 || mascotIds.length > 6 || new Set(mascotIds).size !== mascotIds.length) {
     return { error: "Selecione de 1 a 6 mascotes diferentes." as string };
@@ -698,7 +708,7 @@ async function validatePresetMascots(playerId: string, mascotIds: unknown, roles
   const ids = mascotIds as string[];
   const owned = await prisma.mascot.findMany({
     where: { id: { in: ids }, playerId },
-    select: { id: true, pokemonId: true, nickname: true, preferredCombatRole: true, megaEvolvedAt: true, megaEvolvedFromPokemonId: true, statForce: true, statAgility: true, statInstinct: true, statVitality: true, statCharisma: true, diseasedAt: true, stanceUnlocks: { select: { stanceKey: true } } },
+    select: { id: true, pokemonId: true, season: true, nickname: true, preferredCombatRole: true, megaEvolvedAt: true, megaEvolvedFromPokemonId: true, statForce: true, statAgility: true, statInstinct: true, statVitality: true, statCharisma: true, diseasedAt: true, stanceUnlocks: { select: { stanceKey: true } } },
   });
   if (owned.length !== ids.length) return { error: "Algum mascote selecionado não pertence a você." as string };
   const map = new Map<string, PresetMascot>(owned.map((m) => [m.id, m]));
@@ -813,6 +823,7 @@ export async function equipWeeklyPresetAction(leagueId: string, battleSlot: numb
   // Revalida posse (os mascotes podem ter mudado desde que o preset foi salvo).
   const v = await validatePresetMascots(player.id, mascotIds, roles);
   if ("error" in v) return { error: `Não é possível equipar "${preset.name}": ${v.error}` };
+  if (await hasBlockedSeason(leagueId, player.id, [...v.map.values()])) return { error: `Não é possível equipar "${preset.name}": ${SEASON_MODE_BLOCKED}` };
   // Divisão/Megas da Liga Semanal.
   const [{ getBattleModeDivision }, { validateBattleDivision }] = await Promise.all([import("@/lib/battle-division-settings"), import("@/lib/battle-divisions")]);
   const divisionCheck = validateBattleDivision([...v.map.values()], await getBattleModeDivision("WEEKLY_LEAGUE"));
@@ -1192,6 +1203,7 @@ export async function simulateRoundAction(leagueId: string, battleSlot: number, 
   });
 
   const roundNumber = await prisma.weeklyMascotLeagueMatch.count({ where: { leagueId } }) + 1;
+  const seasonStart = eventStart(league.weekStart);
   const modifier = league.modifierJson as unknown as WeeklyModifier | null;
   const weeklySabotage = await getActiveWeeklyLeagueSabotage();
   const limitedDivision = await getBattleModeDivision("WEEKLY_LEAGUE") === "LIMITED";
@@ -1246,6 +1258,7 @@ export async function simulateRoundAction(leagueId: string, battleSlot: number, 
 
     // Load daily teams (manual) or fallback to auto-select
     async function loadTeam(playerId: string) {
+      const seasonWhere = await playerSeasonFilter(playerId, seasonStart);
       const earlierTeams = await prisma.weeklyMascotLeagueDailyTeam.findMany({
         where: { leagueId, playerId, battleDate: today, battleSlot: { lt: battleSlot } },
         select: { mascotIdsJson: true },
@@ -1294,7 +1307,7 @@ export async function simulateRoundAction(leagueId: string, battleSlot: number, 
           // Revalida também equipes herdadas/antigas. Formas Mega históricas podem
           // estar gravadas apenas no pokemonId, por isso a checagem é autoritativa.
           const fillers = sortForAutoFill(await prisma.mascot.findMany({
-            where: { playerId, id: { notIn: [...alreadyUsedToday] } },
+            where: { playerId, ...seasonWhere, id: { notIn: [...alreadyUsedToday] } },
             include: { stanceUnlocks: { select: { stanceKey: true } } },
           }));
           const validTeam = limitedDivision
@@ -1307,7 +1320,7 @@ export async function simulateRoundAction(leagueId: string, battleSlot: number, 
 
       // 3. Auto-fill: favoritos primeiro, depois os mais fortes por status totais
       const pool = sortForAutoFill(await prisma.mascot.findMany({
-        where: { playerId, id: { notIn: [...alreadyUsedToday] } },
+        where: { playerId, ...seasonWhere, id: { notIn: [...alreadyUsedToday] } },
         include: { stanceUnlocks: { select: { stanceKey: true } } },
       }));
       const all = buildDivisionValidTeam([], pool, 6, limitedDivision ? 2 : Number.POSITIVE_INFINITY);
@@ -1700,7 +1713,7 @@ export async function fullLeagueResetAction(leagueId: string) {
       });
 
       // Purge inactive/deleted players
-      const validPlayers = await findEligibleWeeklyPlayers(tx);
+      const validPlayers = await findEligibleWeeklyPlayers(tx, league.weekStart);
       const validIds = new Set(validPlayers.map(p => p.id));
       const participants = await tx.weeklyMascotLeagueParticipant.findMany({
         where: { leagueId }, select: { id: true, playerId: true },
@@ -1997,7 +2010,7 @@ export async function runWeeklyLeagueAutomation(automationSecret: string, nowIso
     const { weekStart, weekEnd } = getWeekBounds();
     league = await prisma.$transaction(async (tx) => {
       const created = await tx.weeklyMascotLeague.create({ data: { id: createId(), weekKey, weekStart, weekEnd, status: "REGISTRATION", updatedAt: now } });
-      const players = await findAutoEnrollPlayers(tx, now);
+      const players = await findAutoEnrollPlayers(tx, weekStart, now);
       await enrollWeeklyPlayers(tx, created, players.map((player) => player.id));
       return created;
     });
@@ -2083,7 +2096,7 @@ export async function runWeeklyLeagueAutomation(automationSecret: string, nowIso
   if (dueSlots.length) {
     const participants = await prisma.weeklyMascotLeagueParticipant.findMany({ where: { leagueId: league.id }, select: { playerId: true } });
     const playerIds = participants.map((participant) => participant.playerId);
-    const [existingTeams, previousTeams, mascots] = await Promise.all([
+    const [existingTeams, previousTeams, allMascots, seasonPlayers] = await Promise.all([
       prisma.weeklyMascotLeagueDailyTeam.findMany({ where: { leagueId: league.id, battleDate, playerId: { in: playerIds } }, select: { playerId: true, battleSlot: true, mascotIdsJson: true, rolesJson: true } }),
       prisma.weeklyMascotLeagueDailyTeam.findMany({
         where: { leagueId: league.id, battleDate: { lt: battleDate }, playerId: { in: playerIds }, battleSlot: { in: dueSlots.map((entry) => entry.slot) } },
@@ -2095,6 +2108,7 @@ export async function runWeeklyLeagueAutomation(automationSecret: string, nowIso
         select: {
           id: true,
           playerId: true,
+          season: true,
           isFavorite: true,
           level: true,
           statForce: true, diseasedAt: true,
@@ -2108,7 +2122,10 @@ export async function runWeeklyLeagueAutomation(automationSecret: string, nowIso
         },
         orderBy: [{ isFavorite: "desc" }, { level: "desc" }],
       }),
+      prisma.player.findMany({ where: { id: { in: playerIds }, seasonModeSince: { not: null } }, select: { id: true, seasonModeSince: true } }),
     ]);
+    const seasonOf = new Map(seasonPlayers.map((p) => [p.id, seasonFilter(p.seasonModeSince, eventStart(league.weekStart)).season]));
+    const mascots = allMascots.filter((m) => (seasonOf.get(m.playerId) ?? m.season) === m.season);
     const teamKey = new Set(existingTeams.map((team) => `${team.playerId}:${team.battleSlot}`));
     const previousByKey = new Map<string, typeof previousTeams[number]>();
     for (const team of previousTeams) {

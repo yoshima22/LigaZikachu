@@ -1,5 +1,6 @@
 "use server";
 
+import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { getDefenderPullChance, getProvokerChance, getProvokerDamageMult, getProvokerRedirectMult, getSaboteurProcChance, getSurvivorThreshold, isSupportRole, resolveHealWithShield } from "@/lib/combat-roles";
 import { isUpdate1209Live } from "@/lib/update-2026-12-09";
 
@@ -346,8 +347,8 @@ async function beginBanOrDraft(
   firstPlayerId: string,
 ) {
   const [countA, countB] = await Promise.all([
-    tx.mascot.count({ where: { playerId: match.playerAId } }),
-    tx.mascot.count({ where: { playerId: match.playerBId } }),
+    tx.mascot.count({ where: { playerId: match.playerAId, ...(await playerSeasonFilter(match.playerAId, null, tx)) } }),
+    tx.mascot.count({ where: { playerId: match.playerBId, ...(await playerSeasonFilter(match.playerBId, null, tx)) } }),
   ]);
   match.banLimitA = Math.min(3, Math.max(0, countB - 6));
   match.banLimitB = Math.min(3, Math.max(0, countA - 6));
@@ -533,7 +534,7 @@ async function applyPregameTimeout(
     const opponentId = otherPlayerId(match, playerId);
     const used = [...match.bansByAIds, ...match.bansByBIds];
     const automatic = await tx.mascot.findFirst({
-      where: { playerId: opponentId, id: { notIn: used } },
+      where: { playerId: opponentId, id: { notIn: used }, ...(await playerSeasonFilter(opponentId, null, tx)) },
       orderBy: [{ level: "desc" }, { id: "asc" }],
       select: { id: true, nickname: true, pokemonId: true },
     });
@@ -552,6 +553,7 @@ async function applyPregameTimeout(
     const automatic = await tx.mascot.findMany({
       where: {
         playerId,
+        ...(await playerSeasonFilter(playerId, null, tx)),
         id: { notIn: [...team, ...bansAgainst(match, playerId)] },
       },
       orderBy: [{ level: "desc" }, { id: "asc" }],
@@ -783,7 +785,10 @@ export async function getLivePvpMatchAction(
       ? await prisma.mascot.findMany({
           where:
             match.phase === "BAN" || match.phase === "DRAFT"
-              ? { playerId: { in: [match.playerAId, match.playerBId] } }
+              ? { OR: [
+                  { playerId: match.playerAId, ...(await playerSeasonFilter(match.playerAId)) },
+                  { playerId: match.playerBId, ...(await playerSeasonFilter(match.playerBId)) },
+                ] }
               : { id: { in: [...new Set(selectedIds)] } },
           select: {
             id: true,
@@ -931,7 +936,7 @@ export async function submitLivePvpBanAction(mascotId: string) {
       throw new Error("Aguarde sua vez de banir.");
     const opponentId = otherPlayerId(match, player.id);
     const mascot = await tx.mascot.findFirst({
-      where: { id: mascotId, playerId: opponentId },
+      where: { id: mascotId, playerId: opponentId, ...(await playerSeasonFilter(opponentId, null, tx)) },
       select: { id: true, nickname: true, pokemonId: true },
     });
     if (
@@ -967,6 +972,7 @@ export async function submitLivePvpDraftAction(mascotIds: string[]) {
       where: {
         id: { in: uniqueIds, notIn: bansAgainst(match, player.id) },
         playerId: player.id,
+        ...(await playerSeasonFilter(player.id, null, tx)),
       },
     });
     if (valid !== uniqueIds.length || uniqueIds.some((id) => team.includes(id)))
@@ -2649,7 +2655,7 @@ export async function createLivePvpBotMatchAction() {
       select: { value: true },
     }),
     prisma.mascot.findMany({
-      where: { playerId: player.id },
+      where: { playerId: player.id, ...(await playerSeasonFilter(player.id)) },
       orderBy: [{ level: "desc" }, { id: "asc" }],
       take: 6,
       select: { id: true, level: true },
