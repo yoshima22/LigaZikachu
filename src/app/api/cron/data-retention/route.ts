@@ -41,6 +41,9 @@ export async function GET(req: NextRequest) {
 
   results.expiredSupporterPasses = await deactivateExpiredSupporterPasses().catch(() => 0);
 
+  // Lixeira do Laboratório: some para sempre à meia-noite de Brasília.
+  results.discardedMascots = (await prisma.discardedMascot.deleteMany({ where: { expiresAt: { lte: new Date() } } }).catch(() => ({ count: 0 }))).count;
+
   // 1. MascotEvent — mantém apenas os 4 mais recentes por mascote
   // Usa SQL direto pois Prisma não suporta DELETE com window functions nativamente
   const mascotEventsResult = await prisma.$executeRaw`

@@ -1,4 +1,5 @@
 ﻿import { playerSeasonFilter } from "@/lib/season-mode-server";
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
 import { redirect } from "next/navigation";
 import { SeasonTagStart, TrainerBadge } from "@/components/trainer/trainer-badge";
 import type { ReactNode } from "react";
@@ -6,7 +7,7 @@ import { AlertTriangle, Bug, Eye, Flag, Radar, ShieldAlert, Skull, Sparkles } fr
 import { getAppSession } from "@/lib/session";
 import { isAdmin } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/prisma";
-import { getPokemonName, getSpriteUrl, getStaticSpriteUrl } from "@/lib/mascot-data";
+import { getPokemonName, getSpriteUrl } from "@/lib/mascot-data";
 import { ORDER_EVENT_IMAGES } from "@/lib/order-event-assets";
 import { getBossHpPercent, getOrderEventPageData, RAID_PHASE_LABELS } from "@/lib/raid-event";
 import { MEGA_STONES } from "@/lib/mega-evolution";
@@ -105,6 +106,7 @@ export default async function OrdemDaTrapacaPage({
     id: string;
     season: number;
     pokemonId: number;
+    isShiny: boolean;
     nickname: string | null;
     level: number;
     statForce: number;
@@ -123,7 +125,7 @@ export default async function OrdemDaTrapacaPage({
     }),
     prisma.mascot.findMany({
       where: { playerId: player.id, arenaState: "INJURED" },
-      select: { id: true, pokemonId: true, nickname: true, level: true, injuredAt: true },
+      select: { id: true, pokemonId: true, isShiny: true, nickname: true, level: true, injuredAt: true },
       orderBy: { injuredAt: "desc" },
       take: 12,
     }),
@@ -138,6 +140,7 @@ export default async function OrdemDaTrapacaPage({
         id: true,
         season: true,
         pokemonId: true,
+        isShiny: true,
         nickname: true,
         level: true,
         statForce: true,
@@ -521,7 +524,7 @@ export default async function OrdemDaTrapacaPage({
               <div className="space-y-2">
                 {injuredMascots.map((mascot) => (
                   <div key={mascot.id} className="flex items-center gap-3 rounded-xl border border-orange-500/20 bg-orange-500/10 p-3">
-                    <img src={getStaticSpriteUrl(mascot.pokemonId)} alt="" className="h-10 w-10 object-contain" style={{ imageRendering: "pixelated" }} />
+                    <img src={mascotThumb(mascot)} alt="" className="h-10 w-10 object-contain" style={{ imageRendering: "pixelated" }} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-bold text-orange-100">{mascot.nickname ?? getPokemonName(mascot.pokemonId)}</p>
                       <p className="text-[10px] text-orange-200/70">Nv.{mascot.level} · Ferido em combate</p>

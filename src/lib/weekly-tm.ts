@@ -66,6 +66,6 @@ export type WeeklyTmView = {
     /** TM ainda à venda (ativo na loja e com espécie liberada). */
     available: boolean;
     compatibleIds: number[];
-    mine: Array<{ id: string; pokemonId: number; nickname: string | null; level: number; unlocked: boolean }>;
+    mine: Array<{ id: string; pokemonId: number; isShiny: boolean; nickname: string | null; level: number; unlocked: boolean }>;
   }>;
 };

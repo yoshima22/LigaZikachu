@@ -1,11 +1,12 @@
 "use client";
 
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { getStaticSpriteUrl, shortMascotCode } from "@/lib/mascot-data";
 import { getChaoticRerollStateAction, chaoticStatRerollAction } from "../actions";
 
-type Candidate = { id: string; pokemonId: number; name: string; level: number; total: number } & Stats;
+type Candidate = { id: string; pokemonId: number; isShiny: boolean; name: string; level: number; total: number } & Stats;
 type Stats = { statForce: number; statAgility: number; statCharisma: number; statInstinct: number; statVitality: number };
 type Snapshot = { level: number } & Stats;
 type Result = { id: string; name: string; pokemonId: number; before: Stats; final: Stats };
@@ -105,7 +106,7 @@ export function ChaoticRerollPanel() {
               <button key={c.id} onClick={() => setSelected(c.id)} disabled={running}
                 className={`flex items-center gap-2 rounded-xl border p-2 text-left transition-colors ${selected === c.id ? "border-purple-400 bg-purple-500/15" : "border-border hover:border-slate-500"}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img loading="lazy" decoding="async" src={getStaticSpriteUrl(c.pokemonId)} alt="" className="h-9 w-9 shrink-0 object-contain [image-rendering:pixelated]" />
+                <img loading="lazy" decoding="async" src={mascotThumb(c)} alt="" className="h-9 w-9 shrink-0 object-contain [image-rendering:pixelated]" />
                 <span className="min-w-0 text-[11px]">
                   <span className="flex items-center gap-1"><b className="truncate text-white">{c.name}</b><span className="shrink-0 font-mono text-[9px] text-slate-500">#{shortMascotCode(c.id)}</span></span>
                   <span className="text-slate-400">Nv.{c.level} · Σ{c.total}</span>

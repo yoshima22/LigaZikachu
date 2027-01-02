@@ -166,6 +166,7 @@ export default async function DesafioSincronizadoPage() {
             select: {
               id: true,
               pokemonId: true,
+              isShiny: true,
               nickname: true,
               level: true,
               statForce: true,
@@ -189,6 +190,7 @@ export default async function DesafioSincronizadoPage() {
       id: true,
       season: true,
       pokemonId: true,
+      isShiny: true,
       nickname: true,
       level: true,
       statForce: true,
@@ -216,7 +218,7 @@ export default async function DesafioSincronizadoPage() {
         include: {
           playerA: { select: { id: true, displayName: true } },
           playerB: { select: { id: true, displayName: true } },
-          lineups: { include: { mascot: { select: { id: true, pokemonId: true, nickname: true, level: true, statForce: true, statAgility: true, statCharisma: true, statInstinct: true, statVitality: true, megaEvolvedAt: true, megaEvolvedFromPokemonId: true } } } },
+          lineups: { include: { mascot: { select: { id: true, pokemonId: true, isShiny: true, nickname: true, level: true, statForce: true, statAgility: true, statCharisma: true, statInstinct: true, statVitality: true, megaEvolvedAt: true, megaEvolvedFromPokemonId: true } } } },
         },
       },
       rounds: {

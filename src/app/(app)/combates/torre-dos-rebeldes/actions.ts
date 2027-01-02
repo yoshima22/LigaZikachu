@@ -491,7 +491,7 @@ export async function getTowerLobbyDataAction() {
   );
   const controlledMascotRows = await prisma.mascot.findMany({
     where: { id: { in: controlledEntries.map((entry) => entry.mascotId) } },
-    select: { id: true, pokemonId: true, nickname: true, level: true },
+    select: { id: true, pokemonId: true, isShiny: true, nickname: true, level: true },
   });
   const controlledMascotsById = new Map(
     controlledMascotRows.map((mascot) => [mascot.id, mascot]),
@@ -598,7 +598,7 @@ export async function getTowerLobbyDataAction() {
     (
       await prisma.mascot.findMany({
         where: { id: { in: roomMascotIds } },
-        select: { id: true, pokemonId: true, nickname: true, level: true },
+        select: { id: true, pokemonId: true, isShiny: true, nickname: true, level: true },
       })
     ).map((m) => [m.id, m]),
   );
@@ -627,6 +627,7 @@ export async function getTowerLobbyDataAction() {
       id: true,
       season: true,
       pokemonId: true,
+      isShiny: true,
       nickname: true,
       level: true,
       preferredCombatRole: true,
@@ -665,6 +666,7 @@ export async function getTowerLobbyDataAction() {
           ? {
               id: mascot.id,
               pokemonId: mascot.pokemonId,
+              isShiny: mascot.isShiny,
               name: mascot.nickname ?? getPokemonName(mascot.pokemonId),
               level: mascot.level,
               owner: controlledOwners.get(entry.ownerUserId) ?? "Jogador",
@@ -774,6 +776,7 @@ export async function getTowerLobbyDataAction() {
               const detail = roomMascotById.get(mascot.mascotId);
               return {
                 pokemonId: detail?.pokemonId ?? 0,
+                isShiny: detail?.isShiny ?? false,
                 name:
                   detail?.nickname ??
                   (detail ? getPokemonName(detail.pokemonId) : "Mascote"),

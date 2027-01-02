@@ -1,5 +1,6 @@
 "use client";
 
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
 import { HIGHLIGHT_CATEGORIES, rankHighlights, type HighlightEntry } from "@/lib/league-highlights";
 import { weeklyPrizesOf } from "@/lib/weekly-league-prizes";
 import { TierReveal, type TierNotice } from "./tier-reveal";
@@ -500,7 +501,7 @@ const ALL_TYPES = ["fire","water","grass","electric","ice","fighting","poison","
 
 const MASCOTS_PER_PAGE = 12;
 
-type PresetMember = { id: string; pokemonId: number; name: string; level: number; role: string; missing: boolean };
+type PresetMember = { id: string; pokemonId: number; isShiny: boolean; name: string; level: number; role: string; missing: boolean };
 type PresetView = { id: string; name: string; mascotIds: string[]; roles: Record<string, string>; members: PresetMember[] };
 
 // Salva um preset a partir de uma seleção (montagem ou time salvo). Reutilizado
@@ -590,7 +591,7 @@ function PresetsPanel({ data, refresh }: { data: PageData; refresh: () => void }
                     {p.members.map((mem) => (
                       <div key={mem.id} className={`rounded-lg border p-1.5 text-center ${mem.missing ? "border-red-500/40 bg-red-500/5" : "border-[#FFCB05]/20 bg-[#FFCB05]/5"}`}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={getStaticSpriteUrl(mem.pokemonId)} alt="" className="mx-auto h-9 w-9 object-contain" style={{ imageRendering: "pixelated" }} />
+                        <img src={mascotThumb(mem)} alt="" className="mx-auto h-9 w-9 object-contain" style={{ imageRendering: "pixelated" }} />
                         <p className="truncate text-xs font-semibold text-slate-200">{mem.name}</p>
                         <p className="text-[11px] text-slate-500">Nv.{mem.level}</p>
                         <p className="truncate text-[11px] font-semibold text-yellow-300">{getCombatRoleLabel(mem.role)}</p>
@@ -845,7 +846,7 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
                 {m ? (
                   <>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={getStaticSpriteUrl(m.pokemonId)} alt="" className="h-14 w-14 sm:h-10 sm:w-10 object-contain" style={{ imageRendering: "pixelated" }} />
+                    <img src={mascotThumb(m)} alt="" className="h-14 w-14 sm:h-10 sm:w-10 object-contain" style={{ imageRendering: "pixelated" }} />
                     <p className="text-xs sm:text-xs font-semibold text-slate-200 truncate w-full text-center">{m.nickname ?? getPokemonName(m.pokemonId)}</p>
                     <p className="text-xs sm:text-[11px] text-slate-400">Nv.{m.level} <LabStarsBadge origin={(m as { hatchedFromEggType?: string | null }).hatchedFromEggType} stars={(m as { labStars?: number }).labStars} /></p>
                     {modifierMark(m, currentRole ?? "ATTACKER")}
@@ -918,7 +919,7 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
                 isSelected ? "border-yellow-500/50 bg-yellow-500/10" : "border-border bg-slate-900/60 hover:border-slate-600"
               } ${!isSelected && selected.length >= 6 ? "opacity-30 pointer-events-none" : ""}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={getStaticSpriteUrl(m.pokemonId)} alt="" className="h-12 w-12 shrink-0 object-contain" style={{ imageRendering: "pixelated" }} />
+                <img src={mascotThumb(m)} alt="" className="h-12 w-12 shrink-0 object-contain" style={{ imageRendering: "pixelated" }} />
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-bold text-slate-200 truncate">{m.nickname ?? getPokemonName(m.pokemonId)} <LabStarsBadge origin={(m as { hatchedFromEggType?: string | null }).hatchedFromEggType} stars={(m as { labStars?: number }).labStars} /></p>
                   <p className="text-xs text-slate-400">Nv.{m.level}</p>
@@ -1100,7 +1101,7 @@ function TeamsTab({ data, refresh }: { data: PageData; refresh: () => void }) {
                     >
                       <span className="absolute top-1 left-1.5 text-[11px] text-slate-600 font-mono">{i + 1}</span>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={getStaticSpriteUrl(m.pokemonId)} alt="" className={`h-12 w-12 sm:h-9 sm:w-9 object-contain ${invalidReason ? "opacity-70 grayscale" : ""}`} style={{ imageRendering: "pixelated" }} />
+                      <img src={mascotThumb(m)} alt="" className={`h-12 w-12 sm:h-9 sm:w-9 object-contain ${invalidReason ? "opacity-70 grayscale" : ""}`} style={{ imageRendering: "pixelated" }} />
                       <p className={`text-xs sm:text-[11px] truncate w-full text-center ${invalidReason ? "font-bold text-red-200" : "text-slate-300"}`}>{mascotName} <LabStarsBadge origin={(m as { hatchedFromEggType?: string | null }).hatchedFromEggType} stars={(m as { labStars?: number }).labStars} /></p>
                       <p className="text-xs sm:text-[11px] text-slate-500">Nv.{m.level}</p>
                       {invalidReason ? (
@@ -1287,7 +1288,7 @@ export function OpponentAnalysisModal({ analysis, myMascots, showRecommendations
                 return <div key={mascot.id} className="relative overflow-hidden rounded-2xl border border-slate-700/70 bg-slate-950/70 p-3">
                   <span className="absolute right-2 top-2 text-2xl font-black text-slate-800">#{index + 1}</span>
                   <div className="flex items-center gap-3">
-                    <img src={getStaticSpriteUrl(mascot.pokemonId)} alt="" className="h-12 w-12 object-contain" style={{ imageRendering: "pixelated" }} />
+                    <img src={mascotThumb(mascot)} alt="" className="h-12 w-12 object-contain" style={{ imageRendering: "pixelated" }} />
                     <div className="min-w-0"><p className="truncate text-xs font-bold text-white">{getPokemonName(mascot.pokemonId)}</p><p className="truncate text-[11px] text-slate-500">{mascot.nickname ? `“${mascot.nickname}” · ` : ""}Nv.{mascot.level} · {getCombatRoleLabel(role)}</p></div>
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1">{types.map((type) => <span key={type} className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-slate-300">{SCOUTING_TYPE_LABELS[type] ?? type}</span>)}</div>

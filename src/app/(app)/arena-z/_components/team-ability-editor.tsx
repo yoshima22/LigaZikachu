@@ -10,6 +10,7 @@ export type TeamAbilityMember = {
   id: string;
   name: string;
   pokemonId: number;
+  isShiny: boolean;
   slot: number;
   abilityChoice: string | null;
   hiddenAbilityUnlocked: boolean;
@@ -29,7 +30,7 @@ export function TeamAbilityEditor({
     const options = availableAbilities(m.pokemonId, m.hiddenAbilityUnlocked, "REAL");
     const preferred = resolveAbilitySlug({ pokemonId: m.pokemonId, choice: m.abilityChoice, hiddenUnlocked: m.hiddenAbilityUnlocked, mode: "REAL" });
     return {
-      id: m.id, name: m.name, pokemonId: m.pokemonId, slot: m.slot, stats: m.stats, options, preferred,
+      id: m.id, name: m.name, pokemonId: m.pokemonId, isShiny: m.isShiny, slot: m.slot, stats: m.stats, options, preferred,
       ability: resolveAbilitySlug({ pokemonId: m.pokemonId, choice: picks[m.id] ?? m.abilityChoice, hiddenUnlocked: m.hiddenAbilityUnlocked, mode: "REAL" }),
     };
   });

@@ -1,3 +1,4 @@
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
 import { playerSeasonFilter } from "@/lib/season-mode-server";
 import Link from "next/link";
 import { MatchStatus } from "@prisma/client";
@@ -21,7 +22,7 @@ import { NotificationSettingsCard } from "./_components/notification-settings-ca
 import { ReplayStyleCard } from "./_components/replay-style-card";
 import { ensurePlayerInviteCode } from "@/lib/invite-code";
 import { TutorialManager } from "@/components/tutorial/tutorial-manager";
-import { getPokemonName, getSpriteUrl, getWishlistPokemonOptions } from "@/lib/mascot-data";
+import { getPokemonName, getWishlistPokemonOptions } from "@/lib/mascot-data";
 import { PokemonWishlist } from "@/components/profile/pokemon-wishlist";
 import { ProfileCollectionProgressPanel } from "@/components/profile/collection-progress";
 import { ProfileHero } from "@/components/profile/profile-hero";
@@ -51,7 +52,7 @@ function MiniProfileMascot({ mascot, label }: { mascot: ProfileMascot; label?: s
     <div className="flex items-center gap-3 rounded-xl border border-border/70 bg-slate-950/60 p-3">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={getSpriteUrl(mascot.pokemonId, true)}
+        src={mascotThumb(mascot, true)}
         alt={name}
         className="h-12 w-12 object-contain"
         style={{ imageRendering: "pixelated" }}

@@ -221,7 +221,7 @@ export async function getRushDataAction() {
     where: { playerId: player.id, ...(await playerSeasonFilter(player.id, eventStart(league.weekStart))) },
     orderBy: [{ level: "desc" }, { nickname: "asc" }],
     select: {
-      id: true, season: true, pokemonId: true, nickname: true, level: true, preferredCombatRole: true,
+      id: true, season: true, pokemonId: true, isShiny: true, nickname: true, level: true, preferredCombatRole: true,
       personality: true,
       statForce: true, statAgility: true, statInstinct: true, statVitality: true, statCharisma: true, diseasedAt: true,
       megaEvolvedAt: true, megaEvolvedFromPokemonId: true, primaryTypeOverride: true, secondaryTypeOverride: true,

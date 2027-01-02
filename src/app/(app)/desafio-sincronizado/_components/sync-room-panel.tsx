@@ -1,5 +1,6 @@
 "use client";
 
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
 import { SeasonTagStart, TrainerBadge } from "@/components/trainer/trainer-badge";
 import { eventStart } from "@/lib/season-mode";
 import { useState, useTransition } from "react";
@@ -14,7 +15,7 @@ import {
   selectRoundMascotsAction,
   adminFinalizeRoomAction,
 } from "../combat-actions";
-import { getSpriteUrl, getPokemonName } from "@/lib/mascot-data";
+import { getPokemonName } from "@/lib/mascot-data";
 import { getCombatRoleLabel } from "@/lib/combat-roles";
 import { SyncCombatReplayModal, isStandardSyncReplay } from "./sync-battle-replay";
 import type { AnySyncReplayJson, SyncReplayJson } from "./sync-battle-replay";
@@ -22,7 +23,7 @@ import type { AnySyncReplayJson, SyncReplayJson } from "./sync-battle-replay";
 // ── Tipos ──────────────────────────────────────────────────────────────────────
 
 interface MascotSlim {
-  id: string; pokemonId: number; nickname: string | null; level: number;
+  id: string; pokemonId: number; isShiny: boolean; nickname: string | null; level: number;
   statForce?: number; statAgility?: number; statCharisma?: number; statInstinct?: number; statVitality?: number;
   megaEvolvedAt?: Date | string | null; megaEvolvedFromPokemonId?: number | null;
 }
@@ -453,7 +454,7 @@ function RoundCard({
               return (
                 <div key={mid} className="flex flex-col items-center gap-0.5">
                   <span className="text-[8px] text-slate-600 uppercase">slot {idx + 1}</span>
-                  <Image src={getSpriteUrl(m.pokemonId)} alt={m.nickname ?? getPokemonName(m.pokemonId)} width={44} height={44} className="pixelated" />
+                  <Image src={mascotThumb(m)} alt={m.nickname ?? getPokemonName(m.pokemonId)} width={44} height={44} className="pixelated" />
                   <span className="text-[10px] font-semibold text-slate-200 truncate w-12 text-center">
                     {m.nickname ?? getPokemonName(m.pokemonId)}
                   </span>
@@ -569,7 +570,7 @@ function MascotSelector({
             >
               <div className="relative">
                 <Image
-                  src={getSpriteUrl(mascot.pokemonId)}
+                  src={mascotThumb(mascot)}
                   alt={mascot.nickname ?? `#${mascot.pokemonId}`}
                   width={40}
                   height={40}
@@ -605,7 +606,7 @@ function MascotSelector({
               {ally.selection.isAuto && <span className="text-[9px] text-slate-500">(automática)</span>}
               {allyPicks.map((m, i) => (
                 <span key={m?.id ?? i} className="flex items-center gap-1 rounded bg-slate-900/70 px-1.5 py-0.5 text-[9px] text-slate-200">
-                  {m && <Image src={getSpriteUrl(m.pokemonId)} alt="" width={16} height={16} className="pixelated" />}
+                  {m && <Image src={mascotThumb(m)} alt="" width={16} height={16} className="pixelated" />}
                   {m ? (m.nickname ?? getPokemonName(m.pokemonId)) : "?"}
                 </span>
               ))}

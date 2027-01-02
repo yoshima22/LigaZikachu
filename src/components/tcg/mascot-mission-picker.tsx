@@ -1,11 +1,12 @@
 "use client";
 
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
 import { useMemo, useState } from "react";
 import { PawPrint, Search, X } from "lucide-react";
-import { getPokemonName, getStaticSpriteUrl } from "@/lib/mascot-data";
+import { getPokemonName } from "@/lib/mascot-data";
 import { buildMascotMissionOption, validateMascotMissionSubmission } from "@/lib/tcg-mascot-mission";
 
-export type RawMissionMascot = { id: string; pokemonId: number; nickname: string | null; level: number };
+export type RawMissionMascot = { id: string; pokemonId: number; isShiny: boolean; nickname: string | null; level: number };
 
 const norm = (v: string) => v.normalize("NFD").replace(/[̀-ͯ]/g, "").toLocaleLowerCase("pt-BR");
 
@@ -71,7 +72,7 @@ export function MascotMissionPicker({
                   onClick={() => { onChange(m.id); setQuery(""); setOpen(false); }}
                   className={`flex w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left hover:bg-emerald-400/10 ${value === m.id ? "bg-emerald-400/10" : ""}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img loading="lazy" decoding="async" src={getStaticSpriteUrl(m.pokemonId)} alt="" className="h-9 w-9 shrink-0 object-contain" style={{ imageRendering: "pixelated" }} />
+                  <img loading="lazy" decoding="async" src={mascotThumb(m)} alt="" className="h-9 w-9 shrink-0 object-contain" style={{ imageRendering: "pixelated" }} />
                   <span className="min-w-0">
                     <b className="block truncate text-xs text-white">{m.nickname?.trim() || species}</b>
                     <small className="block truncate text-[10px] text-slate-500">{species} · Nv.{m.level}</small>

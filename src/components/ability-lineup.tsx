@@ -1,5 +1,6 @@
 "use client";
 
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
 import { useState } from "react";
 import {
   ABILITY_CATEGORIES,
@@ -15,7 +16,7 @@ import {
   type Stats,
 } from "@/lib/abilities";
 import { ABILITY_CATEGORY_STYLE } from "@/lib/abilities/style";
-import { TYPE_LABELS_PT, getSpriteUrl } from "@/lib/mascot-data";
+import { TYPE_LABELS_PT } from "@/lib/mascot-data";
 import { KeywordText } from "@/components/keyword-text";
 
 const STATE_STYLE: Record<AbilitySlotState, { label: string; cls: string }> = {
@@ -49,7 +50,7 @@ export function AbilityStateChip({
 export type AllocMascot = {
   id: string;
   name: string;
-  pokemonId: number;
+  pokemonId: number; isShiny?: boolean;
   /** Slug da habilidade em uso (já resolvida: escolha, TM e padrão). */
   ability: string | null;
   stats?: Stats;
@@ -149,7 +150,7 @@ export function AbilityAllocator({
               >
                 <span className="mt-1 grid h-5 w-5 shrink-0 cursor-grab place-items-center rounded-full bg-fuchsia-300/15 text-[10px] font-black text-fuchsia-200" title="Prioridade">{index + 1}</span>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img loading="lazy" decoding="async" src={getSpriteUrl(m.pokemonId)} alt="" className="h-9 w-9 shrink-0 object-contain [image-rendering:pixelated]" />
+                <img loading="lazy" decoding="async" src={mascotThumb({ ...m, isShiny: m.isShiny })} alt="" className="h-9 w-9 shrink-0 object-contain [image-rendering:pixelated]" />
                 <div className="min-w-0 flex-1">
                   <b className="block truncate text-[11px] text-white">{m.name}{reserve && <span className="ml-1 text-[9px] font-semibold text-slate-500">reserva</span>}</b>
                   {onChangeAbility && m.options && m.options.length > 1 && (

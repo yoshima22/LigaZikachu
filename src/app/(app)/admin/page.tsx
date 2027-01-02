@@ -217,7 +217,7 @@ export default async function AdminPage() {
     johtoSummary
       ? prisma.mascot.findMany({
           where: { player: { userId: currentUser.id }, arenaState: "FREE", expeditions: { none: { status: "ACTIVE" } } },
-          select: { id: true, pokemonId: true, nickname: true, level: true, statForce: true, statAgility: true, statInstinct: true, statVitality: true, statCharisma: true },
+          select: { id: true, pokemonId: true, isShiny: true, nickname: true, level: true, statForce: true, statAgility: true, statInstinct: true, statVitality: true, statCharisma: true },
           orderBy: { level: "desc" }, take: 250,
         })
       : Promise.resolve([]),

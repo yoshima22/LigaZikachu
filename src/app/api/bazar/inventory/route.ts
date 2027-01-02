@@ -60,7 +60,7 @@ export async function GET() {
           arenaTeamMembers: { none: { team: { status: "ACTIVE" } } },
         },
         select: {
-          id: true, season: true, pokemonId: true, nickname: true, level: true,
+          id: true, season: true, pokemonId: true, isShiny: true, nickname: true, level: true,
           personality: true, isEquipped: true, bazarListed: true,
           arenaState: true,
           statForce: true, statAgility: true, statCharisma: true,

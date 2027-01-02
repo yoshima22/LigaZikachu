@@ -1,7 +1,8 @@
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
 import { unstable_cache } from "next/cache";
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getPokemonName, getSpriteUrl } from "@/lib/mascot-data";
+import { getPokemonName } from "@/lib/mascot-data";
 import Link from "next/link";
 
 type RankTab = "level" | "force" | "agility" | "charisma" | "instinct" | "vitality" | "battles" | "diary";
@@ -14,7 +15,7 @@ const RANKING_PAGE_SIZE = 40;
 const RANKING_MAX_PAGES = 5;
 
 const MASCOT_SELECT = {
-  id: true, pokemonId: true, nickname: true, level: true, exp: true,
+  id: true, pokemonId: true, isShiny: true, nickname: true, level: true, exp: true,
   mood: true,
   statForce: true, statAgility: true, statCharisma: true, statInstinct: true, statVitality: true,
   battleWins: true, battleLosses: true,
@@ -27,7 +28,7 @@ const PLAYER_FILTER = { player: { user: { role: { notIn: [Role.ADMIN, Role.SUPER
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 type RankEntry = {
-  id: string; pokemonId: number; nickname: string | null;
+  id: string; pokemonId: number; isShiny: boolean; nickname: string | null;
   ownerName: string; ownerId: string; level: number;
   value: number; value2: number; valueLabel: string;
   totalStats: number;
@@ -36,19 +37,19 @@ type RankEntry = {
 
 type DiaryEntry = {
   id: string; emoji: string; description: string; createdAt: Date;
-  mascotId: string; pokemonId: number; nickname: string | null;
+  mascotId: string; pokemonId: number; isShiny: boolean; nickname: string | null;
   ownerName: string; ownerId: string;
 };
 
 function statRanking(
-  mascots: Array<typeof MASCOT_SELECT & { statForce: number; statAgility: number; statCharisma: number; statInstinct: number; statVitality: number; level: number; battleWins: number; battleLosses: number; mood: string; id: string; pokemonId: number; nickname: string | null; exp: number; player: { id: string; displayName: string } }>,
+  mascots: Array<typeof MASCOT_SELECT & { statForce: number; statAgility: number; statCharisma: number; statInstinct: number; statVitality: number; level: number; battleWins: number; battleLosses: number; mood: string; id: string; pokemonId: number; isShiny: boolean; nickname: string | null; exp: number; player: { id: string; displayName: string } }>,
   statKey: "statForce" | "statAgility" | "statCharisma" | "statInstinct" | "statVitality",
   valueLabel: string,
 ): RankEntry[] {
   return (mascots as unknown as Record<string, unknown>[]).map(m => {
-    const mm = m as { id: string; pokemonId: number; nickname: string | null; level: number; statForce: number; statAgility: number; statCharisma: number; statInstinct: number; statVitality: number; player: { id: string; displayName: string } };
+    const mm = m as { id: string; pokemonId: number; isShiny: boolean; nickname: string | null; level: number; statForce: number; statAgility: number; statCharisma: number; statInstinct: number; statVitality: number; player: { id: string; displayName: string } };
     return {
-      id: mm.id, pokemonId: mm.pokemonId, nickname: mm.nickname,
+      id: mm.id, pokemonId: mm.pokemonId, isShiny: mm.isShiny, nickname: mm.nickname,
       ownerName: mm.player.displayName, ownerId: mm.player.id, level: mm.level,
       value: mm[statKey] as number, value2: 0, valueLabel,
       totalStats: mm.statForce + mm.statAgility + mm.statCharisma + mm.statInstinct + mm.statVitality,
@@ -78,7 +79,7 @@ async function _getRanking(tab: RankTab): Promise<{ ranking: RankEntry[]; diary:
         id: true, emoji: true, description: true, createdAt: true,
         mascot: {
           select: {
-            id: true, pokemonId: true, nickname: true,
+            id: true, pokemonId: true, isShiny: true, nickname: true,
             player: { select: { id: true, displayName: true } },
           },
         },
@@ -86,7 +87,7 @@ async function _getRanking(tab: RankTab): Promise<{ ranking: RankEntry[]; diary:
     });
     const diary: DiaryEntry[] = events.map(e => ({
       id: e.id, emoji: e.emoji, description: e.description, createdAt: e.createdAt,
-      mascotId: e.mascot.id, pokemonId: e.mascot.pokemonId, nickname: e.mascot.nickname,
+      mascotId: e.mascot.id, pokemonId: e.mascot.pokemonId, isShiny: e.mascot.isShiny, nickname: e.mascot.nickname,
       ownerName: e.mascot.player.displayName, ownerId: e.mascot.player.id,
     }));
     return { ranking: empty, diary };
@@ -104,7 +105,7 @@ async function _getRanking(tab: RankTab): Promise<{ ranking: RankEntry[]; diary:
         const total = m.battleWins + m.battleLosses;
         const pct = total > 0 ? Math.round((m.battleWins / total) * 100) : 0;
         return {
-          id: m.id, pokemonId: m.pokemonId, nickname: m.nickname,
+          id: m.id, pokemonId: m.pokemonId, isShiny: m.isShiny, nickname: m.nickname,
           ownerName: m.player.displayName, ownerId: m.player.id, level: m.level,
           value: m.battleWins, value2: 0, valueLabel: "vitórias",
           totalStats: m.statForce + m.statAgility + m.statCharisma + m.statInstinct + m.statVitality,
@@ -127,7 +128,7 @@ async function _getRanking(tab: RankTab): Promise<{ ranking: RankEntry[]; diary:
     return {
       ranking: mascots
         .map(m => ({
-          id: m.id, pokemonId: m.pokemonId, nickname: m.nickname,
+          id: m.id, pokemonId: m.pokemonId, isShiny: m.isShiny, nickname: m.nickname,
           ownerName: m.player.displayName, ownerId: m.player.id, level: m.level,
           totalStats: m.statForce + m.statAgility + m.statCharisma + m.statInstinct + m.statVitality,
           value: m.level, value2: m.exp, valueLabel: "nível",
@@ -270,7 +271,7 @@ export default async function MascotRankingPage({ searchParams }: PageProps) {
               {/* Sprite pequeno */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img loading="lazy" decoding="async"
-                src={getSpriteUrl(entry.pokemonId, false)}
+                src={mascotThumb(entry)}
                 alt=""
                 width={36} height={36}
                 className="shrink-0 object-contain mt-0.5"
@@ -326,7 +327,7 @@ export default async function MascotRankingPage({ searchParams }: PageProps) {
               {/* Sprite */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img loading="lazy" decoding="async"
-                src={getSpriteUrl(entry.pokemonId, false)}
+                src={mascotThumb(entry)}
                 alt={entry.nickname ?? getPokemonName(entry.pokemonId)}
                 width={48} height={48}
                 className="shrink-0 object-contain"

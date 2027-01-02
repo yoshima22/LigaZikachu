@@ -81,7 +81,7 @@ export function TeamBuilder({
   };
   const move = (i: number, d: -1 | 1) => setPicked((p) => { const n = [...p]; const j = i + d; if (j < 0 || j >= n.length) return p; [n[i], n[j]] = [n[j], n[i]]; return n; });
   const allocMascots: AllocMascot[] = sortByAbilityOrder(team, order).map((m) => ({
-    id: m.id, name: m.name, pokemonId: m.pokemonId, slot: picked.indexOf(m.id) + 1, stats: m.stats, options: m.abilityOptions, preferred: m.abilitySlug,
+    id: m.id, name: m.name, pokemonId: m.pokemonId, isShiny: m.shiny, slot: picked.indexOf(m.id) + 1, stats: m.stats, options: m.abilityOptions, preferred: m.abilitySlug,
     ability: picks[m.id] && m.abilityOptions.includes(picks[m.id]) ? picks[m.id] : m.abilitySlug,
   }));
   const finalOrder = [...(order ?? []).filter((id) => picked.includes(id)), ...picked.filter((id) => !(order ?? []).includes(id))];

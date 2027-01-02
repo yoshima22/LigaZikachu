@@ -1,6 +1,7 @@
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
 import { TrainerBadge } from "@/components/trainer/trainer-badge";
 import type { PlayerRankingEntry } from "@/lib/ranking";
-import { getPokemonName, getSpriteUrl } from "@/lib/mascot-data";
+import { getPokemonName } from "@/lib/mascot-data";
 import { PlayerTag } from "@/components/player/player-tag";
 
 interface RankingTableProps {
@@ -58,7 +59,7 @@ export function RankingTable({ ranking, compact = false, tournament = false }: R
       <div className="flex min-w-0 items-center gap-1.5">
         {mascot ? (
           <img
-            src={getSpriteUrl(mascot.pokemonId)}
+            src={mascotThumb(mascot)}
             alt={mascotName ?? ""}
             width={24}
             height={24}

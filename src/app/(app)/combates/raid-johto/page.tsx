@@ -97,12 +97,12 @@ export default async function JohtoRaidPage({ searchParams }: { searchParams: Pr
   const invitation = !admin && player?.id ? await getJohtoInvitationForPlayer(player.id) : null;
   if (!state.event && !admin) redirect("/dashboard");
 
-  const mascotSelect = { id: true, season: true, pokemonId: true, nickname: true, level: true, statForce: true, statAgility: true, statInstinct: true, statVitality: true, statCharisma: true, preferredCombatRole: true } as const;
+  const mascotSelect = { id: true, season: true, pokemonId: true, isShiny: true, nickname: true, level: true, statForce: true, statAgility: true, statInstinct: true, statVitality: true, statCharisma: true, preferredCombatRole: true } as const;
   const freeWhere = player ? { playerId: player.id, ...(await playerSeasonFilter(player.id)), arenaState: "FREE" as const, expeditions: { none: { status: "ACTIVE" as const } } } : null;
   const [freeMascots, injured, injuredTotal] = player && freeWhere
     ? await Promise.all([
       prisma.mascot.findMany({ where: freeWhere, select: mascotSelect, orderBy: [{ level: "desc" }], take: 250 }),
-      prisma.mascot.findMany({ where: { playerId: player.id, arenaState: "INJURED" }, select: { id: true, pokemonId: true, nickname: true, level: true }, orderBy: { injuredAt: "desc" }, skip: (susPage - 1) * SUS_PAGE_SIZE, take: SUS_PAGE_SIZE }),
+      prisma.mascot.findMany({ where: { playerId: player.id, arenaState: "INJURED" }, select: { id: true, pokemonId: true, isShiny: true, nickname: true, level: true }, orderBy: { injuredAt: "desc" }, skip: (susPage - 1) * SUS_PAGE_SIZE, take: SUS_PAGE_SIZE }),
       prisma.mascot.count({ where: { playerId: player.id, arenaState: "INJURED" } }),
     ])
     : [[], [], 0];
@@ -118,7 +118,7 @@ export default async function JohtoRaidPage({ searchParams }: { searchParams: Pr
   const cooldownUntil = state.me?.cooldownUntil ? new Date(state.me.cooldownUntil) : null;
   const onCooldown = Boolean(cooldownUntil && cooldownUntil > new Date());
   const [alliedInjured, alliedInjuredTotal] = player ? await Promise.all([
-    prisma.mascot.findMany({ where: { playerId: { not: player.id }, arenaState: "INJURED" }, select: { id: true, pokemonId: true, nickname: true, level: true, player: { select: { displayName: true } } }, orderBy: { injuredAt: "desc" }, skip: (allySusPage - 1) * SUS_PAGE_SIZE, take: SUS_PAGE_SIZE }),
+    prisma.mascot.findMany({ where: { playerId: { not: player.id }, arenaState: "INJURED" }, select: { id: true, pokemonId: true, isShiny: true, nickname: true, level: true, player: { select: { displayName: true } } }, orderBy: { injuredAt: "desc" }, skip: (allySusPage - 1) * SUS_PAGE_SIZE, take: SUS_PAGE_SIZE }),
     prisma.mascot.count({ where: { playerId: { not: player.id }, arenaState: "INJURED" } }),
   ]) : [[], 0];
   const currentType = current ? TYPE_STYLE[current.type] : null;

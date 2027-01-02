@@ -91,7 +91,7 @@ export async function getWeeklyTmView(): Promise<WeeklyTmView | null> {
     ? await prisma.mascot.findMany({
         where: { playerId: player.id, pokemonId: { in: allIds } },
         orderBy: [{ level: "desc" }],
-        select: { id: true, pokemonId: true, nickname: true, level: true, hiddenAbilityUnlocked: true },
+        select: { id: true, pokemonId: true, isShiny: true, nickname: true, level: true, hiddenAbilityUnlocked: true },
       })
     : [];
 
@@ -126,7 +126,7 @@ export async function getWeeklyTmView(): Promise<WeeklyTmView | null> {
       available,
       compatibleIds: ids,
       mine: mine.filter((m) => idSet.has(m.pokemonId)).map((m) => ({
-        id: m.id, pokemonId: m.pokemonId, nickname: m.nickname, level: m.level, unlocked: m.hiddenAbilityUnlocked,
+        id: m.id, pokemonId: m.pokemonId, isShiny: m.isShiny, nickname: m.nickname, level: m.level, unlocked: m.hiddenAbilityUnlocked,
       })),
     };
   });

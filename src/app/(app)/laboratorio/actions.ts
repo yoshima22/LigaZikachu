@@ -6,14 +6,17 @@ import { LAB_KEEP_STATS_COST, LAB_KEEP_STATS_COST_SUPPORTER, supporterPerks } fr
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth/permissions";
 import { redirect } from "next/navigation";
-import { EggType, FoodType, ShopItemType, ZikaCoinTxType } from "@prisma/client";
+import { EggType, FoodType, Prisma, ShopItemType, ZikaCoinTxType } from "@prisma/client";
 import { revalidateTag } from "next/cache";
-import { getStaticSpriteUrl, getShinySprite, getPokemonName, rollEventBonus } from "@/lib/mascot-data";
+import { getPokemonName, rollEventBonus } from "@/lib/mascot-data";
 import { creditCoins, getOrCreateWallet } from "@/lib/zikacoins";
 import { computeMascotAnalysis, MASCOT_ANALYSIS_VERSION } from "@/lib/mascot-analysis";
 import type { MascotAnalysis } from "@/lib/mascot-analysis";
-import { getMascotRarity } from "./rarity";
-import { calculateLabDust } from "./dust";
+import { discardWarnings, getMascotRarity } from "./rarity";
+import { calculateLabDust, UNDO_DISCARD_COST } from "./dust";
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
+import { restoreDiscarded, saveDiscarded } from "@/lib/lab-discard";
+import { nextMidnightBR } from "@/lib/date-br";
 import { getHatchedEggLabel } from "@/lib/egg-origin";
 import { getActiveRaidSabotages, getOrderStepUnlockState } from "@/lib/raid-event";
 import { MEGA_STONES } from "@/lib/mega-evolution";
@@ -112,6 +115,58 @@ async function getOrCreateMonthlyUsage(playerId: string) {
   });
 }
 
+const LAB_MASCOT_SELECT = {
+  id: true, season: true, pokemonId: true, nickname: true, level: true, isShiny: true,
+  staticSpriteUrlOverride: true, animatedSpriteUrlOverride: true, megaEvolvedFromPokemonId: true,
+  isFavorite: true, arenaState: true, bazarListed: true,
+  operationsLocked: true, primordialBoundPlayerId: true,
+  analyzedAt: true, ivRating: true, ivScore: true, performanceTag: true,
+  statForce: true, statAgility: true, statCharisma: true, statInstinct: true, statVitality: true,
+  personality: true, hatchedFromEggType: true, hatchedFromEggOrigin: true, labStars: true, battleWins: true, battleLosses: true, happiness: true,
+} satisfies Prisma.MascotSelect;
+
+function toLabMascot(m: Prisma.MascotGetPayload<{ select: typeof LAB_MASCOT_SELECT }>, inWeeklyLeague: boolean) {
+  const rarity = getMascotRarity(m.pokemonId);
+  return {
+    id: m.id,
+    season: m.season,
+    pokemonId: m.pokemonId,
+    name: getPokemonName(m.pokemonId),
+    nickname: m.nickname,
+    level: m.level,
+    isShiny: m.isShiny ?? false,
+    spriteUrl: mascotThumb(m),
+    warnings: discardWarnings(m),
+    rarity,
+    // A lista começa pelo valor individual. O cliente projeta o bônus conforme
+    // cópias da mesma espécie entram nos slots de reciclagem.
+    dust: calculateLabDust(rarity, 1),
+    recyclable: !m.operationsLocked && !m.primordialBoundPlayerId && !m.isFavorite && !m.bazarListed && !inWeeklyLeague && (!m.arenaState || m.arenaState === "FREE"),
+    inWeeklyLeague,
+    isFavorite: m.isFavorite ?? false,
+    bazarListed: m.bazarListed ?? false,
+    operationsLocked: m.operationsLocked ?? false,
+    analyzed: !!m.analyzedAt,
+    // O selo permanente continua visível mesmo quando a análise foi criada
+    // numa versão anterior da fórmula. A versão só controla se o snapshot
+    // detalhado pode ser reutilizado, não se o ranking salvo deve desaparecer.
+    ivRating: m.ivRating,
+    ivScore: m.ivScore,
+    performanceTag: m.performanceTag,
+    stats: {
+      force: m.statForce, agility: m.statAgility, charisma: m.statCharisma,
+      instinct: m.statInstinct, vitality: m.statVitality,
+    },
+    personality: m.personality as string,
+    eggOrigin: getHatchedEggLabel(m.hatchedFromEggType, m.hatchedFromEggOrigin),
+    eggType: m.hatchedFromEggType,
+    labStars: m.labStars,
+    battleWins: m.battleWins,
+    battleLosses: m.battleLosses,
+    happiness: m.happiness,
+  };
+}
+
 // ── Page data ─────────────────────────────────────────────────────────────────
 export async function getLabDataAction() {
   const me = await requirePlayer();
@@ -124,14 +179,7 @@ export async function getLabDataAction() {
     }),
     prisma.mascot.findMany({
       where: { playerId: me.id, ...(await playerSeasonFilter(me.id)) },
-      select: {
-        id: true, season: true, pokemonId: true, nickname: true, level: true, isShiny: true,
-        isFavorite: true, arenaState: true, bazarListed: true,
-        operationsLocked: true, primordialBoundPlayerId: true,
-        analyzedAt: true, ivRating: true, ivScore: true, performanceTag: true,
-        statForce: true, statAgility: true, statCharisma: true, statInstinct: true, statVitality: true,
-        personality: true, hatchedFromEggType: true, hatchedFromEggOrigin: true, labStars: true, battleWins: true, battleLosses: true, happiness: true,
-      },
+      select: LAB_MASCOT_SELECT,
       orderBy: [{ isFavorite: "desc" }, { level: "desc" }],
     }),
     getOrCreateWeeklyUsage(me.id),
@@ -147,50 +195,7 @@ export async function getLabDataAction() {
     getWeeklyLeagueLockedMascotIds(prisma, me.id),
   ]);
 
-  const mascotList = mascots.map((m) => {
-    const rarity = getMascotRarity(m.pokemonId);
-    // A lista começa pelo valor individual. O cliente projeta o bônus conforme
-    // cópias da mesma espécie entram nos slots de reciclagem.
-    const dust = calculateLabDust(rarity, 1);
-    const inWeeklyLeague = weeklyLeagueLockedIds.has(m.id);
-    const recyclable = !m.operationsLocked && !m.primordialBoundPlayerId && !m.isFavorite && !m.bazarListed && !inWeeklyLeague && (!m.arenaState || m.arenaState === "FREE");
-
-    return {
-      id: m.id,
-      season: m.season,
-      pokemonId: m.pokemonId,
-      name: getPokemonName(m.pokemonId),
-      nickname: m.nickname,
-      level: m.level,
-      isShiny: m.isShiny ?? false,
-      spriteUrl: m.isShiny ? getShinySprite(m.pokemonId) : getStaticSpriteUrl(m.pokemonId),
-      rarity,
-      dust,
-      recyclable,
-      inWeeklyLeague,
-      isFavorite: m.isFavorite ?? false,
-      bazarListed: m.bazarListed ?? false,
-      operationsLocked: m.operationsLocked ?? false,
-      analyzed: !!m.analyzedAt,
-      // O selo permanente continua visível mesmo quando a análise foi criada
-      // numa versão anterior da fórmula. A versão só controla se o snapshot
-      // detalhado pode ser reutilizado, não se o ranking salvo deve desaparecer.
-      ivRating: m.ivRating,
-      ivScore: m.ivScore,
-      performanceTag: m.performanceTag,
-      stats: {
-        force: m.statForce, agility: m.statAgility, charisma: m.statCharisma,
-        instinct: m.statInstinct, vitality: m.statVitality,
-      },
-      personality: m.personality as string,
-      eggOrigin: getHatchedEggLabel(m.hatchedFromEggType, m.hatchedFromEggOrigin),
-      eggType: m.hatchedFromEggType,
-      labStars: m.labStars,
-      battleWins: m.battleWins,
-      battleLosses: m.battleLosses,
-      happiness: m.happiness,
-    };
-  });
+  const mascotList = mascots.map((m) => toLabMascot(m, weeklyLeagueLockedIds.has(m.id)));
 
   return {
     ok: true as const,
@@ -329,7 +334,7 @@ export async function fuseMascotsInLabAction(input: { mode: "ORIGIN" | "STAR"; s
         cost,
         survivor: {
           pokemonId: f.pokemonId, name: getPokemonName(f.pokemonId),
-          spriteUrl: f.isShiny ? getShinySprite(f.pokemonId) : getStaticSpriteUrl(f.pokemonId),
+          spriteUrl: mascotThumb(f),
           level: f.level, eggType: f.hatchedFromEggType, eggOrigin: getHatchedEggLabel(f.hatchedFromEggType, f.hatchedFromEggOrigin),
           labStars: f.labStars, personality: f.personality as string, nickname: f.nickname,
           stats: { force: f.statForce, agility: f.statAgility, charisma: f.statCharisma, instinct: f.statInstinct, vitality: f.statVitality },
@@ -439,39 +444,7 @@ export async function tradeFoodInLabAction(kind: "SWEET" | "RARE_SWEET" | "HONEY
 
 // ── Recycle mascot ────────────────────────────────────────────────────────────
 export async function recycleMascotAction(mascotId: string) {
-  const me = await requirePlayer();
-  const lockReason = await getLabLockReason();
-  if (lockReason) return { ok: false as const, error: lockReason };
-
-  const mascot = await prisma.mascot.findUnique({
-    where: { id: mascotId, playerId: me.id },
-    select: { id: true, pokemonId: true, isFavorite: true, arenaState: true, bazarListed: true, operationsLocked: true, primordialBoundPlayerId: true },
-  });
-  if (!mascot) return { ok: false as const, error: "Mascote não encontrado." };
-  if (mascot.primordialBoundPlayerId) return { ok: false as const, error: "Este mascote está vinculado permanentemente à conta pela Pena Arco-Íris Primordial e não pode ser reciclado." };
-  if (mascot.operationsLocked) return { ok: false as const, error: "Este mascote está protegido. Desbloqueie-o na página de Mascotes." };
-  if (mascot.isFavorite) return { ok: false as const, error: "Nao e possivel reciclar mascotes favoritos." };
-  if (mascot.bazarListed) return { ok: false as const, error: "Retire o mascote do Bazar antes de reciclar." };
-  if (mascot.arenaState && mascot.arenaState !== "FREE") {
-    return { ok: false as const, error: "Mascote esta em batalha ou descansando." };
-  }
-  const weeklyLeagueLockedIds = await getWeeklyLeagueLockedMascotIds(prisma, me.id);
-  if (weeklyLeagueLockedIds.has(mascot.id)) {
-    return { ok: false as const, error: "Mascote esta escalado na Liga Semanal. Remova ou altere o time antes de reciclar." };
-  }
-
-  const dust = calculateLabDust(getMascotRarity(mascot.pokemonId), 1);
-
-  await prisma.$transaction([
-    prisma.mascot.delete({ where: { id: mascotId } }),
-    prisma.player.update({
-      where: { id: me.id },
-      data: { creationDust: { increment: dust } },
-    }),
-  ]);
-
-  void bumpRecap(me.id, { mascotsRecycled: 1 });
-  return { ok: true as const, dust };
+  return recycleMascotsAction([mascotId]);
 }
 
 // ── Batch recycle mascot ──────────────────────────────────────────────────────
@@ -530,16 +503,65 @@ export async function recycleMascotsAction(mascotIds: string[]) {
 
   const dust = breakdown.reduce((sum, item) => sum + item.dust, 0);
 
-  await prisma.$transaction([
-    prisma.mascot.deleteMany({ where: { id: { in: uniqueIds }, playerId: me.id } }),
-    prisma.player.update({
-      where: { id: me.id },
-      data: { creationDust: { increment: dust } },
-    }),
-  ]);
+  const discarded = await prisma.$transaction(async (tx) => {
+    await lockDiscards(tx, me.id);
+    await saveDiscarded(tx, me.id, uniqueIds, nextMidnightBR());
+    const { count } = await tx.mascot.deleteMany({
+      where: { id: { in: uniqueIds }, playerId: me.id, isFavorite: false, bazarListed: false, operationsLocked: false, arenaState: "FREE" },
+    });
+    // Clique duplo ou mascote que mudou de estado: desfaz tudo, sem gerar pó.
+    if (count !== uniqueIds.length) throw new Error("DISCARD_CHANGED");
+    await tx.player.update({ where: { id: me.id }, data: { creationDust: { increment: dust } } });
+    return true;
+  }, { timeout: 15_000 }).catch((e) => {
+    if (e instanceof Error && e.message === "DISCARD_CHANGED") return false;
+    throw e;
+  });
+  if (!discarded) return { ok: false as const, error: "Algum mascote mudou de estado. Atualize a página e tente de novo." };
 
   void bumpRecap(me.id, { mascotsRecycled: mascots.length });
   return { ok: true as const, dust, recycledIds: uniqueIds, breakdown };
+}
+
+// ── Desfazer descarte ─────────────────────────────────────────────────────────
+const DISCARDED_PAGE_SIZE = 9;
+
+const lockDiscards = (tx: Prisma.TransactionClient, playerId: string) =>
+  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"lab-discard:" + playerId}))`;
+
+export async function getDiscardedMascotsAction(requestedPage: number) {
+  const me = await requirePlayer();
+  const where = { playerId: me.id, expiresAt: { gt: new Date() } };
+  const total = await prisma.discardedMascot.count({ where });
+  const totalPages = Math.max(1, Math.ceil(total / DISCARDED_PAGE_SIZE));
+  const page = Math.min(Math.max(0, Math.trunc(Number(requestedPage)) || 0), totalPages - 1);
+  const ids = await prisma.discardedMascot.findMany({
+    where, select: { id: true }, orderBy: [{ discardedAt: "desc" }, { id: "asc" }], skip: page * DISCARDED_PAGE_SIZE, take: DISCARDED_PAGE_SIZE,
+  });
+  // Só a linha do mascote: o histórico dentro do snapshot é pesado e não aparece na lista.
+  const rows = ids.length
+    ? await prisma.$queryRaw<{ id: string; mascot: Parameters<typeof toLabMascot>[0] }[]>`
+        SELECT "id", ("snapshot"->'mascot') - 'analysisJson' AS mascot FROM "discarded_mascots" WHERE "id" IN (${Prisma.join(ids.map((row) => row.id))})`
+    : [];
+  const byId = new Map(rows.map((row) => [row.id, row.mascot]));
+  const mascots = ids.flatMap(({ id }) => { const m = byId.get(id); return m ? [toLabMascot(m, false)] : []; });
+  return { page, total, totalPages, mascots };
+}
+
+export async function undoDiscardAction(mascotId: string) {
+  const me = await requirePlayer();
+  if (typeof mascotId !== "string" || !mascotId) return { ok: false as const, error: "Mascote inválido." };
+  const result = await prisma.$transaction(async (tx) => {
+    await lockDiscards(tx, me.id);
+    const row = await tx.discardedMascot.findFirst({ where: { id: mascotId, playerId: me.id, expiresAt: { gt: new Date() } }, select: { id: true } });
+    if (!row) return { ok: false as const, error: "Este mascote não está mais disponível para desfazer." };
+    const debited = await tx.player.updateMany({ where: { id: me.id, creationDust: { gte: UNDO_DISCARD_COST } }, data: { creationDust: { decrement: UNDO_DISCARD_COST } } });
+    if (!debited.count) return { ok: false as const, error: `Pó insuficiente. Necessário: ${UNDO_DISCARD_COST} pó.` };
+    await restoreDiscarded(tx, row.id);
+    return { ok: true as const, mascot: toLabMascot(await tx.mascot.findUniqueOrThrow({ where: { id: row.id }, select: LAB_MASCOT_SELECT }), false) };
+  }, { timeout: 15_000 });
+  if (result.ok) void bumpRecap(me.id, { mascotsRecycled: -1 });
+  return result;
 }
 
 // ── Trade for ZikaCoins ───────────────────────────────────────────────────────
@@ -894,13 +916,13 @@ export async function getChaoticRerollStateAction() {
   const candidates = open ? await prisma.mascot.findMany({
     where: { playerId: me.id, ...(await playerSeasonFilter(me.id)), personality: "CHAOTIC", chaoticRerollUsedAt: null, arenaState: "FREE", bazarListed: false, hatchedAt: { lt: CHAOTIC_REROLL_BORN_BEFORE } },
     orderBy: [{ level: "desc" }, { nickname: "asc" }],
-    select: { id: true, pokemonId: true, nickname: true, level: true, statForce: true, statAgility: true, statCharisma: true, statInstinct: true, statVitality: true },
+    select: { id: true, pokemonId: true, isShiny: true, nickname: true, level: true, statForce: true, statAgility: true, statCharisma: true, statInstinct: true, statVitality: true },
   }) : [];
   return {
     open,
     closesAt: CHAOTIC_REROLL_CUTOFF.toISOString(),
     candidates: candidates.map((m) => ({
-      id: m.id, pokemonId: m.pokemonId, name: m.nickname ?? getPokemonName(m.pokemonId), level: m.level,
+      id: m.id, pokemonId: m.pokemonId, isShiny: m.isShiny, name: m.nickname ?? getPokemonName(m.pokemonId), level: m.level,
       total: m.statForce + m.statAgility + m.statCharisma + m.statInstinct + m.statVitality,
       statForce: m.statForce, statAgility: m.statAgility, statCharisma: m.statCharisma, statInstinct: m.statInstinct, statVitality: m.statVitality,
     })),

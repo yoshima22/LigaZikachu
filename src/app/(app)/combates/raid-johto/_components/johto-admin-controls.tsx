@@ -11,7 +11,7 @@ import { JohtoBattleResultView } from "./johto-battle-view";
 import { JohtoInvitationLetter } from "../../../_components/johto-invitation-letter";
 
 export type JohtoTestMascot = {
-  id: string; pokemonId: number; nickname: string | null; level: number;
+  id: string; pokemonId: number; isShiny: boolean; nickname: string | null; level: number;
   statForce: number; statAgility: number; statInstinct: number; statVitality: number; statCharisma: number;
 };
 

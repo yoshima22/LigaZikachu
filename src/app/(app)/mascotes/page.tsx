@@ -214,7 +214,7 @@ async function fetchMascotPageData(playerId: string) {
         mascotAId: true, type: true, interactionCount: true, relationshipScore: true, specialBondType: true,
         mascotB: {
           select: {
-            id: true, pokemonId: true, nickname: true,
+            id: true, pokemonId: true, isShiny: true, nickname: true,
             player: { select: { id: true, displayName: true } }
           }
         }
@@ -463,7 +463,7 @@ export default async function MascotesPage() {
       specialBondType: r.specialBondType,
       mascotB: {
         id: r.mascotB.id,
-        pokemonId: r.mascotB.pokemonId,
+        pokemonId: r.mascotB.pokemonId, isShiny: r.mascotB.isShiny,
         nickname: r.mascotB.nickname,
         ownerName: r.mascotB.player.displayName,
         ownerId: r.mascotB.player.id,

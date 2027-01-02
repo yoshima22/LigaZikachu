@@ -1,5 +1,6 @@
 "use client";
 
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -189,7 +190,7 @@ function CompatModal({ slot, onClose }: { slot: Slot; onClose: () => void }) {
               {mine.map((m) => (
                 <li key={m.id} className={`flex items-center gap-3 rounded-xl border p-2.5 ${m.unlocked ? "border-white/10 bg-white/[.02] opacity-60" : "border-emerald-400/40 bg-emerald-400/[.06]"}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img loading="lazy" decoding="async" src={getStaticSpriteUrl(m.pokemonId)} alt="" className="h-12 w-12 shrink-0 object-contain [image-rendering:pixelated]" />
+                  <img loading="lazy" decoding="async" src={mascotThumb(m)} alt="" className="h-12 w-12 shrink-0 object-contain [image-rendering:pixelated]" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold text-white">{m.nickname?.trim() || getPokemonName(m.pokemonId)}</p>
                     <p className="text-[10px] text-slate-400">{getPokemonName(m.pokemonId)} · Nv.{m.level}</p>

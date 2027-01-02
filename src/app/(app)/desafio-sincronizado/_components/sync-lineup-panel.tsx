@@ -1,11 +1,12 @@
 "use client";
 
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
 import { useSeasonFilter } from "@/components/season-filter";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Lock, Search, Unlock, X, CheckCircle2, Clock } from "lucide-react";
 import { COMBAT_ROLE_OPTIONS, selectableCombatRoleOptions, getCombatRoleLabel, normalizeCombatRole } from "@/lib/combat-roles";
-import { getStaticSpriteUrl, getPokemonName } from "@/lib/mascot-data";
+import { getPokemonName } from "@/lib/mascot-data";
 import { addLineupMascotAction, lockLineupAction, removeLineupMascotAction, adminClearLineupAction, setLineupCombatRoleAction } from "../lineup-actions";
 import { CombatRoleHelpButton } from "@/components/combat-role-help";
 
@@ -20,7 +21,7 @@ interface LineupEntry {
 interface PlayerMascot {
   id: string;
   season?: number;
-  pokemonId: number;
+  pokemonId: number; isShiny: boolean;
   nickname: string | null;
   level: number;
   statForce: number;
@@ -144,7 +145,7 @@ export function SyncLineupPanel({
                     <>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src={getStaticSpriteUrl(entry.mascot.pokemonId)}
+                        src={mascotThumb(entry.mascot)}
                         alt=""
                         className="h-10 w-10 object-contain"
                         style={{ imageRendering: "pixelated" }}
@@ -218,7 +219,7 @@ export function SyncLineupPanel({
                     className="w-full flex items-center gap-2 rounded-lg border border-border bg-slate-900/60 px-2.5 py-1.5 text-left hover:border-[#FFCB05]/40 hover:bg-[#FFCB05]/5 transition-colors disabled:opacity-50"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={getStaticSpriteUrl(m.pokemonId)} alt="" className="h-7 w-7 object-contain shrink-0" style={{ imageRendering: "pixelated" }} />
+                    <img src={mascotThumb(m)} alt="" className="h-7 w-7 object-contain shrink-0" style={{ imageRendering: "pixelated" }} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center justify-between gap-2">
                         <span className="truncate text-xs text-slate-200">{m.nickname ?? getPokemonName(m.pokemonId)}</span>
@@ -274,7 +275,7 @@ export function SyncLineupPanel({
                     <>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src={getStaticSpriteUrl(entry.mascot.pokemonId)}
+                        src={mascotThumb(entry.mascot)}
                         alt=""
                         className="h-10 w-10 object-contain"
                         style={{ imageRendering: "pixelated" }}

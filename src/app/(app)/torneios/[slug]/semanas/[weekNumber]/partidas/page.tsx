@@ -90,7 +90,7 @@ export default async function PartidasPage({ params }: Props) {
   const mascotMissionOptions = player && tournament.mascotMissionEnabled
     ? (await prisma.mascot.findMany({
         where: { playerId: player.id },
-        select: { id: true, pokemonId: true, nickname: true, level: true },
+        select: { id: true, pokemonId: true, isShiny: true, nickname: true, level: true },
         orderBy: [{ isFavorite: "desc" }, { level: "desc" }, { hatchedAt: "desc" }],
         take: 500,
       })).map(buildMascotMissionOption)

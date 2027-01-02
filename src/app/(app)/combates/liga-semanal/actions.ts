@@ -733,7 +733,7 @@ export async function listWeeklyPresetsAction() {
   // do estado da página (compartilhável entre Liga Semanal e Arena Z).
   const allIds = [...new Set(presets.flatMap((p) => (p.mascotIdsJson as string[]) ?? []))];
   const mascots = allIds.length
-    ? await prisma.mascot.findMany({ where: { id: { in: allIds }, playerId: player.id }, select: { id: true, pokemonId: true, nickname: true, level: true } })
+    ? await prisma.mascot.findMany({ where: { id: { in: allIds }, playerId: player.id }, select: { id: true, pokemonId: true, isShiny: true, nickname: true, level: true } })
     : [];
   const byId = new Map(mascots.map((m) => [m.id, m]));
 
@@ -750,7 +750,7 @@ export async function listWeeklyPresetsAction() {
           const m = byId.get(id);
           return {
             id,
-            pokemonId: m?.pokemonId ?? 0,
+            pokemonId: m?.pokemonId ?? 0, isShiny: m?.isShiny ?? false,
             name: m ? (m.nickname ?? getPokemonName(m.pokemonId)) : "removido",
             level: m?.level ?? 0,
             role: normalizeCombatRole(roles[id]),

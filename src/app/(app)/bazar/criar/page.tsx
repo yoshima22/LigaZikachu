@@ -1,5 +1,6 @@
 "use client";
 
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
 import { useSeasonFilter } from "@/components/season-filter";
 import { SeasonTag } from "@/components/season-tag";
 import { useState, useTransition } from "react";
@@ -8,7 +9,7 @@ import { toast } from "sonner";
 import { ArrowLeft, Coins, Crown, Handshake, Info, Search } from "lucide-react";
 import Link from "next/link";
 import { createListing, createAuctionListing } from "../actions";
-import { getSpriteUrl, getPokemonName, shortMascotCode } from "@/lib/mascot-data";
+import { getPokemonName, shortMascotCode } from "@/lib/mascot-data";
 import { CONSUMABLE_SHOP_ITEM_TYPES, getShopItemEmoji } from "@/lib/shop-config";
 import { Gavel } from "lucide-react";
 import type { BazarItemCategory, BazarListingType } from "@prisma/client";
@@ -29,7 +30,7 @@ interface InventoryItem {
 
 interface InventoryData {
   mascots: Array<{
-    id: string; season: number; pokemonId: number; nickname: string | null; level: number;
+    id: string; season: number; pokemonId: number; isShiny: boolean; nickname: string | null; level: number;
     personality: string; isEquipped: boolean; bazarListed: boolean;
     arenaState: string;
     statForce: number; statAgility: number; statCharisma: number;
@@ -344,7 +345,7 @@ function CreateListingForm() {
                              }`}>
                              <div className="flex items-center gap-3">
                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                               <img loading="lazy" decoding="async" src={getSpriteUrl(m.pokemonId)} alt="" width={40} height={40} className="object-contain shrink-0" style={{ imageRendering: "pixelated" }} />
+                               <img loading="lazy" decoding="async" src={mascotThumb(m)} alt="" width={40} height={40} className="object-contain shrink-0" style={{ imageRendering: "pixelated" }} />
                                <div className="min-w-0">
                                  <p className="text-sm font-semibold text-white truncate">
                                    {m.nickname ?? getPokemonName(m.pokemonId)}

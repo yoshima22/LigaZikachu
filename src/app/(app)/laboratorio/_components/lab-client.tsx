@@ -3,11 +3,12 @@
 import { useSeasonFilter } from "@/components/season-filter";
 import { FRESH_WATER_IMAGE } from "@/lib/item-image-assets";
 import { useState, useTransition, useMemo, useEffect } from "react";
-import { Search, Loader2, FlaskConical, ShoppingBag, X, ChevronDown, ChevronUp, Plus, Microscope } from "lucide-react";
+import { Search, Loader2, FlaskConical, ShoppingBag, X, ChevronDown, ChevronUp, Plus, Microscope, Undo2 } from "lucide-react";
 import { recycleMascotsAction, tradeDustForCoinsAction, tradeDustForEggAction, tradeDustForMonthlyItemAction, tradeFoodInLabAction, buyLabMutationAction } from "../actions";
 import type { MascotRarity } from "../rarity";
-import { calculateLabDust, getLabDustBase, getLabDustMultiplier } from "../dust";
+import { calculateLabDust, getLabDustBase, getLabDustMultiplier, UNDO_DISCARD_COST } from "../dust";
 import { MascotAnalyzer, RatingBadge } from "./mascot-analyzer";
+import { DiscardedPanel } from "./discarded-panel";
 import { RarityMachine } from "./rarity-machine";
 import { ChaoticRerollPanel } from "./chaotic-reroll-panel";
 import { CodeChip, EggChip, StatStrip, TagChip, type MascotStats } from "./mascot-chips";
@@ -23,6 +24,7 @@ type LabMascot = {
   level: number;
   isShiny: boolean;
   spriteUrl: string;
+  warnings: string[];
   rarity: MascotRarity;
   dust: number;
   recyclable: boolean;
@@ -131,7 +133,7 @@ function calcSlotDust(slots: LabMascot[]): { total: number; breakdown: { mascot:
 
 // ── Main component ────────────────────────────────────────────────────────────
 export function LabClient({ initialDust, initialMascots, initialWeeklyUsage, initialMonthlyUsage, weeklyEvolutionStone, limits, costs, monthlyCosts, initialFoodTrades, initialCoinBalance, analysisCost, canUseRarityMachine, keepStatsCost, keepStatsEnabled }: Props) {
-  const [tab, setTab] = useState<"recycle" | "shop" | "analyze" | "caotico" | "machine">("recycle");
+  const [tab, setTab] = useState<"recycle" | "discarded" | "shop" | "analyze" | "caotico" | "machine">("recycle");
   const [machineIds, setMachineIds] = useState<string[]>([]);
   const rerollOpen = Date.now() < new Date("2026-08-27T00:00:00-03:00").getTime();
   const [dust, setDust] = useState(initialDust);
@@ -148,8 +150,10 @@ export function LabClient({ initialDust, initialMascots, initialWeeklyUsage, ini
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const [slots, setSlots] = useState<(LabMascot | null)[]>(Array(MAX_SLOTS).fill(null));
   const [confirming, setConfirming] = useState(false);
+  const [rareWarning, setRareWarning] = useState(false);
 
   const filledSlots = slots.filter((s): s is LabMascot => s !== null);
+  const rareSlots = filledSlots.filter((m) => m.warnings.length > 0);
   const { total: previewTotal, breakdown } = useMemo(() => calcSlotDust(filledSlots), [filledSlots]);
 
   const [seasonMascots, seasonSelect] = useSeasonFilter(mascots, { onChange: () => setPage(0), className: "rounded-xl border border-border bg-slate-900 px-3 py-2 text-sm text-slate-300 outline-none focus:border-[#FFCB05]" });
@@ -287,6 +291,7 @@ export function LabClient({ initialDust, initialMascots, initialWeeklyUsage, ini
             <p>⭐ <strong className="text-[#FFCB05]">Especial</strong> — 3 Pó de Criação por mascote</p>
           </div>
           <p>Mascotes favoritos ou em batalha/expedição não podem ser reciclados.</p>
+          <p>Descartou sem querer? Até a meia-noite, a aba <strong className="text-slate-200">Desfazer</strong> traz o mascote de volta por {UNDO_DISCARD_COST} Pó de Criação.</p>
         </GuideSection>
 
         <GuideSection icon="✨" title="Combo de duplicatas (multiplicador)">
@@ -334,14 +339,15 @@ export function LabClient({ initialDust, initialMascots, initialWeeklyUsage, ini
       )}
 
       {/* Tabs — preenchem a largura, alinhados com o conteúdo acima, sem scroll */}
-      <div className="mb-6 flex gap-1.5">
-        {(["recycle", "shop", "analyze", "machine", ...(rerollOpen ? ["caotico"] as const : [])] as const).map((t) => (
+      <div className="mb-6 flex flex-wrap gap-1.5">
+        {(["recycle", "discarded", "shop", "analyze", "machine", ...(rerollOpen ? ["caotico"] as const : [])] as const).map((t) => (
           <button key={t} onClick={() => setTab(t)}
             className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${
               tab === t ? "bg-[#FFCB05] text-[#1A1A2E]" : t === "caotico" ? "border border-purple-400/50 text-purple-200 hover:text-white" : "border border-border text-slate-400 hover:text-white"
             }`}
           >
             {t === "recycle" ? <><FlaskConical size={13} /> Reciclar</>
+              : t === "discarded" ? <><Undo2 size={13} /> Desfazer</>
               : t === "shop" ? <><ShoppingBag size={13} /> Loja de Pó</>
               : t === "analyze" ? <><Microscope size={13} /> Análise</>
               : t === "machine" ? <>🧬 <span className="hidden sm:inline">Máquina </span>Raridade</>
@@ -351,6 +357,18 @@ export function LabClient({ initialDust, initialMascots, initialWeeklyUsage, ini
       </div>
 
       {tab === "caotico" && <ChaoticRerollPanel />}
+
+      {tab === "discarded" && (
+        <DiscardedPanel
+          dust={dust}
+          onError={(message) => showFeedback(false, message)}
+          onRestored={(mascot) => {
+            setDust((d) => d - UNDO_DISCARD_COST);
+            setMascots((prev) => [...prev, mascot]);
+            showFeedback(true, `${mascot.nickname || mascot.name} voltou para a sua coleção!`);
+          }}
+        />
+      )}
 
       {tab === "machine" && (
         <RarityMachine
@@ -483,7 +501,7 @@ export function LabClient({ initialDust, initialMascots, initialWeeklyUsage, ini
                   Limpar slots
                 </button>
                 <button
-                  onClick={() => setConfirming(true)}
+                  onClick={() => { setRareWarning(false); setConfirming(true); }}
                   disabled={isPending}
                   className="flex-1 rounded-xl bg-[#FFCB05] py-2 text-xs font-bold text-[#1A1A2E] hover:bg-[#FFD700] transition-colors disabled:opacity-40"
                 >
@@ -681,11 +699,42 @@ export function LabClient({ initialDust, initialMascots, initialWeeklyUsage, ini
       )}
 
       {/* ── Confirm modal ── */}
-      {confirming && (
+      {confirming && rareWarning && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 px-4" role="alertdialog" aria-modal="true" aria-labelledby="rare-discard-title">
+          <div className="w-full max-w-sm rounded-2xl border border-red-500/60 bg-slate-900 p-6 shadow-2xl">
+            <h2 id="rare-discard-title" className="mb-1 text-lg font-bold text-red-300">⚠️ Tem certeza mesmo?</h2>
+            <p className="mb-4 text-xs text-slate-300">
+              {rareSlots.length === 1 ? "Este mascote é raro e está" : "Estes mascotes são raros e estão"} prestes a ser descartado{rareSlots.length === 1 ? "" : "s"}:
+            </p>
+            <div className="mb-4 max-h-56 space-y-1.5 overflow-y-auto">
+              {rareSlots.map((m) => (
+                <div key={m.id} className="flex items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2">
+                  <img src={m.spriteUrl} alt="" className="h-11 w-11 shrink-0 object-contain" />
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold text-white">{m.nickname || m.name} · Lv.{m.level}</p>
+                    <p className="text-[11px] font-bold text-[#FFCB05]">{m.warnings.join(" · ")}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="flex gap-3">
+              <button autoFocus onClick={() => { setRareWarning(false); setConfirming(false); }} disabled={isPending}
+                className="flex-1 rounded-xl border border-border py-2.5 text-sm font-semibold text-slate-200 hover:text-white disabled:opacity-40">
+                Cancelar
+              </button>
+              <button onClick={handleConfirmRecycle} disabled={isPending}
+                className="flex-1 rounded-xl bg-red-600 py-2.5 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50">
+                {isPending ? <Loader2 size={15} className="mx-auto animate-spin" /> : "Descartar mesmo assim"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {confirming && !rareWarning && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4">
           <div className="w-full max-w-sm rounded-2xl border border-border bg-slate-900 p-6 shadow-2xl">
             <h2 className="mb-1 text-lg font-bold text-white">Confirmar Reciclagem?</h2>
-            <p className="mb-4 text-xs text-slate-400">Essa ação é irreversível. Os mascotes abaixo serão permanentemente removidos.</p>
+            <p className="mb-4 text-xs text-slate-400">Os mascotes abaixo serão descartados. Até a meia-noite dá para trazê-los de volta na aba Desfazer, por {UNDO_DISCARD_COST} Pó cada; depois somem para sempre.</p>
 
             <div className="mb-4 max-h-48 overflow-y-auto space-y-1.5">
               {breakdown.map((b, i) => (
@@ -713,7 +762,7 @@ export function LabClient({ initialDust, initialMascots, initialWeeklyUsage, ini
                 className="flex-1 rounded-xl border border-border py-2.5 text-sm font-semibold text-slate-400 hover:text-white disabled:opacity-40">
                 Cancelar
               </button>
-              <button onClick={handleConfirmRecycle} disabled={isPending}
+              <button onClick={() => (rareSlots.length ? setRareWarning(true) : handleConfirmRecycle())} disabled={isPending}
                 className="flex-1 rounded-xl bg-red-600 py-2.5 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50">
                 {isPending ? <Loader2 size={15} className="mx-auto animate-spin" /> : "Reciclar tudo"}
               </button>

@@ -1,3 +1,6 @@
+/** Pó cobrado para desfazer um descarte até a meia-noite. Maior que o máximo que um mascote rende (9). */
+export const UNDO_DISCARD_COST = 15;
+
 export type LabDustRarity = "COMMON" | "RARE" | "SPECIAL";
 
 export function getLabDustBase(rarity: LabDustRarity): number {

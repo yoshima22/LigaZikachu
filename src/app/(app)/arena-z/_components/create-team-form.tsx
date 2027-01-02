@@ -1,5 +1,6 @@
 "use client";
 
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
 import { useSeasonFilter } from "@/components/season-filter";
 import { useState, useTransition, useEffect, useCallback, useMemo } from "react";
 import { LabStarsBadge } from "@/components/mascot/lab-stars-badge";
@@ -7,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Search, X, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { COMBAT_ROLE_OPTIONS, selectableCombatRoleOptions, getCombatRoleLabel, recommendCombatRole, defaultCombatRoleFor, normalizeCombatRole, type CombatRole } from "@/lib/combat-roles";
-import { getSpriteUrl, getPokemonName, mascotPrimaryType, mascotTypes, TYPE_ADVANTAGE } from "@/lib/mascot-data";
+import { getPokemonName, mascotPrimaryType, mascotTypes, TYPE_ADVANTAGE } from "@/lib/mascot-data";
 import { addMascotToArenaTeamAction, createArenaTeamAction } from "../actions";
 import { listWeeklyPresetsAction, saveWeeklyPresetAction, deleteWeeklyPresetAction } from "@/app/(app)/combates/liga-semanal/actions";
 import { CombatRoleHelpButton } from "@/components/combat-role-help";
@@ -19,7 +20,7 @@ import { TeamCombatAnalysisButton } from "@/components/team-combat-analysis";
 export interface ValidMascot {
   id: string;
   season?: number;
-  pokemonId: number;
+  pokemonId: number; isShiny: boolean;
   hatchedFromEggType?: string | null;
   labStars?: number;
   primaryTypeOverride?: string | null;
@@ -225,11 +226,11 @@ function MascotPick({
         <div className={`flex justify-center ${compact ? "pb-0" : "pb-1"}`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={getSpriteUrl(m.pokemonId, true)}
+            src={mascotThumb(m, true)}
             alt=""
             className={`object-contain ${compact ? "h-10 w-10" : "h-14 w-14"} ${blocked ? "grayscale" : ""}`}
             style={{ imageRendering: "pixelated" }}
-            onError={e => { (e.target as HTMLImageElement).src = getSpriteUrl(m.pokemonId); }}
+            onError={e => { (e.target as HTMLImageElement).src = mascotThumb(m); }}
           />
         </div>
         <div className="text-center leading-tight">
@@ -309,11 +310,11 @@ function SelectedBar({
             <div key={m.id} className={`flex items-center gap-2 rounded-lg border bg-slate-950/60 p-2 ${overLevel ? "border-red-500/50" : "border-slate-700/60"}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img loading="lazy" decoding="async"
-                src={getSpriteUrl(m.pokemonId, true)}
+                src={mascotThumb(m, true)}
                 alt={displayName(m)}
                 className="h-10 w-10 shrink-0 rounded-lg bg-slate-800/60 object-contain"
                 style={{ imageRendering: "pixelated" }}
-                onError={e => { (e.target as HTMLImageElement).src = getSpriteUrl(m.pokemonId); }}
+                onError={e => { (e.target as HTMLImageElement).src = mascotThumb(m); }}
               />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
@@ -372,7 +373,7 @@ export function CreateTeamForm({ mascots, abilitiesLive = false, admin = false }
   const [levelError, setLevelError] = useState<string | null>(null);
 
   // ── Presets (compartilhados com a Liga Semanal, carregados sob demanda) ──
-  type ArenaPreset = { id: string; name: string; mascotIds: string[]; roles: Record<string, string>; members: Array<{ id: string; pokemonId: number; name: string; level: number; role: string; missing: boolean }> };
+  type ArenaPreset = { id: string; name: string; mascotIds: string[]; roles: Record<string, string>; members: Array<{ id: string; pokemonId: number; isShiny: boolean; name: string; level: number; role: string; missing: boolean }> };
   const [presetsOpen, setPresetsOpen] = useState(false);
   const [presetList, setPresetList] = useState<ArenaPreset[]>([]);
   const [presetLoaded, setPresetLoaded] = useState(false);
@@ -556,7 +557,7 @@ export function CreateTeamForm({ mascots, abilitiesLive = false, admin = false }
                   {p.members.map((mem) => (
                     <div key={mem.id} className={`rounded-lg border p-1.5 text-center ${mem.missing ? "border-red-500/40 bg-red-500/5" : "border-[#FFCB05]/20 bg-[#FFCB05]/5"}`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img loading="lazy" decoding="async" src={getSpriteUrl(mem.pokemonId, true)} alt="" className="mx-auto h-9 w-9 object-contain" style={{ imageRendering: "pixelated" }} onError={(e) => { (e.target as HTMLImageElement).src = getSpriteUrl(mem.pokemonId); }} />
+                      <img loading="lazy" decoding="async" src={mascotThumb(mem, true)} alt="" className="mx-auto h-9 w-9 object-contain" style={{ imageRendering: "pixelated" }} onError={(e) => { (e.target as HTMLImageElement).src = mascotThumb(mem); }} />
                       <p className="truncate text-[10px] font-semibold text-slate-200">{mem.name}</p>
                       <p className="text-[9px] text-slate-500">Nv.{mem.level}</p>
                       <p className="truncate text-[9px] font-semibold text-yellow-300">{getCombatRoleLabel(mem.role)}</p>
@@ -586,6 +587,7 @@ export function CreateTeamForm({ mascots, abilitiesLive = false, admin = false }
                 id: m.id,
                 name: displayName(m),
                 pokemonId: m.pokemonId,
+                isShiny: m.isShiny,
                 ability: resolveAbilitySlug({ pokemonId: m.pokemonId, choice: abilityPicks[m.id] ?? m.abilityChoice, hiddenUnlocked: Boolean(m.hiddenAbilityUnlocked), mode: "REAL" }),
                 options: availableAbilities(m.pokemonId, Boolean(m.hiddenAbilityUnlocked), "REAL"),
                 preferred: resolveAbilitySlug({ pokemonId: m.pokemonId, choice: m.abilityChoice, hiddenUnlocked: Boolean(m.hiddenAbilityUnlocked), mode: "REAL" }),
@@ -929,11 +931,11 @@ export function AddMascotToTeamForm({ teamId, mascots, slotsUsed }: { teamId: st
                     )}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img loading="lazy" decoding="async"
-                      src={getSpriteUrl(m.pokemonId, true)}
+                      src={mascotThumb(m, true)}
                       alt=""
                       className="h-9 w-9 object-contain shrink-0"
                       style={{ imageRendering: "pixelated" }}
-                      onError={e => { (e.target as HTMLImageElement).src = getSpriteUrl(m.pokemonId); }}
+                      onError={e => { (e.target as HTMLImageElement).src = mascotThumb(m); }}
                     />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[10px] font-semibold text-slate-200">{displayName(m)} <LabStarsBadge origin={m.hatchedFromEggType} stars={m.labStars} /></p>
@@ -977,7 +979,7 @@ export function AddMascotToTeamForm({ teamId, mascots, slotsUsed }: { teamId: st
                     <div key={m.id} className={`flex items-center justify-between rounded-lg border px-2 py-1.5 ${bs.cls}`}>
                       <div className="flex items-center gap-1.5">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img loading="lazy" decoding="async" src={getSpriteUrl(m.pokemonId, true)} alt="" className="h-6 w-6 object-contain grayscale" style={{ imageRendering: "pixelated" }} onError={e => { (e.target as HTMLImageElement).src = getSpriteUrl(m.pokemonId); }} />
+                        <img loading="lazy" decoding="async" src={mascotThumb(m, true)} alt="" className="h-6 w-6 object-contain grayscale" style={{ imageRendering: "pixelated" }} onError={e => { (e.target as HTMLImageElement).src = mascotThumb(m); }} />
                         <span className="text-[10px] font-medium">{displayName(m)} Nv.{m.level}</span>
                       </div>
                       <div className="text-right text-[9px] font-mono">
@@ -993,7 +995,7 @@ export function AddMascotToTeamForm({ teamId, mascots, slotsUsed }: { teamId: st
           {selected && (
             <div className="flex items-center gap-2 rounded-lg border border-[#FFCB05]/20 bg-[#FFCB05]/5 px-3 py-2">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img loading="lazy" decoding="async" src={getSpriteUrl(selected.pokemonId, true)} alt="" className="h-8 w-8 object-contain" style={{ imageRendering: "pixelated" }} onError={e => { (e.target as HTMLImageElement).src = getSpriteUrl(selected.pokemonId); }} />
+              <img loading="lazy" decoding="async" src={mascotThumb(selected, true)} alt="" className="h-8 w-8 object-contain" style={{ imageRendering: "pixelated" }} onError={e => { (e.target as HTMLImageElement).src = mascotThumb(selected); }} />
               <div className="flex-1 min-w-0">
                 <p className="text-[11px] font-semibold text-[#FFCB05] truncate">{displayName(selected)}</p>
                 <p className="text-[9px] text-slate-400">Nv.{selected.level} · For {selected.statForce} Vel {selected.statAgility} Vit {selected.statVitality}</p>

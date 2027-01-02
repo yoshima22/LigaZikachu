@@ -1,10 +1,11 @@
 "use client";
 
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
 import { useSeasonFilter } from "@/components/season-filter";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { getPokemonTypes, getStaticSpriteUrl } from "@/lib/mascot-data";
+import { getPokemonTypes } from "@/lib/mascot-data";
 import { getCombatRoleLabel } from "@/lib/combat-roles";
 import {
   adminReviveTowerMascotAction,
@@ -719,7 +720,7 @@ export function TowerLobby() {
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={getStaticSpriteUrl(mascot.pokemonId)}
+                      src={mascotThumb(mascot)}
                       alt=""
                       className="h-14 w-14 object-contain [image-rendering:pixelated]"
                     />
@@ -1023,7 +1024,7 @@ export function TowerLobby() {
                             >
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img
-                                src={getStaticSpriteUrl(mascot.pokemonId)}
+                                src={mascotThumb(mascot)}
                                 alt=""
                                 className="h-6 w-6 object-contain [image-rendering:pixelated]"
                               />
@@ -1248,7 +1249,7 @@ export function TowerLobby() {
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src={getStaticSpriteUrl(m.pokemonId)}
+                        src={mascotThumb(m)}
                         alt=""
                         className="h-11 w-11 shrink-0 object-contain [image-rendering:pixelated]"
                       />
@@ -1282,7 +1283,7 @@ export function TowerLobby() {
                 })}
               </div>
             )}
-            {picks.length > 0 && <div className="mt-4 grid gap-2 sm:grid-cols-2" aria-label="Ordem da formação">{picks.map((id, index) => { const mascot = data.mascots.find((entry) => entry.id === id); if (!mascot) return null; return <div key={id} className={`min-w-0 rounded-xl border p-2 ${index < 2 ? "border-cyan-300/35 bg-cyan-300/5" : "border-violet-300/35 bg-violet-300/5"}`}><div className="flex items-center gap-2"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-800 text-xs font-black text-white">{index + 1}</span><img src={getStaticSpriteUrl(mascot.pokemonId)} alt="" className="h-9 w-9 shrink-0 object-contain [image-rendering:pixelated]"/><div className="min-w-0 flex-1"><b className="block truncate text-xs text-white">{mascot.name}</b><small className="text-[10px] text-slate-400">{index < 2 ? "Ativo" : "Reserva"}</small></div><button type="button" aria-label={`Mover ${mascot.name} para cima`} disabled={index === 0} onClick={() => setPicks((current) => { const next = [...current]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return next; })} className="rounded border border-slate-600 px-2 py-1 text-xs text-white disabled:opacity-30">↑</button><button type="button" aria-label={`Remover ${mascot.name}`} onClick={() => toggle(id)} className="rounded border border-red-400/30 px-2 py-1 text-xs text-red-200">×</button></div>{selectedRole && <label className="mt-2 block text-[10px] text-slate-400">Postura<select value={stances[id] ?? selectedRole.stances[0]} onChange={(event) => setStances((current) => ({ ...current, [id]: event.target.value }))} className="mt-1 w-full rounded-lg border border-cyan-300/25 bg-slate-950 p-1.5 text-xs text-cyan-100">{selectedRole.stances.map((stance) => <option key={stance} value={stance}>{getCombatRoleLabel(stance)}</option>)}</select></label>}</div>; })}</div>}
+            {picks.length > 0 && <div className="mt-4 grid gap-2 sm:grid-cols-2" aria-label="Ordem da formação">{picks.map((id, index) => { const mascot = data.mascots.find((entry) => entry.id === id); if (!mascot) return null; return <div key={id} className={`min-w-0 rounded-xl border p-2 ${index < 2 ? "border-cyan-300/35 bg-cyan-300/5" : "border-violet-300/35 bg-violet-300/5"}`}><div className="flex items-center gap-2"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-800 text-xs font-black text-white">{index + 1}</span><img src={mascotThumb(mascot)} alt="" className="h-9 w-9 shrink-0 object-contain [image-rendering:pixelated]"/><div className="min-w-0 flex-1"><b className="block truncate text-xs text-white">{mascot.name}</b><small className="text-[10px] text-slate-400">{index < 2 ? "Ativo" : "Reserva"}</small></div><button type="button" aria-label={`Mover ${mascot.name} para cima`} disabled={index === 0} onClick={() => setPicks((current) => { const next = [...current]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return next; })} className="rounded border border-slate-600 px-2 py-1 text-xs text-white disabled:opacity-30">↑</button><button type="button" aria-label={`Remover ${mascot.name}`} onClick={() => toggle(id)} className="rounded border border-red-400/30 px-2 py-1 text-xs text-red-200">×</button></div>{selectedRole && <label className="mt-2 block text-[10px] text-slate-400">Postura<select value={stances[id] ?? selectedRole.stances[0]} onChange={(event) => setStances((current) => ({ ...current, [id]: event.target.value }))} className="mt-1 w-full rounded-lg border border-cyan-300/25 bg-slate-950 p-1.5 text-xs text-cyan-100">{selectedRole.stances.map((stance) => <option key={stance} value={stance}>{getCombatRoleLabel(stance)}</option>)}</select></label>}</div>; })}</div>}
             {filteredMascots.length > 16 && (
               <div className="mt-3 flex items-center justify-center gap-3">
                 <button

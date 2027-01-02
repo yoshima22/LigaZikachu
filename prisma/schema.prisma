@@ -350,6 +350,7 @@ model Player {
   syncEventScores             SyncEventScore[]               @relation("SyncEventScorePlayer")
   creationDust                Int                            @default(0)
   labWeeklyUsage              LabWeeklyUsage[]
+  discardedMascots            DiscardedMascot[]
   labMonthlyUsage             LabMonthlyUsage[]
   traceRoomsAsHider           TraceRoom[]                    @relation("TraceRoomHider")
   traceRoomsAsHunter          TraceRoom[]                    @relation("TraceRoomHunter")
@@ -623,6 +624,20 @@ model MascotInteractionJob {
   @@index([status, createdAt])
   @@index([playerId, createdAt])
   @@map("mascot_interaction_jobs")
+}
+
+// Lixeira do Laboratório: mascotes reciclados, restauráveis até a meia-noite (BRT). Ver lib/lab-discard.ts.
+model DiscardedMascot {
+  id          String   @id // id original do mascote
+  playerId    String
+  snapshot    Json // linha do mascote + tabelas dependentes
+  discardedAt DateTime @default(now())
+  expiresAt   DateTime
+  player      Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@index([playerId, expiresAt])
+  @@index([expiresAt])
+  @@map("discarded_mascots")
 }
 
 model LabWeeklyUsage {

@@ -43,7 +43,7 @@ interface MascotData {
   eventBonusValue?: number | null;
   activeBuffs: { type: string; expiresAt: Date }[];
   arenaState: string; injuredAt: Date | null; restingUntil: Date | null;
-  relations?: Array<{ type: string; interactionCount: number; relationshipScore: number; specialBondType: string | null; mascotB: { id: string; pokemonId: number; nickname: string | null; ownerName: string; ownerId: string } }>;
+  relations?: Array<{ type: string; interactionCount: number; relationshipScore: number; specialBondType: string | null; mascotB: { id: string; pokemonId: number; isShiny: boolean; nickname: string | null; ownerName: string; ownerId: string } }>;
   hatchedAt: Date; lastInteractedAt: Date | null; lastPlayedAt?: Date | null; lastPettedAt?: Date | null; lastFedAt: Date | null;
   expeditions: { id: string; startedAt?: Date; finishAt: Date; status: string; mode?: string }[];
   refugeRoutine?: { locationType: string } | null;

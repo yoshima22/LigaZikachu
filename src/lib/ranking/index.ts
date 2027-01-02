@@ -21,6 +21,7 @@ export interface PlayerRankingEntry {
   position: number;
   equippedMascot?: {
     pokemonId: number;
+    isShiny: boolean;
     nickname: string | null;
     level: number;
     mood: string;
@@ -645,6 +646,7 @@ async function computeRankingFromMatches({
         select: {
           playerId: true,
           pokemonId: true,
+          isShiny: true,
           nickname: true,
           level: true,
           mood: true

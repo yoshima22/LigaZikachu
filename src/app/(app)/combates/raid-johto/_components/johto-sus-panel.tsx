@@ -1,12 +1,13 @@
 "use client";
 
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
 import { useEffect, useState, useTransition } from "react"; 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { getPokemonName, getStaticSpriteUrl } from "@/lib/mascot-data";
+import { getPokemonName } from "@/lib/mascot-data";
 import { healAllJohtoMascotsSusAction, healJohtoMascotSusAction, useJohtoRaidShieldAction } from "../actions";
 
-type Mascot = { id: string; pokemonId: number; nickname: string | null; level: number; playerName?: string };
+type Mascot = { id: string; pokemonId: number; isShiny: boolean; nickname: string | null; level: number; playerName?: string };
 type Page = { items: Mascot[]; page: number; totalPages: number; total: number };
 
 function Pager({ page, param }: { page: Page; param: string }) {
@@ -68,7 +69,7 @@ export function JohtoSusPanel({ mine, allies, shieldAvailable }: { mine: Page; a
       </div>
       <div className="space-y-2">
         {mineItems.map((mascot) => <div key={mascot.id} className="flex items-center gap-3 rounded-xl border border-orange-500/20 bg-orange-500/10 p-2.5">
-          <img src={getStaticSpriteUrl(mascot.pokemonId)} alt="" className="h-9 w-9 object-contain" style={{ imageRendering: "pixelated" }} />
+          <img src={mascotThumb(mascot)} alt="" className="h-9 w-9 object-contain" style={{ imageRendering: "pixelated" }} />
           <p className="min-w-0 flex-1 truncate text-sm font-bold text-orange-100">{mascot.nickname ?? getPokemonName(mascot.pokemonId)} <span className="text-[10px] font-normal text-orange-200/70">Nv.{mascot.level}</span></p>
           <button type="button" disabled={pending} onClick={() => run(healJohtoMascotSusAction, mascot.id)} className="rounded-lg bg-[#FFCB05] px-3 py-1.5 text-[10px] font-black text-slate-950 hover:brightness-110 disabled:cursor-wait disabled:opacity-60">Atendimento SUS · 10 ZC</button>
         </div>)}
@@ -82,7 +83,7 @@ export function JohtoSusPanel({ mine, allies, shieldAvailable }: { mine: Page; a
       <p className={`mt-2 text-xs font-bold ${shieldAvailable ? "text-emerald-300" : "text-amber-300"}`}>{shieldAvailable ? "Escudo pronto para resgatar um aliado." : "Escudo gasto: ataque novamente na raid para recarregar."}</p>
       <div className="mt-3 space-y-2">
         {allyItems.length ? allyItems.map((mascot) => <div key={mascot.id} className="flex items-center gap-3 rounded-xl border border-cyan-500/15 bg-cyan-500/5 p-2">
-          <img src={getStaticSpriteUrl(mascot.pokemonId)} alt="" className="h-8 w-8 object-contain" style={{ imageRendering: "pixelated" }} />
+          <img src={mascotThumb(mascot)} alt="" className="h-8 w-8 object-contain" style={{ imageRendering: "pixelated" }} />
           <p className="min-w-0 flex-1 truncate text-xs font-bold text-cyan-100">{mascot.nickname ?? getPokemonName(mascot.pokemonId)} · {mascot.playerName}</p>
           <button type="button" disabled={pending || !shieldAvailable} onClick={() => run(useJohtoRaidShieldAction, mascot.id)} className="rounded-lg bg-cyan-300 px-3 py-1.5 text-[10px] font-black text-slate-950 disabled:cursor-not-allowed disabled:opacity-40">Reviver aliado</button>
         </div>) : <p className="text-xs text-slate-500">Nenhum aliado ferido no momento.</p>}

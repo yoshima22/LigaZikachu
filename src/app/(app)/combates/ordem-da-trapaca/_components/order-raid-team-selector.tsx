@@ -1,5 +1,6 @@
 "use client";
 
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
 import { useSeasonFilter } from "@/components/season-filter";
 import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -14,7 +15,7 @@ import { TeamCombatAnalysisButton } from "@/components/team-combat-analysis";
 type RaidMascot = {
   id: string;
   season?: number;
-  pokemonId: number;
+  pokemonId: number; isShiny: boolean;
   nickname: string | null;
   level: number;
   statForce: number;
@@ -267,7 +268,7 @@ export function OrderRaidTeamSelector({ mascots, cooldownText, recentAttempts = 
           <div className="grid gap-2 sm:grid-cols-2">
             {selectedMascots.map((mascot) => (
               <div key={mascot.id} className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-950/70 p-2">
-                <img src={getSpriteUrl(mascot.pokemonId, true)} alt="" className="h-10 w-10 object-contain" style={{ imageRendering: "pixelated" }} />
+                <img src={mascotThumb(mascot, true)} alt="" className="h-10 w-10 object-contain" style={{ imageRendering: "pixelated" }} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-bold text-slate-100">{nameOf(mascot)}</p>
                   <p className="text-[10px] text-slate-500">Nv.{mascot.level} · Σ{total(mascot)}</p>
@@ -311,7 +312,7 @@ export function OrderRaidTeamSelector({ mascots, cooldownText, recentAttempts = 
             return (
               <button key={mascot.id} type="button" onClick={() => toggle(mascot)} className={`rounded-xl border p-2 text-left transition ${picked ? "border-[#FFCB05]/60 bg-[#FFCB05]/10" : "border-slate-800 bg-slate-950/60 hover:border-red-400/40"}`}>
                 <div className="flex items-center gap-2">
-                  <img src={getSpriteUrl(mascot.pokemonId, true)} alt="" className="h-11 w-11 object-contain" style={{ imageRendering: "pixelated" }} />
+                  <img src={mascotThumb(mascot, true)} alt="" className="h-11 w-11 object-contain" style={{ imageRendering: "pixelated" }} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-bold text-slate-100">{nameOf(mascot)}</p>
                     <p className="text-[10px] text-slate-500">Nv.{mascot.level} · For {mascot.statForce} · Agi {mascot.statAgility} · Ins {mascot.statInstinct} · Vit {mascot.statVitality} · Car {mascot.statCharisma}</p>

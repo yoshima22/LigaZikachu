@@ -1,5 +1,6 @@
 "use client";
 
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
 import { SeasonTag } from "@/components/season-tag";
 import { useState, useTransition, useEffect, useCallback, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
@@ -1336,6 +1337,7 @@ interface InventoryData {
   mascots: Array<{
     id: string;
     pokemonId: number;
+    isShiny: boolean;
     nickname: string | null;
     level: number;
     bazarListed: boolean;
@@ -1514,7 +1516,7 @@ function OfferItemsPicker({ onItemsChange, resetSignal = 0 }: { onItemsChange: (
                     className={`w-full text-left text-[11px] rounded-lg px-2 py-2 transition-colors flex items-center gap-2 ${sel ? "bg-[#FFCB05]/20 text-[#FFCB05]" : "text-slate-400 hover:bg-slate-800"}`}>
                     {/* Static sprite — no GIF */}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img loading="lazy" decoding="async" src={getStaticSpriteUrl(m.pokemonId)} alt="" className="h-6 w-6 object-contain shrink-0" style={{ imageRendering: "pixelated" }} />
+                    <img loading="lazy" decoding="async" src={mascotThumb(m)} alt="" className="h-6 w-6 object-contain shrink-0" style={{ imageRendering: "pixelated" }} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">{label}<span className="ml-1 font-mono text-[9px] text-[#FFCB05]">#{shortMascotCode(m.id)}</span></span>
                       <span className="mt-0.5 block truncate text-[9px] text-slate-500">

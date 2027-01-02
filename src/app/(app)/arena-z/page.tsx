@@ -1,3 +1,5 @@
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
+import { getSpriteUrl } from "@/lib/mascot-data";
 import { playerSeasonFilter } from "@/lib/season-mode-server";
 import { redirect } from "next/navigation";
 import { susCostFor } from "@/lib/supporter-benefits";
@@ -6,7 +8,7 @@ import { ShieldCheck, Swords, Bot, Coins, HeartPulse, History, ChevronDown } fro
 import { prisma } from "@/lib/prisma";
 import { getAppSession } from "@/lib/session";
 import { isAdmin } from "@/lib/auth/permissions";
-import { getPokemonName, getSpriteUrl } from "@/lib/mascot-data";
+import { getPokemonName } from "@/lib/mascot-data";
 import {
   ARENA_Z_CONFIG, ARENA_ROOMS, ARENA_MAX_TEAMS,
   PASSIVE_COINS_PER_MASCOT_PER_H, PASSIVE_EXP_PER_MASCOT_PER_H,
@@ -1036,7 +1038,7 @@ ALTER TABLE arena_teams ADD COLUMN IF NOT EXISTS "lastPveBattleAt" TIMESTAMPTZ;`
                     <div key={member.id} className="rounded-xl border border-border/60 bg-slate-950/60 p-2.5">
                       <div className="flex items-center gap-2">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img loading="lazy" decoding="async" src={getSpriteUrl(member.mascot.pokemonId, true)} alt="" className="h-8 w-8 object-contain shrink-0" style={{ imageRendering: "pixelated" }} />
+                      <img loading="lazy" decoding="async" src={mascotThumb(member.mascot, true)} alt="" className="h-8 w-8 object-contain shrink-0" style={{ imageRendering: "pixelated" }} />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[11px] font-semibold text-slate-200">
                           {member.mascot.nickname ?? getPokemonName(member.mascot.pokemonId)}
@@ -1084,6 +1086,7 @@ ALTER TABLE arena_teams ADD COLUMN IF NOT EXISTS "lastPveBattleAt" TIMESTAMPTZ;`
                       id: member.mascotId,
                       name: member.mascot.nickname ?? getPokemonName(member.mascot.pokemonId),
                       pokemonId: member.mascot.pokemonId,
+                      isShiny: member.mascot.isShiny,
                       slot: member.slot,
                       abilityChoice: member.mascot.abilityChoice,
                       hiddenAbilityUnlocked: member.mascot.hiddenAbilityUnlocked,
@@ -1120,7 +1123,7 @@ ALTER TABLE arena_teams ADD COLUMN IF NOT EXISTS "lastPveBattleAt" TIMESTAMPTZ;`
                   <AddMascotToTeamForm
                     teamId={team.id}
                     mascots={availableMascots.map(m => ({
-                      id: m.id, pokemonId: m.pokemonId, nickname: m.nickname,
+                      id: m.id, pokemonId: m.pokemonId, isShiny: m.isShiny, nickname: m.nickname,
                       season: m.season, hatchedFromEggType: m.hatchedFromEggType, labStars: m.labStars,
                       level: m.level, statForce: m.statForce, statAgility: m.statAgility,
                       statVitality: m.statVitality, statInstinct: m.statInstinct, statCharisma: m.statCharisma,
@@ -1226,7 +1229,7 @@ ALTER TABLE arena_teams ADD COLUMN IF NOT EXISTS "lastPveBattleAt" TIMESTAMPTZ;`
                 m.arenaState !== "INJURED" &&
                 m.routine?.status !== "ACTIVE"
               ).map(m => ({
-                id: m.id, pokemonId: m.pokemonId, nickname: m.nickname,
+                id: m.id, pokemonId: m.pokemonId, isShiny: m.isShiny, nickname: m.nickname,
                 season: m.season, hatchedFromEggType: m.hatchedFromEggType, labStars: m.labStars,
                 primaryTypeOverride: m.primaryTypeOverride, secondaryTypeOverride: m.secondaryTypeOverride,
                 level: m.level, statForce: m.statForce, statAgility: m.statAgility,
@@ -1264,7 +1267,7 @@ ALTER TABLE arena_teams ADD COLUMN IF NOT EXISTS "lastPveBattleAt" TIMESTAMPTZ;`
                 <div key={m.id} className="flex items-center justify-between gap-2 rounded-xl border border-red-500/20 bg-red-500/5 p-3">
                   <div className="flex items-center gap-2">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img loading="lazy" decoding="async" src={getSpriteUrl(m.pokemonId, true)} alt="" className="h-10 w-10 object-contain" style={{ imageRendering: "pixelated" }} />
+                    <img loading="lazy" decoding="async" src={mascotThumb(m, true)} alt="" className="h-10 w-10 object-contain" style={{ imageRendering: "pixelated" }} />
                     <span>
                       <span className="block text-xs font-semibold text-red-200">{m.nickname ?? getPokemonName(m.pokemonId)}</span>
                       <span className="text-[10px] text-slate-500">
@@ -1293,7 +1296,7 @@ ALTER TABLE arena_teams ADD COLUMN IF NOT EXISTS "lastPveBattleAt" TIMESTAMPTZ;`
                   <div key={m.id} className="flex items-center justify-between gap-3 rounded-xl border border-blue-500/15 bg-slate-950/50 p-3">
                     <div className="flex items-center gap-2">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img loading="lazy" decoding="async" src={getSpriteUrl(m.pokemonId, true)} alt="" className="h-10 w-10 object-contain" style={{ imageRendering: "pixelated" }} />
+                      <img loading="lazy" decoding="async" src={mascotThumb(m, true)} alt="" className="h-10 w-10 object-contain" style={{ imageRendering: "pixelated" }} />
                       <span>
                         <span className="block text-xs font-semibold text-slate-200">{m.nickname ?? getPokemonName(m.pokemonId)} (Nv.{m.level})</span>
                         <span className="text-[10px] text-slate-500">

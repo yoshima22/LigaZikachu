@@ -8,7 +8,7 @@ import { availableAbilities, getAbilityInfo, resolveAbilitySlug } from "@/lib/ab
 import { getPokemonName } from "@/lib/mascot-data";
 
 export type LeagueAbilityMascot = {
-  id: string; pokemonId: number; nickname?: string | null;
+  id: string; pokemonId: number; isShiny?: boolean; nickname?: string | null;
   statForce: number; statAgility: number; statInstinct: number; statVitality: number; statCharisma: number;
   abilityChoice?: string | null; abilityTypeChoice?: string | null; hiddenAbilityUnlocked?: boolean;
 };
@@ -39,7 +39,7 @@ export function LeagueTeamAbilities({ mascots, onSaved }: { mascots: LeagueAbili
         const hiddenUnlocked = Boolean(m.hiddenAbilityUnlocked);
         const ability = resolveAbilitySlug({ pokemonId: m.pokemonId, choice: pick?.ability ?? m.abilityChoice, hiddenUnlocked });
         return {
-          id: m.id, slot, pokemonId: m.pokemonId, name: m.nickname || getPokemonName(m.pokemonId), ability,
+          id: m.id, slot, pokemonId: m.pokemonId, isShiny: m.isShiny, name: m.nickname || getPokemonName(m.pokemonId), ability,
           options: availableAbilities(m.pokemonId, hiddenUnlocked),
           canChooseType: getAbilityInfo(ability)?.effectCode === "TIPO_ESCOLHIDO",
           typeChoice: pick?.type !== undefined ? pick.type : m.abilityTypeChoice,

@@ -1,5 +1,6 @@
 "use client";
 
+import { mascotThumb } from "@/lib/pve-challenge/sprite";
 import { SeasonTag } from "@/components/season-tag";
 import { MascotAbilityPanel } from "./mascot-ability-panel";
 import { criticalChance } from "@/lib/critical";
@@ -10,7 +11,7 @@ import { toast } from "sonner";
 import { Heart, Swords, Utensils, Candy, Edit2, Check, X, MapPin, Info, Star, ChevronLeft, ChevronRight, Lock, Unlock } from "lucide-react";
 import { SweetKindMenu } from "./sweet-kind-menu";
 import {
-  getSpriteUrl, getStaticSpriteUrl, getPokemonName, getPokemonTypes, expToNextLevel as expToNext,
+  getStaticSpriteUrl, getPokemonName, getPokemonTypes, expToNextLevel as expToNext,
   MOOD_EMOJI, MOOD_LABEL, PERSONALITY_LABEL, shortMascotCode,
   getHungerStatus, getHappinessStatus, getChallengeStatus,
   HUNGER_LABEL, HAPPINESS_LABEL, CHALLENGE_LABEL,
@@ -55,7 +56,7 @@ interface MascotRelation {
   interactionCount: number;
   relationshipScore: number;
   specialBondType: string | null;
-  mascotB: { id: string; pokemonId: number; nickname: string | null; ownerName: string; ownerId: string };
+  mascotB: { id: string; pokemonId: number; isShiny: boolean; nickname: string | null; ownerName: string; ownerId: string };
 }
 
 interface MascotEvent { id: string; emoji: string; description: string; createdAt: Date }
@@ -1868,7 +1869,7 @@ export function MascotCard({ mascot, isAdmin = false, compactView = false, onRef
                       group === "FRIEND" ? "border-green-500/20 bg-green-500/5" : group === "RIVAL" ? "border-red-500/20 bg-red-500/5" : "border-slate-500/20 bg-slate-500/5"
                     }`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={getSpriteUrl(rel.mascotB.pokemonId)} alt="" className="h-7 w-7 object-contain shrink-0" style={{ imageRendering: getMascotImageRendering(rel.mascotB.pokemonId) }} />
+                      <img src={mascotThumb(rel.mascotB)} alt="" className="h-7 w-7 object-contain shrink-0" style={{ imageRendering: getMascotImageRendering(rel.mascotB.pokemonId) }} />
                       <div className="min-w-0 flex-1">
                         <p className="font-semibold text-slate-200 truncate">
                           {name_}

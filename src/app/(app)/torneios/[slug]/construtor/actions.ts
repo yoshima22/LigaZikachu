@@ -143,7 +143,7 @@ export async function saveConstrutorDecksAction(input: {
       if (week.tournament.mascotMissionEnabled && d.mascotMissionMascotId) {
         const mascot = await prisma.mascot.findFirst({
           where: { id: d.mascotMissionMascotId, playerId: me.id },
-          select: { id: true, pokemonId: true, nickname: true, level: true },
+          select: { id: true, pokemonId: true, isShiny: true, nickname: true, level: true },
         });
         if (!mascot) return { error: `Mascote da missão do deck ${d.slot} não encontrado na sua conta.` };
         const option = buildMascotMissionOption(mascot);
@@ -471,7 +471,7 @@ export async function getConstrutorStateAction(tournamentWeekId: string): Promis
   }[];
   gymBadges?: { id: string; name: string }[];
   missionEnabled?: boolean;
-  mascotOptions?: { id: string; pokemonId: number; nickname: string | null; level: number }[];
+  mascotOptions?: { id: string; pokemonId: number; isShiny: boolean; nickname: string | null; level: number }[];
   decksLocked?: boolean;
   intentLocked?: boolean;
   matches?: ConstrutorMatchView[];
@@ -489,7 +489,7 @@ export async function getConstrutorStateAction(tournamentWeekId: string): Promis
     const mascotOptions = missionEnabled
       ? (await prisma.mascot.findMany({
           where: { playerId: me.id },
-          select: { id: true, pokemonId: true, nickname: true, level: true },
+          select: { id: true, pokemonId: true, isShiny: true, nickname: true, level: true },
           orderBy: [{ isFavorite: "desc" }, { level: "desc" }, { hatchedAt: "desc" }],
           take: 500,
         }))

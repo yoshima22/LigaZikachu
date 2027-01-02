@@ -6,6 +6,8 @@ import { useTimerExpiry } from "@/hooks/use-timer-expiry";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { recycleMascotAction } from "../../laboratorio/actions";
+import { discardWarnings } from "@/app/(app)/laboratorio/rarity";
+import { UNDO_DISCARD_COST } from "@/app/(app)/laboratorio/dust";
 import { Clock, Dna, Egg, Eye, FastForward, FlaskConical, Search, Sparkles, X } from "lucide-react";
 import { getPokemonTypes, getShinySprite, getSpriteUrl, TYPE_ADVANTAGE } from "@/lib/mascot-data";
 import {
@@ -177,7 +179,7 @@ function HatchRoulette({ result, onComplete }: { result: HatchResult; onComplete
     });
   }, [index, winnerIndex]);
 
-  const finalSprite = result.isShiny ? getShinySprite(result.pokemonId, true) : getSpriteUrl(result.pokemonId);
+  const finalSprite = result.isShiny ? getShinySprite(result.pokemonId) : getSpriteUrl(result.pokemonId);
 
   return (
     <div className="fixed inset-0 z-[90] grid place-items-center overflow-hidden bg-[radial-gradient(circle_at_center,rgba(88,28,135,.42),rgba(2,6,23,.96)_68%)] p-4 backdrop-blur-md">
@@ -293,7 +295,7 @@ function LabChoiceReveal({ choices, onComplete }: { choices: LabChoice[]; onComp
             const scanning = slot === revealedCount;
             const rollingPokemonId = spinPools[slot]?.[slotFrame % 5] ?? choice.pokemonId;
             const sprite = visible
-              ? choice.isShiny ? getShinySprite(choice.pokemonId, true) : getSpriteUrl(choice.pokemonId)
+              ? choice.isShiny ? getShinySprite(choice.pokemonId) : getSpriteUrl(choice.pokemonId)
               : getSpriteUrl(rollingPokemonId);
             return (
               <div key={`${slot}-${choice.pokemonId}`} className={`relative min-w-0 overflow-hidden rounded-[1.4rem] border p-2 transition-all duration-700 sm:p-4 ${visible ? "border-teal-300/55 bg-teal-300/[.08] shadow-[0_0_35px_rgba(45,212,191,.18)]" : scanning ? "scale-[1.03] border-cyan-300/60 bg-cyan-300/[.07] shadow-[0_0_45px_rgba(34,211,238,.24)]" : "border-slate-700/70 bg-slate-900/70 opacity-55"}`}>
@@ -733,7 +735,7 @@ export function IncubatorPanel({ incubator, eggs, canSkipIncubation = false, onH
                 )}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={choice.isShiny ? getShinySprite(choice.pokemonId, true) : getSpriteUrl(choice.pokemonId)}
+                  src={choice.isShiny ? getShinySprite(choice.pokemonId) : getSpriteUrl(choice.pokemonId)}
                   alt={getPokemonName(choice.pokemonId)} width={64} height={64}
                   className="object-contain" style={{ imageRendering: "pixelated" }}
                   onError={event => {
@@ -770,7 +772,12 @@ export function IncubatorPanel({ incubator, eggs, canSkipIncubation = false, onH
           {hatchResult && recycledDust === null && (
             <button
               type="button"
-              onClick={() => { if (window.confirm(`Reciclar ${hatchResult.name} em Pó da Criação? Não dá para desfazer.`)) recycleHatched(); }}
+              onClick={() => {
+                const special = discardWarnings(hatchResult);
+                if (!window.confirm(`Reciclar ${hatchResult.name} em Pó da Criação? Dá para desfazer no Laboratório até a meia-noite, por ${UNDO_DISCARD_COST} Pó.`)) return;
+                if (special.length && !window.confirm(`ATENÇÃO: ${hatchResult.name} é ${special.join(" e ")}! Tem certeza de que quer descartar?`)) return;
+                recycleHatched();
+              }}
               disabled={pending}
               className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-[11px] font-semibold text-emerald-300 transition hover:border-emerald-400/70 disabled:opacity-40"
             >
@@ -798,7 +805,7 @@ export function IncubatorPanel({ incubator, eggs, canSkipIncubation = false, onH
           <div className="flex flex-col items-center gap-3 py-4">
             <div className="text-4xl animate-bounce">🎉</div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={hatchResult.isShiny ? getShinySprite(hatchResult.pokemonId, true) : getSpriteUrl(hatchResult.pokemonId)} alt={hatchResult.name}
+            <img src={hatchResult.isShiny ? getShinySprite(hatchResult.pokemonId) : getSpriteUrl(hatchResult.pokemonId)} alt={hatchResult.name}
               width={96} height={96} className="object-contain" style={{ imageRendering: "pixelated" }} />
             <div className="text-center space-y-0.5">
               <p className="text-lg font-bold text-white">

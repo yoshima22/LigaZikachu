@@ -1,4 +1,4 @@
-import { LEGENDARY_POOL, getMascotStatusGrowthMultiplier } from "@/lib/mascot-data";
+import { LEGENDARY_POOL, getMascotRarity as getSpeciesRarity, getMascotStatusGrowthMultiplier } from "@/lib/mascot-data";
 import { getLabDustBase, type LabDustRarity } from "./dust";
 
 const SPECIAL_IDS = new Set([
@@ -33,6 +33,15 @@ export function getMascotRarity(pokemonId: number): MascotRarity {
   if (SPECIAL_IDS.has(pokemonId)) return "SPECIAL";
   if (RARE_IDS.has(pokemonId)) return "RARE";
   return "COMMON";
+}
+
+/** Motivos para pedir uma confirmação extra antes de descartar. Mega conta pela espécie de origem. */
+export function discardWarnings(m: { pokemonId: number; isShiny?: boolean | null; megaEvolvedFromPokemonId?: number | null }): string[] {
+  const species = getSpeciesRarity(m.megaEvolvedFromPokemonId ?? m.pokemonId);
+  return [
+    ...(m.isShiny ? ["Shiny"] : []),
+    ...(species === "LEGENDARY" ? ["Lendário"] : species === "MYTHICAL" ? ["Mítico"] : []),
+  ];
 }
 
 export function getMascotBaseDust(pokemonId: number): number {
