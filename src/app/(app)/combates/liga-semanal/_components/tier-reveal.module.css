@@ -27,3 +27,6 @@
   .rays, .glow { opacity: 1; }
   .ball, .flash, .spark { display: none; }
 }
+/* A caixa de prêmios vem primeiro; ao fechá-la, esta animação começa do início. */
+:global(body:has([data-weekly-box])) .stage { visibility: hidden; }
+:global(body:has([data-weekly-box])) .dialog * { animation: none; }

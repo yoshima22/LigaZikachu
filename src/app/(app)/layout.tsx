@@ -16,6 +16,8 @@ import {
 import { getGlobalNotice, getAckNotice } from "@/lib/app-settings";
 import { AcknowledgeNoticeModal } from "./_components/acknowledge-notice-modal";
 import { GiftPopupModal } from "./_components/gift-popup-modal";
+import { WeeklyBoxGate } from "./_components/weekly-box-gate";
+import { getWeeklyBoxPopup } from "@/lib/weekly-box-popup";
 import { HeaderMinimizeToggle } from "./_components/header-minimize-toggle";
 import { getGiftPopup } from "@/lib/gift-popup";
 import { Button } from "@/components/ui/button";
@@ -290,7 +292,7 @@ export default async function AppLayout({
   const { player, giftCount, wallet, ligaWallet, unreadNews } = navData;
 
   // Lote 2 — dependem do player/aviso do lote 1, também em paralelo.
-  const [giftPopup, tickerEvents, notificationSnapshot, johtoInvitation, occurrenceNotices] = await Promise.all([
+  const [giftPopup, tickerEvents, notificationSnapshot, johtoInvitation, occurrenceNotices, weeklyBox] = await Promise.all([
     !showAckNotice && birthdayPlayer?.id ? getGiftPopup(birthdayPlayer.id).catch(() => null) : Promise.resolve(null),
     navData.player
       ? getPendingLeagueTickerEvents(navData.player.id).catch(() => [])
@@ -316,6 +318,7 @@ export default async function AppLayout({
     player?.id
       ? getOccurrenceNoticesForPlayer(player.id).catch(() => [])
       : Promise.resolve([]),
+    player?.id && giftCount > 0 ? getWeeklyBoxPopup(player.id).catch(() => null) : Promise.resolve(null),
   ]);
 
   const amigoInvite = !isPlatformAdmin && player?.id ? await getAmigoInviteState(player.id).catch(() => null) : null;
@@ -367,6 +370,7 @@ export default async function AppLayout({
           buttonText={ackNotice.buttonText}
         />
       )}
+      {player?.id && <WeeklyBoxGate box={welcomeBack || giftPopup ? null : weeklyBox} />}
       {!welcomeBack && giftPopup && <GiftPopupModal key={giftPopup.id} gift={giftPopup} />}
       {shouldShowOrderIntro && (
         <OrderEventIntroModal onSeen={markOrderIntroSeenAction} />

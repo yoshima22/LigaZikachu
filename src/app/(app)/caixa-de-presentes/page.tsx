@@ -9,7 +9,8 @@ import { StatusBadge, type BadgeVariant } from "@/components/ui/status-badge";
 import { prisma } from "@/lib/prisma";
 import { GiftClaimButton, ClaimAllGiftsButton } from "./_components/GiftClaimButton";
 import { JohtoPrizeSection, type JohtoGiftView } from "./_components/johto-prize-section";
-import { WeeklyBoxSection, type WeeklyBoxView } from "./_components/weekly-box-section";
+import { WeeklyBoxSection } from "./_components/weekly-box-section";
+import type { WeeklyBoxView } from "@/lib/weekly-box-popup";
 import { isJohtoBoxTier } from "@/lib/johto-reward-boxes";
 import { WEEKLY_BOX_KIND } from "@/lib/weekly-league-prizes";
 

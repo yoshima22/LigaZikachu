@@ -23,6 +23,7 @@ import { rollWeeklyLeagueBox, WEEKLY_BOX_KIND } from "@/lib/weekly-league-prizes
 import { isStandbyActive } from "@/lib/account-standby";
 import { getActiveWeeklyLeagueSabotage } from "@/lib/raid-event";
 import { publishLeagueTicker } from "@/lib/league-ticker";
+import { sendNotificationToPlayers } from "@/lib/notifications";
 import { narrateChampions, narrateFight, narrateFightDay } from "@/lib/weekly-league-narration";
 import { readFight } from "@/lib/weekly-league-report";
 import { getWeeklyTeamEditWindow, WEEKLY_TEAM_LOCK_MESSAGE } from "./team-edit-window";
@@ -1880,7 +1881,7 @@ export async function finalizeLeagueAction(leagueId: string, automationSecret?: 
     }
     const noShow = new Set<string>([...tally].filter(([, t]) => t.total > 0 && t.wo === t.total).map(([id]) => id));
 
-    let granted = 0;
+    const rewarded: string[] = [];
     // Recap: soma os totais da liga uma única vez por jogador (finalRank nulo = ainda não contado).
     const recapBumps: { playerId: string; delta: RecapDelta }[] = [];
     const recapFx = await leagueEffectCounts("weekly", leagueId).catch(() => new Map<string, { buffs: number; debuffs: number }>());
@@ -1891,6 +1892,7 @@ export async function finalizeLeagueAction(leagueId: string, automationSecret?: 
     });
     await prisma.$transaction(async (tx) => {
       recapBumps.length = 0;
+      rewarded.length = 0;
       for (let index = 0; index < participants.length; index++) {
         const participant = participants[index];
         if (participant.rewardGranted) continue;
@@ -1927,12 +1929,14 @@ export async function finalizeLeagueAction(leagueId: string, automationSecret?: 
           },
         });
 
-        granted++;
+        rewarded.push(participant.playerId);
       }
       await tx.weeklyMascotLeague.update({ where: { id: leagueId }, data: { status: "FINISHED", championPlayerId: participants[0].playerId } });
     }, { timeout: 20000, maxWait: 10000 });
 
     for (const bump of recapBumps) await bumpRecap(bump.playerId, bump.delta);
+    // Sem colocação no texto: pode ser spoiler para quem esconde resultados.
+    if (rewarded.length) await sendNotificationToPlayers(rewarded, { title: "Sua caixa da Liga Semanal chegou!", body: "A semana terminou. Entre para abrir seus prêmios.", url: "/caixa-de-presentes", category: "LIGA_SEMANAL" }).catch(() => undefined);
 
     const names = new Map((await prisma.player.findMany({
       where: { id: { in: champions.map((p) => p.playerId) } },
@@ -1950,7 +1954,7 @@ export async function finalizeLeagueAction(leagueId: string, automationSecret?: 
     revalidateTag("weekly-league-highlights");
     revalidatePath(PATH);
     revalidatePath("/caixa-de-presentes");
-    return { success: true, granted };
+    return { success: true, granted: rewarded.length };
   } catch (error) {
     return { error: `Falha ao encerrar: ${String(error).slice(0, 180)}` };
   }
