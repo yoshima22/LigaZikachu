@@ -7,8 +7,10 @@ import { getStaticSpriteUrl, getTypeLabelPt } from "@/lib/mascot-data";
 import type { ReportFight, ReportGroup, ReportMascot, WeeklyReport } from "@/lib/weekly-league-report";
 import { BATTLE_TIMES_BRT } from "../constants";
 import { getWeeklyReportAction } from "../report-actions";
+import { Pager } from "../../desafios-pve/_components/pve-ui";
 import { LeagueBattleReplayModal, type TurnLog } from "./league-battle-replay";
 
+const MASCOTS_PER_PAGE = 10;
 type ReportData = { leagues: { id: string; weekStart: string; weekEnd: string }[]; leagueId: string | null; hidden: number; report: WeeklyReport | null };
 const num = (n: number) => Math.round(n).toLocaleString("pt-BR");
 const pct = (n: number) => `${Math.round(n * 100)}%`;
@@ -59,6 +61,7 @@ function BestWorst({ split, label }: { split: { best: ReportGroup[]; worst: Repo
 }
 
 export function ReportView({ report, onReplay, busy = false }: { report: WeeklyReport; onReplay?: (fight: ReportFight) => void; busy?: boolean }) {
+  const [page, setPage] = useState(0);
   const { record, totals, fights } = report;
   const played = fights.length;
   const days = [...new Set(fights.map((f) => f.battleDate))];
@@ -154,7 +157,7 @@ export function ReportView({ report, onReplay, busy = false }: { report: WeeklyR
           <table className="w-full min-w-[34rem] text-sm">
             <thead><tr className="text-left text-xs text-slate-400"><th className="pb-2 font-semibold">Mascote</th><th className="pb-2 text-right font-semibold">Lutas</th><th className="pb-2 text-right font-semibold">Vitória</th><th className="pb-2 text-right font-semibold">Dano</th><th className="pb-2 text-right font-semibold">Sofrido</th><th className="pb-2 text-right font-semibold">Nocautes</th><th className="pb-2 text-right font-semibold">De pé</th></tr></thead>
             <tbody className="divide-y divide-white/[0.06]">
-              {report.mascots.map((m: ReportMascot) => (
+              {report.mascots.slice(page * MASCOTS_PER_PAGE, (page + 1) * MASCOTS_PER_PAGE).map((m: ReportMascot) => (
                 <tr key={m.key} className="text-slate-200">
                   <td className="py-1.5"><span className="flex items-center gap-2"><Sprite id={m.pokemonId} className="h-9 w-9" /><span className="min-w-0"><span className="block font-bold text-white">{m.name}</span><span className="block text-[11px] text-slate-400">{m.role}</span></span></span></td>
                   <td className="text-right tabular-nums">{m.fights}</td><td className="text-right tabular-nums">{pct(m.rate)}</td><td className="text-right tabular-nums">{num(m.damage / m.fights)}</td><td className="text-right tabular-nums">{num(m.taken / m.fights)}</td><td className="text-right tabular-nums">{m.kos}</td><td className="text-right tabular-nums">{m.survived}/{m.fights}</td>
@@ -163,6 +166,7 @@ export function ReportView({ report, onReplay, busy = false }: { report: WeeklyR
             </tbody>
           </table>
         </div>
+        <Pager page={page} pages={Math.ceil(report.mascots.length / MASCOTS_PER_PAGE)} onPage={setPage} className="mt-4" />
       </Panel>
     </div>
   );
@@ -216,7 +220,7 @@ export function ReportTab({ playerId, playerName, replayStyle }: { playerId: str
         </label>
       </div>
       {data.hidden > 0 && <p className="rounded-xl bg-white/[0.06] px-4 py-3 text-xs text-slate-300">{data.hidden === 1 ? "1 luta de hoje ficou de fora porque você ainda não revelou o resultado." : `${data.hidden} lutas de hoje ficaram de fora porque você ainda não revelou os resultados.`}</p>}
-      {data.report.fights.length ? <ReportView report={data.report} onReplay={openReplay} busy={pending} /> : <p className="rounded-2xl border border-dashed border-slate-700 p-10 text-center text-sm text-slate-300">Revele um resultado na aba Resultados para ver o relatório.</p>}
+      {data.report.fights.length ? <ReportView key={data.leagueId} report={data.report} onReplay={openReplay} busy={pending} /> : <p className="rounded-2xl border border-dashed border-slate-700 p-10 text-center text-sm text-slate-300">Revele um resultado na aba Resultados para ver o relatório.</p>}
     </div>
   );
 }

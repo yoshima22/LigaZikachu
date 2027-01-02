@@ -8,6 +8,7 @@ import { TrainerBadge } from "@/components/trainer/trainer-badge";
 import { getPokemonName, getStaticSpriteUrl } from "@/lib/mascot-data";
 import { weeklyPrizeForRank } from "@/lib/weekly-league-prizes";
 import { tierZone, WEEKLY_TIERS, weeklyTier } from "@/lib/weekly-league-tiers";
+import { Pager } from "../../desafios-pve/_components/pve-ui";
 import { BATTLE_TIMES_BRT } from "../constants";
 
 const WEEK_DAYS = ["Seg", "Ter", "Qua", "Qui", "Sex"];
@@ -209,24 +210,36 @@ function TeamBalls({ count }: { count: number }) {
 
 const MEDAL = ["bg-[#FFCB05] text-[#1A1A2E]", "bg-slate-300 text-slate-900", "bg-[#d98d4f] text-[#2b1404]"];
 
+type NextPlayer = { playerId: string; tier: string | null; playerName: string };
+const NEXT_TIER_PAGE = 8;
+
+function NextTierCard({ tier, players, playerId }: { tier: (typeof WEEKLY_TIERS)[number]; players: NextPlayer[]; playerId: string }) {
+  // Abre na página em que o próprio jogador está.
+  const [page, setPage] = useState(() => Math.max(0, Math.floor(players.findIndex((p) => p.playerId === playerId) / NEXT_TIER_PAGE)));
+  return (
+    <div className="rounded-2xl border p-3" style={{ borderColor: `${tier.color}66`, background: `${tier.color}12` }}>
+      <h3 className="flex items-center gap-2 text-sm font-black" style={{ color: tier.color }}><img src={getStaticSpriteUrl(tier.pokemonId)} alt="" className="h-11 w-11 object-contain" style={{ imageRendering: "pixelated" }} />{tier.name}</h3>
+      <ul className="mt-2 space-y-1.5">
+        {players.slice(page * NEXT_TIER_PAGE, (page + 1) * NEXT_TIER_PAGE).map((p) => (
+          <li key={p.playerId} className={`flex min-w-0 items-center gap-2 text-sm font-semibold ${p.playerId === playerId ? "text-[#FFCB05]" : "text-slate-200"}`}>
+            <TrainerBadge playerId={p.playerId} className="h-7 w-7" /><span className="min-w-0 break-words leading-tight">{p.playerName}{p.playerId === playerId && <span className="ml-1.5 text-xs text-slate-300">você</span>}</span>
+          </li>
+        ))}
+      </ul>
+      <Pager page={page} pages={Math.ceil(players.length / NEXT_TIER_PAGE)} onPage={setPage} className="mt-3" />
+    </div>
+  );
+}
+
 /** Liga encerrada: onde cada treinador começa na próxima semana. */
-export function NextTiers({ players, playerId }: { players: { playerId: string; tier: string | null; playerName: string }[]; playerId: string }) {
+export function NextTiers({ players, playerId }: { players: NextPlayer[]; playerId: string }) {
   return (
     <section className="rounded-3xl border border-slate-700/60 bg-[#0e1322] p-5 sm:p-6">
       <h2 className="text-base font-black text-white">Divisões da próxima semana</h2>
       <p className="mt-1 text-xs leading-relaxed text-slate-400">Valem a partir de segunda-feira. Se alguém sair ou entrar até lá, as vagas podem mudar.</p>
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         {WEEKLY_TIERS.map((tier) => (
-          <div key={tier.id} className="rounded-2xl border p-3" style={{ borderColor: `${tier.color}66`, background: `${tier.color}12` }}>
-            <h3 className="flex items-center gap-2 text-sm font-black" style={{ color: tier.color }}><img src={getStaticSpriteUrl(tier.pokemonId)} alt="" className="h-11 w-11 object-contain" style={{ imageRendering: "pixelated" }} />{tier.name}</h3>
-            <ul className="mt-2 space-y-1.5">
-              {players.filter((p) => p.tier === tier.id).map((p) => (
-                <li key={p.playerId} className={`flex min-w-0 items-center gap-2 text-sm font-semibold ${p.playerId === playerId ? "text-[#FFCB05]" : "text-slate-200"}`}>
-                  <TrainerBadge playerId={p.playerId} className="h-7 w-7" /><span className="min-w-0 break-words leading-tight">{p.playerName}{p.playerId === playerId && <span className="ml-1.5 text-xs text-slate-300">você</span>}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <NextTierCard key={tier.id} tier={tier} players={players.filter((p) => p.tier === tier.id)} playerId={playerId} />
         ))}
       </div>
     </section>
